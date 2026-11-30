@@ -9,7 +9,7 @@ const JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/service_acco
 export async function verifyFirebaseToken(token: string, projectId: string, allow: string[]): Promise<{ email: string }> {
   let p;
   try {
-    ({ payload: p } = await jwtVerify(token, JWKS, { issuer: `https://securetoken.google.com/${projectId}`, audience: projectId }));
+    ({ payload: p } = await jwtVerify(token, JWKS, { issuer: `https://securetoken.google.com/${projectId}`, audience: projectId, algorithms: ['RS256'] }));
   } catch {
     throw new AuthError(401, 'token inválido');
   }

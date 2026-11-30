@@ -1,1 +1,6 @@
-{ "projects": { "default": "demo-tesouraria" } }
+{
+  "projects": {
+    "default": "demo-tesouraria",
+    "prod": "central-tesouraria-mjc"
+  }
+}

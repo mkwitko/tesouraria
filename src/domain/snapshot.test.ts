@@ -23,6 +23,12 @@ describe('buildSnapshot', () => {
     const json = JSON.stringify(buildSnapshot('2026-10', dirty, DEFAULT_HEALTH, proj, 'ok', 12, boxes));
     for (const s of ['maria-silva', 'joao-souza', 'memberTotals', 'payer', 'Fulano', 'supplier', 'Fornecedor', 'beneficiary', 'Beltrano']) expect(json).not.toContain(s);
   });
+  it('adiantamentos (nomes de pessoas) não entram em topCategories', () => {
+    const adv = [L('2.1.1.05.0001', 'Adiantamento Zeferino Pessoa', 'despesa', 999999), ...cats(3, 'despesa')];
+    const json = JSON.stringify(buildSnapshot('2026-10', [mk('2026-10', adv)], DEFAULT_HEALTH, proj, 'ok', 12, boxes));
+    expect(json).not.toContain('Zeferino');
+    expect(json).toContain('Cat despesa 0');
+  });
   it('contribuintes < 5 viram null', () => {
     expect(build(4).contributorsCount).toBeNull();
     expect(build(12).contributorsCount).toBe(12);

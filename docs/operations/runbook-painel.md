@@ -44,11 +44,16 @@ Sintomas: importação recusa o arquivo ("campos obrigatórios ausentes", "soma 
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test && pnpm test:worker && pnpm build && pnpm test:e2e
-firebase deploy --only firestore:rules,hosting
+firebase deploy --project prod --only firestore:rules,hosting
 pnpm -C worker exec wrangler deploy   # após ajustar FIREBASE_PROJECT_ID, ALLOWED_EMAILS e ALLOWED_ORIGINS
+# o build de produção exige VITE_FIREBASE_* (API_KEY, AUTH_DOMAIN, PROJECT_ID, APP_ID) em .env.production
 ```
 
 Depois do primeiro deploy, adicione o domínio do Hosting em `ALLOWED_ORIGINS` do Worker (`worker/wrangler.toml`) e publique o Worker de novo.
+
+## Remover uma apresentação publicada
+
+As regras proíbem apagar snapshots pelo app (por desenho). Para remover: Firebase console, Firestore, coleção `snapshots`, abrir o documento do mês e excluir. Registre o motivo no relatório do mês.
 
 ## Testes E2E
 

@@ -1,6 +1,8 @@
-// Uso: pnpm tsx scripts/check-real.ts <pasta|arquivo>...  (imprime só contagens e totais, nunca nomes)
+// Uso: pnpm tsx scripts/check-real.ts <pasta|arquivo>...  (imprime contagens e totais; só nomes do plano de contas em topCategories)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { leafLines } from '../src/domain/health';
+import { DEFAULT_HEALTH } from '../src/domain/types';
 import { formatBRL } from '../src/domain/money';
 import { parseBalanceteText } from '../src/import/balancete';
 import { parseOfx } from '../src/import/ofx';
@@ -32,6 +34,8 @@ for (const f of files) {
       if (lines.some(l => /^BALANCETE/i.test(l.trim()))) {
         const b = parseBalanceteText(lines);
         console.log(`Balancete ${b.month}: ${b.lines.length} linhas, receitas ${formatBRL(b.totalReceitasCents)}, despesas ${formatBRL(b.totalDespesasCents)}, resultado ${formatBRL(b.resultCents)}, ${b.accounts.length} contas, total contas ${formatBRL(b.totalAccountsCents)}`);
+        const tops = leafLines(b.lines).filter(l => l.cents > 0 && l.code && !DEFAULT_HEALTH.advancePrefixes.some(p => l.code.startsWith(p)));
+        for (const k of ['receita', 'despesa'] as const) console.log(`  topCategories ${k}: ${tops.filter(l => l.kind === k).sort((x, y) => y.cents - x.cents).slice(0, 8).map(l => l.name).join(' | ')}`);
       } else otherPdfs++;
     }
   } catch (e) {

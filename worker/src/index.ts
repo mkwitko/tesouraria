@@ -24,6 +24,9 @@ export async function handle(req: Request, env: Env, verify: Verify = verifyFire
   const res = (body: BodyInit | null, status: number, h: Record<string, string> = {}) => new Response(body, { status, headers: { ...cors, ...h } });
   const err = (status: number, msg: string) => res(JSON.stringify({ error: msg }), status, { 'Content-Type': 'application/json' });
 
+  const PLACEHOLDER = 'tesouraria-udv';
+  if (!env.FIREBASE_PROJECT_ID || env.FIREBASE_PROJECT_ID === PLACEHOLDER || !list(env.ALLOWED_ORIGINS ?? '').length || !list(env.ALLOWED_EMAILS ?? '').length) return err(500, 'configuração inválida');
+
   if (req.method === 'OPTIONS') return res(null, 204);
 
   const m = /^\/files\/(.+)$/.exec(new URL(req.url).pathname);
@@ -46,7 +49,7 @@ export async function handle(req: Request, env: Env, verify: Verify = verifyFire
     const obj = await env.FILES.get(key);
     if (!obj) return err(404, 'não encontrado');
     const name = safeName(parts[parts.length - 1]).replace(/"/g, '');
-    return res(obj.body, 200, { 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'Content-Disposition': `attachment; filename="${name}"` });
+    return res(obj.body, 200, { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'Content-Disposition': `attachment; filename="${name}"` });
   }
 
   const [month, sha, ...rest] = parts;

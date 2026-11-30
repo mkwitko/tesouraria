@@ -10,6 +10,19 @@ const url = (f = 'x.pdf') => `https://w.example/files/2026-10/${SHA}/${f}`;
 const req = (init: RequestInit & { f?: string } = {}) => new Request(url(init.f), { method: 'PUT', body: 'dados', ...init, headers: { Authorization: 'Bearer t', 'Content-Type': 'application/pdf', ...(init.headers as object) } });
 
 describe('worker de arquivos', () => {
+  it.each([
+    { FIREBASE_PROJECT_ID: '' }, { FIREBASE_PROJECT_ID: 'tesouraria-udv' }, { ALLOWED_ORIGINS: '' }, { ALLOWED_EMAILS: ' ' },
+  ])('config inválida %j -> 500', async o => {
+    const r = await handle(req(), { ...env(), ...o }, ok);
+    expect(r.status).toBe(500);
+    expect(await r.text()).toMatch(/configuração inválida/);
+  });
+  it('GET traz nosniff e no-store', async () => {
+    const r = await handle(new Request(url(), { method: 'GET', headers: { Authorization: 'Bearer t' } }), env(), ok);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(r.headers.get('Cache-Control')).toBe('private, no-store');
+  });
   it('sem token -> 401', async () => {
     const r = await handle(new Request(url(), { method: 'PUT', body: 'x', headers: { 'Content-Type': 'application/pdf' } }), env(), ok);
     expect(r.status).toBe(401);

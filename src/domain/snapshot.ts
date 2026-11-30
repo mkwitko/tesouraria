@@ -18,7 +18,7 @@ export function buildSnapshot(
   if (!cur) throw new Error(`Mês ${month} não importado`);
   const hist = sorted.filter(m => m.month <= month);
   const h = monthHealth(cur, hist, settings);
-  const top = (kind: 'receita' | 'despesa') => leafLines(cur.balancete.lines).filter(l => l.kind === kind && l.cents > 0)
+  const top = (kind: 'receita' | 'despesa') => leafLines(cur.balancete.lines).filter(l => l.kind === kind && l.cents > 0 && l.code && !settings.advancePrefixes.some(p => l.code.startsWith(p)))
     .sort((a, b) => b.cents - a.cents).slice(0, TOP).map(l => ({ name: l.name, kind, cents: l.cents }));
   return {
     month, createdAt: now,
