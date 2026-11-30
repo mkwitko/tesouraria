@@ -1,7 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthGate } from './AuthGate';
 import { Layout } from './Layout';
-import EmConstrucao from '../pages/EmConstrucao';
 import Cashboxes from '../pages/Cashboxes';
 import Dashboard from '../pages/Dashboard';
 import Documents from '../pages/Documents';
@@ -10,13 +9,12 @@ import Import from '../pages/Import';
 import MemberDetail from '../pages/MemberDetail';
 import Members from '../pages/Members';
 import MonthDetail from '../pages/MonthDetail';
+import Presentation from '../pages/Presentation';
+import Presentations from '../pages/Presentations';
 import Projection from '../pages/Projection';
 import Receipts from '../pages/Receipts';
 import Settings from '../pages/Settings';
 import Login from '../pages/Login';
-
-// Apresentações (Task 10) segue como placeholder
-const stub: [string, string][] = [['/apresentacoes', 'Apresentações']];
 
 export function AppRoutes() {
   return (
@@ -37,9 +35,9 @@ export function AppRoutes() {
             <Route path="/configuracoes" element={<Settings />} />
             <Route path="/documentos" element={<Documents />} />
             <Route path="/importar" element={<Import />} />
-            {stub.map(([p, t]) => <Route key={p} path={p} element={<EmConstrucao titulo={t} />} />)}
+            <Route path="/apresentacoes" element={<Presentations />} />
           </Route>
-          <Route path="/apresentacao/:id" element={<EmConstrucao titulo="Apresentação" />} />
+          <Route path="/apresentacao/:id" element={<Presentation />} />
         </Route>
       </Routes>
     </BrowserRouter>

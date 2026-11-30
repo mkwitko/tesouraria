@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { buildSnapshot } from './snapshot';
+import { DEFAULT_HEALTH, type BalanceteLine, type Cashbox, type MonthSummary, type ProjectionPoint } from './types';
+
+const L = (code: string, name: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name, level: code.split('.').length, kind, cents });
+const mk = (m: string, lines: BalanceteLine[]): MonthSummary => ({
+  month: m,
+  balancete: { month: m, openingCents: 0, lines, totalReceitasCents: 100000, totalDespesasCents: 60000, resultCents: 40000, accounts: [{ name: 'Conta Corrente', cents: 500000 }], totalAccountsCents: 500000 },
+  receitasByCashbox: { nucleo: 100000, 'sem-caixa': 0 }, despesasByCashbox: { nucleo: 60000 },
+  receiptCount: 9, memberTotals: { 'maria-silva': 5000, 'joao-souza': 7000 },
+  check: { xlsxReceitasCents: 0, xlsxDespesasCents: 0, receitasMatch: true, despesasMatch: true }, importedAt: '', sourceHashes: {},
+});
+const cats = (n: number, kind: 'receita' | 'despesa') => Array.from({ length: n }, (_, i) => L(`${kind === 'receita' ? 1 : 2}.1.1.0${i + 1}.000${i + 1}`, `Cat ${kind} ${i}`, kind, 1000 * (i + 1)));
+const months = [mk('2026-09', cats(10, 'receita')), mk('2026-10', [...cats(10, 'receita'), ...cats(10, 'despesa')])];
+const boxes: Cashbox[] = [{ id: 'nucleo', name: 'Núcleo', color: '#0f766e', active: true, isDefault: true, openingCents: 0 }];
+const pt: ProjectionPoint[] = [{ month: '2026-11', receitaCents: 1, despesaCents: 1, saldoCents: 500000 }];
+const proj = { conservador: pt, base: pt, otimista: pt };
+const build = (count: number) => buildSnapshot('2026-10', months, DEFAULT_HEALTH, proj, 'Próximos passos', count, boxes);
+
+describe('buildSnapshot', () => {
+  it('não vaza sócios, pagadores, beneficiários nem fornecedores', () => {
+    const dirty = months.map(m => ({ ...m, payer: 'Fulano Pagador', supplier: 'Fornecedor Ltda', beneficiary: 'Beltrano' }));
+    const json = JSON.stringify(buildSnapshot('2026-10', dirty, DEFAULT_HEALTH, proj, 'ok', 12, boxes));
+    for (const s of ['maria-silva', 'joao-souza', 'memberTotals', 'payer', 'Fulano', 'supplier', 'Fornecedor', 'beneficiary', 'Beltrano']) expect(json).not.toContain(s);
+  });
+  it('contribuintes < 5 viram null', () => {
+    expect(build(4).contributorsCount).toBeNull();
+    expect(build(12).contributorsCount).toBe(12);
+  });
+  it('topCategories limitado a 8 por tipo, ordenado', () => {
+    const t = build(12).topCategories;
+    expect(t.filter(c => c.kind === 'receita')).toHaveLength(8);
+    expect(t.filter(c => c.kind === 'despesa')).toHaveLength(8);
+    expect(t[0].cents).toBeGreaterThanOrEqual(t[1].cents);
+  });
+  it('agregados do mês', () => {
+    const s = build(12);
+    expect(s.month).toBe('2026-10');
+    expect(s.summary).toMatchObject({ receitaCents: 100000, despesaCents: 60000, accountsCents: 500000 });
+    expect(s.byCashbox).toEqual([{ name: 'Núcleo', color: '#0f766e', receitaCents: 100000, despesaCents: 60000 }]);
+    expect(s.series.map(x => x.month)).toEqual(['2026-09', '2026-10']);
+    expect(s.health.goalMonths).toBe(3);
+    expect(s.notes).toBe('Próximos passos');
+  });
+});
