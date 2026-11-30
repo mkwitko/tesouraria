@@ -155,4 +155,4 @@ export function BRLTooltip({ active, payload, label, labelFmt }: { active?: bool
 }
 
 /** Cores de gráfico (recharts precisa de valores literais). */
-export const CHART = { grid: '#e5e7eb', tick: '#4b5563', accent: '#0f6b45', pale: '#cfe5d9', expense: '#c2410c', cursor: '#f3f4f6', ink: '#111827', blue: '#1d4ed8', red: '#b42318' };
+export const CHART = { grid: '#e5e7eb', tick: '#4b5563', accent: '#0f6b45', pale: '#cfe5d9', expense: '#4b5563', cursor: '#f3f4f6', ink: '#111827', blue: '#1d4ed8', red: '#b42318' };

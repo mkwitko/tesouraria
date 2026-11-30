@@ -9,7 +9,7 @@ export default function Resumo({ s }: { s: S }) {
         <Big label="Receitas" cents={s.summary.receitaCents} tone={C.receita} />
         <Big label="Despesas" cents={s.summary.despesaCents} tone={C.despesa} />
         <Big label="Superávit próprio" cents={s.summary.surplusCents} tone={s.summary.surplusCents >= 0 ? C.receita : C.cons} />
-        <Big label="Saldo em contas" cents={s.summary.accountsCents} tone={C.saldo} />
+        <Big label="Saldo em contas" cents={s.summary.accountsCents} field />
       </div>
       {s.dues && (
         <div className="rounded-3xl border-2 border-line bg-canvas p-6 lg:p-9">

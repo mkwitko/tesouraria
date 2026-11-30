@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { HeartPulse, Landmark, Plus, Scale, Search, TrendingDown, TrendingUp } from 'lucide-react';
 import { dateBR, monthLong, monthShort, num, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
@@ -39,6 +39,18 @@ function ReserveMeter({ months, goal }: { months: number | null; goal: number })
   );
 }
 
+/** Leitura fixa do mês selecionado (não cobre as barras). */
+function FlowReadout({ p }: { p: FlowPoint }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-1 rounded-xl bg-night px-4 py-3 text-sm text-white" aria-live="polite">
+      <p className="font-semibold">{monthLong(p.month)}</p>
+      <p><span className="text-white/80">Receita própria </span><Money cents={p.Receitas} className="font-medium" /></p>
+      <p><span className="text-white/80">Despesa própria </span><Money cents={p.Despesas} className="font-medium" /></p>
+      <p className="font-semibold"><span className="text-white/80 font-normal">Resultado </span><Money cents={p.Resultado} /></p>
+    </div>
+  );
+}
+
 function FlowTip({ active, payload }: { active?: boolean; payload?: readonly { payload?: FlowPoint }[] }) {
   const p = active ? payload?.[0]?.payload : undefined;
   if (!p) return null;
@@ -68,17 +80,27 @@ function Movements({ month, boxes }: { month: string; boxes: Cashbox[] }) {
   return (
     <Card title="Movimentos recentes" note={`Últimos lançamentos de ${monthLong(month)}.`} actions={
       <>
-        <label className="relative"><span className="sr-only">Buscar movimentos</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} min-h-10 w-56 pl-9`} placeholder="Categoria ou documento" value={q} onChange={e => setQ(e.target.value)} /></label>
+        <label className="relative"><span className="sr-only">Buscar movimentos</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} min-h-10 w-full pl-9 sm:w-56`} placeholder="Categoria ou documento" value={q} onChange={e => setQ(e.target.value)} /></label>
         <label><span className="sr-only">Tipo de movimento</span><select className={`${field} min-h-10 w-auto`} value={kind} onChange={e => setKind(e.target.value)}><option value="">Todos</option><option value="Receita">Receitas</option><option value="Despesa">Despesas</option></select></label>
       </>
     }>
       <Loading loading={loading} error={error} />
+      {data && shown.length > 0 && (
+        <ul className="divide-y divide-line rounded-xl border border-line sm:hidden" aria-label={`Movimentos recentes de ${monthLong(month)}`}>
+          {shown.map(r => (
+            <li key={r.key} className="px-3 py-2.5 text-sm">
+              <p className="flex justify-between gap-3"><span>{dateBR(r.date)}</span><span className={`inline-flex items-center gap-1 font-medium ${r.kind === 'Receita' ? 'text-ok' : 'text-ink'}`}>{r.kind === 'Receita' ? <TrendingUp aria-hidden className="size-4" /> : <TrendingDown aria-hidden className="size-4" />}{r.kind}</span></p>
+              <p className="mt-0.5 flex justify-between gap-3"><span className="truncate text-muted">{r.ref} · {r.category || '—'}{box(r.box) ? ` · ${box(r.box)!.name}` : ''}</span><Money cents={r.cents} className="shrink-0 font-semibold" /></p>
+            </li>
+          ))}
+        </ul>
+      )}
       {data && (shown.length ? (
-        <Table caption={`Movimentos recentes de ${monthLong(month)}`} head={['Data', 'Tipo', 'Documento', 'Categoria', 'Caixa', <span key="v" className="block text-right">Valor</span>]}>
+        <Table className="hidden sm:block" caption={`Movimentos recentes de ${monthLong(month)}`} head={['Data', 'Tipo', 'Documento', 'Categoria', 'Caixa', <span key="v" className="block text-right">Valor</span>]}>
           {shown.map(r => (
             <tr key={r.key}>
               <td className="whitespace-nowrap">{dateBR(r.date)}</td>
-              <td><span className={`inline-flex items-center gap-1.5 font-medium ${r.kind === 'Receita' ? 'text-ok' : 'text-expense'}`}>{r.kind === 'Receita' ? <TrendingUp aria-hidden className="size-4" /> : <TrendingDown aria-hidden className="size-4" />}{r.kind}</span></td>
+              <td><span className={`inline-flex items-center gap-1.5 font-medium ${r.kind === 'Receita' ? 'text-ok' : 'text-ink'}`}>{r.kind === 'Receita' ? <TrendingUp aria-hidden className="size-4" /> : <TrendingDown aria-hidden className="size-4" />}{r.kind}</span></td>
               <td className="text-muted">{r.ref}</td>
               <td><Tag>{r.category || '—'}</Tag></td>
               <td>{box(r.box) ? <Tag color={box(r.box)!.color}>{box(r.box)!.name}</Tag> : <span className="text-muted">—</span>}</td>
@@ -112,11 +134,11 @@ export default function Dashboard() {
     const active = new Map(boxes.map(b => [b.id, b.active]));
     const cashboxes = cashboxBalances(months.slice(0, at + 1), boxes).map(c => ({ ...c, active: active.get(c.id) ?? true }));
     const isLatest = at === months.length - 1;
-    return { last, prevMonth: at > 0 ? months[at - 1].month : null, health, prev, series, mismatches, goal: settings.reserveMonths, boxes, cashboxes, dues: dues.find(d => d.month === last.month) ?? (isLatest ? dues.at(-1) : undefined) };
+    return { prevAccounts: at > 0 ? months[at - 1].balancete.totalAccountsCents : null, last, prevMonth: at > 0 ? months[at - 1].month : null, health, prev, series, mismatches, goal: settings.reserveMonths, boxes, cashboxes, dues: dues.find(d => d.month === last.month) ?? (isLatest ? dues.at(-1) : undefined) };
   }, [data, sp]);
 
   if (!data || !view) return <><PageHeader title="Painel" /><Loading loading={loading} error={error} />{data && <Empty />}</>;
-  const { last, prevMonth, health, prev, series, mismatches, goal, boxes, cashboxes, dues } = view;
+  const { prevAccounts, last, prevMonth, health, prev, series, mismatches, goal, boxes, cashboxes, dues } = view;
   const negAccounts = last.balancete.accounts.filter(a => a.cents < 0);
   const negBoxes = cashboxes.filter(c => c.balanceCents < 0);
   const end = series.findIndex(p => p.month === last.month) + 1;
@@ -124,6 +146,8 @@ export default function Dashboard() {
   const selIdx = shown.length - 1;
   const delta = prev && prev.surplusCents !== 0 ? ((health.surplusCents - prev.surplusCents) / Math.abs(prev.surplusCents)) * 100 : null;
   const up = delta !== null && delta >= 0;
+  const accDelta = prevAccounts ? ((last.balancete.totalAccountsCents - prevAccounts) / Math.abs(prevAccounts)) * 100 : null;
+  const accounts = last.balancete.accounts;
 
   return (
     <>
@@ -140,12 +164,18 @@ export default function Dashboard() {
 
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-[radial-gradient(120%_90%_at_100%_0%,#1b8a5c_0%,transparent_55%),linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] text-white shadow-card">
-          <div className="flex-1 p-5 sm:p-6">
+          <div className="flex flex-1 flex-col justify-between gap-6 p-5 sm:p-6">
             <div className="flex items-center gap-3"><IconTile icon={Landmark} tone="onAccent" /><div><h2 className="text-[1.0625rem] font-semibold">Saldo em contas</h2><p className="text-sm text-white/85">Custódia: onde o dinheiro está guardado</p></div></div>
-            <p className="mt-6 text-[2.25rem] font-semibold leading-none tracking-tight"><Money cents={last.balancete.totalAccountsCents} /></p>
-            <ul className="mt-5 space-y-1.5 text-sm">
-              {last.balancete.accounts.map(a => <li key={a.name} className="flex justify-between gap-3"><span className="truncate text-white/85">{a.name}</span><Money cents={a.cents} className={`font-medium ${a.cents < 0 ? 'rounded bg-white px-1.5 text-bad' : ''}`} /></li>)}
-            </ul>
+            <div>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-[2.25rem] font-semibold leading-none tracking-tight"><Money cents={last.balancete.totalAccountsCents} /></p>
+              {accDelta !== null && prevMonth && <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">{accDelta >= 0 ? <TrendingUp aria-hidden className="size-3.5" /> : <TrendingDown aria-hidden className="size-3.5" />}{accDelta >= 0 ? '+' : '−'}{num(Math.abs(accDelta))}% vs {monthShort(prevMonth)}</span>}
+            </div>
+            {accounts.length === 1 ? <p className="mt-3 text-sm text-white/85">Tudo em {accounts[0].name}</p> : (
+            <ul className="mt-4 space-y-1.5 text-sm">
+              {accounts.map(a => <li key={a.name} className="flex justify-between gap-3"><span className="truncate text-white/85">{a.name}</span><Money cents={a.cents} className={`font-medium ${a.cents < 0 ? 'rounded bg-white px-1.5 text-bad' : ''}`} /></li>)}
+            </ul>)}
+            </div>
           </div>
           <CardLink to={`/meses/${last.month}`} onAccent>Ver balancete</CardLink>
         </section>
@@ -194,6 +224,7 @@ export default function Dashboard() {
             {RANGES.map(r => <button key={r} aria-pressed={range === r} onClick={() => setRange(r)} className={pill(range === r)}>{r} meses</button>)}
           </div>
         }>
+          {shown[selIdx] && <FlowReadout p={shown[selIdx]} />}
           <div role="img" aria-label={`Gráfico de barras do resultado próprio dos últimos ${shown.length} meses; ${monthLong(last.month)} em destaque`} className="h-72 w-full">
             <ResponsiveContainer>
               <BarChart data={shown} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="18%">
@@ -205,10 +236,11 @@ export default function Dashboard() {
                 <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={12} />
                 <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={72} />
                 <ReferenceLine y={0} stroke={CHART.tick} strokeOpacity={0.4} />
-                <Tooltip content={<FlowTip />} cursor={{ fill: CHART.cursor }} defaultIndex={selIdx} />
+                <Tooltip content={<FlowTip />} cursor={{ fill: CHART.cursor }} />
                 <Bar dataKey="Resultado" radius={[8, 8, 8, 8]} onClick={(_, i) => setSp({ month: shown[i].month })} className="cursor-pointer" isAnimationActive={false}>
                   {shown.map((p, i) => <Cell key={p.month} className={i === selIdx ? 'bar-lift' : ''} fill={i === selIdx ? (p.Resultado < 0 ? CHART.red : 'url(#sel-bar)') : p.Resultado < 0 ? '#f6d3cf' : 'url(#pale-bar)'} />)}
                 </Bar>
+                {shown[selIdx] && <ReferenceDot x={shown[selIdx].month} y={shown[selIdx].Resultado} r={6} fill="#fff" stroke={CHART.accent} strokeWidth={3} ifOverflow="extendDomain" />}
               </BarChart>
             </ResponsiveContainer>
           </div>

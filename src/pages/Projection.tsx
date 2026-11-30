@@ -53,13 +53,13 @@ export default function Projection() {
           )}
           <div role="img" aria-label="Gráfico de linhas do saldo projetado por cenário" className="h-72 w-full">
             <ResponsiveContainer>
-              <LineChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <LineChart data={chart} margin={{ top: 16, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART.grid} />
                 <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} interval="preserveStartEnd" />
-                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} width={80} domain={[(min: number) => Math.min(min, goal), (max: number) => Math.max(max, goal)]} />
+                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} width={104} domain={[(min: number) => Math.min(min, goal * 0.85), (max: number) => Math.max(max, goal)]} />
                 <Tooltip content={<BRLTooltip labelFmt={monthLong} />} />
                 <Legend />
-                {fixedAvg > 0 && <ReferenceLine y={goal} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: 'Meta', position: 'insideTopRight', fontSize: 12, fill: CHART.ink }} />}
+                {fixedAvg > 0 && <ReferenceLine y={goal} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: 'Meta', position: 'top', fontSize: 12, fontWeight: 600, fill: CHART.ink }} />}
                 {SC.map(n => <Line key={n} type="monotone" dataKey={LABEL[n]} stroke={COLOR[n]} strokeWidth={sel === n ? 3 : 1.5} strokeOpacity={sel === n ? 1 : 0.55} dot={false} isAnimationActive={false} />)}
               </LineChart>
             </ResponsiveContainer>

@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { formatBRL } from '../../domain/money';
 
 /** Paleta clara de alto contraste para projetor em sala iluminada. */
-export const C = { receita: '#0f6b45', despesa: '#c2410c', accent: '#0f6b45', saldo: '#111827', warn: '#92400e', muted: '#374151', grid: '#d1d5db', text: '#111827', cons: '#b42318', otim: '#1d4ed8' };
+export const C = { receita: '#0f6b45', despesa: '#4b5563', accent: '#0f6b45', saldo: '#111827', warn: '#92400e', muted: '#374151', grid: '#d1d5db', text: '#111827', cons: '#b42318', otim: '#1d4ed8' };
 export const brl = (c: number) => formatBRL(c);
-export const legend = { wrapperStyle: { fontSize: 22, fontWeight: 600, color: C.text, paddingTop: 12 } };
+export const legend = { itemSorter: null, wrapperStyle: { fontSize: 22, fontWeight: 600, color: C.text, paddingTop: 12 } };
 export const axis = { tick: { fontSize: 20, fill: C.muted, fontWeight: 500 }, stroke: C.grid };
 
 export function useReducedMotion() {
@@ -30,11 +30,12 @@ export function Slide({ title, sub, children }: { title: string; sub?: ReactNode
   );
 }
 
-export function Big({ label, cents, tone }: { label: string; cents: number; tone?: string }) {
+/** `field`: cartão no verde profundo (sobrevive ao projetor lavado melhor que bordas cinza). */
+export function Big({ label, cents, tone, field }: { label: string; cents: number; tone?: string; field?: boolean }) {
   return (
-    <div className="rounded-3xl border-2 border-line bg-canvas p-6 lg:p-9">
-      <p className="text-[clamp(1.1rem,1.6vw,2rem)] font-semibold text-[#374151]">{label}</p>
-      <p className="mt-2 whitespace-nowrap text-[clamp(2rem,4vw,5rem)] font-bold leading-none tracking-tight tabular-nums" style={{ color: tone ?? C.text }} aria-label={brl(cents).replace('R$', 'reais')}>{brl(cents)}</p>
+    <div className={`rounded-3xl p-6 lg:p-9 ${field ? 'bg-[linear-gradient(160deg,#0f6b45,#0a5034)] text-white' : 'border-2 border-line bg-canvas'}`}>
+      <p className={`text-[clamp(1.1rem,1.6vw,2rem)] font-semibold ${field ? 'text-white' : 'text-[#374151]'}`}>{label}</p>
+      <p className="mt-2 whitespace-nowrap text-[clamp(2rem,4vw,5rem)] font-bold leading-none tracking-tight tabular-nums" style={{ color: field ? '#fff' : tone ?? C.text }} aria-label={brl(cents).replace('R$', 'reais')}>{brl(cents)}</p>
     </div>
   );
 }

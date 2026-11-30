@@ -32,5 +32,5 @@ export function bundleChecklist(b: Pick<MonthBundle, 'sources' | 'month'>, readE
   });
 }
 
-export const STATE_TEXT = { recebido: '✓ recebido', faltando: '✗ faltando', erro: '⚠ erro de leitura' } as const;
+export const STATE_TEXT = { recebido: 'recebido', faltando: 'faltando', erro: 'erro de leitura' } as const;
 export { monthFromName };

@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { tickBRL } from '../../components/format';
 import type { PresentationSnapshot as S } from '../../domain/types';
-import { axis, legend, brl, C, chartBox, Slide, tooltipStyle, useReducedMotion } from './shared';
+import { axis, legend, brl, C, Slide, tooltipStyle, useReducedMotion } from './shared';
 
 export default function PorCaixa({ s }: { s: S }) {
   const anim = !useReducedMotion();
@@ -9,8 +9,8 @@ export default function PorCaixa({ s }: { s: S }) {
   return (
     <Slide title="Por caixa" sub="Destinação gerencial dos recursos do mês">
       {d.length === 0 ? <p className="text-[clamp(1.5rem,2.2vw,2.5rem)] font-medium text-[#374151]">Sem movimento por caixa neste mês.</p> : (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <div className={chartBox} role="img" aria-label="Gráfico de barras de receitas e despesas por caixa">
+        <div className="flex flex-col gap-5">
+          <div className="h-[30vh] min-h-44 w-full" role="img" aria-label="Gráfico de barras de receitas e despesas por caixa">
             <ResponsiveContainer>
               <BarChart data={d} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
                 <CartesianGrid stroke={C.grid} vertical={false} />
@@ -23,12 +23,11 @@ export default function PorCaixa({ s }: { s: S }) {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <ul className="space-y-4 text-[clamp(1.25rem,1.8vw,2.25rem)]">
+          <ul className="grid gap-3 text-[clamp(1.1rem,1.6vw,2rem)] sm:grid-cols-2">
             {s.byCashbox.map(c => (
-              <li key={c.name} className="rounded-3xl border-2 border-line bg-canvas p-5">
-                <p className="flex items-center gap-3 font-bold text-ink"><span aria-hidden className="size-5 rounded-full" style={{ background: c.color }} />{c.name}</p>
-                <p className="mt-1 font-semibold tabular-nums" style={{ color: C.receita }}>Receitas {brl(c.receitaCents)}</p>
-                <p className="font-semibold tabular-nums" style={{ color: C.despesa }}>Despesas {brl(c.despesaCents)}</p>
+              <li key={c.name} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 rounded-2xl border-2 border-line bg-canvas px-5 py-3">
+                <p className="flex items-center gap-3 font-bold text-ink"><span aria-hidden className="size-4 rounded-full" style={{ background: c.color }} />{c.name}</p>
+                <p className="font-semibold tabular-nums"><span style={{ color: C.receita }}>Receitas {brl(c.receitaCents)}</span> · <span style={{ color: C.despesa }}>Despesas {brl(c.despesaCents)}</span></p>
               </li>
             ))}
           </ul>

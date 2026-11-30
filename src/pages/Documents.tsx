@@ -13,7 +13,7 @@ export default function Documents() {
   return (
     <>
       <PageHeader title="Documentos" sub="Arquivos originais importados, por mês. O download exige login." />
-      {!filesEnabled() && <div className="mb-4"><Alert tone="warn">Armazenamento de documentos não configurado (VITE_FILES_URL): downloads indisponíveis.</Alert></div>}
+      {!filesEnabled() && <div className="mb-4"><Alert tone="warn">O armazenamento de documentos ainda não foi configurado, por isso os downloads estão indisponíveis. Peça ao administrador do sistema para configurar o armazenamento.</Alert></div>}
       {err && <div className="mb-4"><Alert tone="bad">{err}</Alert></div>}
       <Loading loading={loading} error={error} />
       {data && !data.length && <Card><p className="text-sm text-muted">Nenhum documento registrado.</p></Card>}

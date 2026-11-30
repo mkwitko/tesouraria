@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
-import { CheckCircle2, AlertTriangle, UploadCloud } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, UploadCloud, XCircle } from 'lucide-react';
 import { Alert, PageHeader, btnGhost, btnPrimary, field } from '../components/ui';
 import { filesEnabled, uploadFile } from '../data/files';
 import { listAliases, listDuesMonthly, listMembers, listMonths, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
@@ -99,7 +99,7 @@ export default function Import() {
   return (
     <section className="space-y-5">
       <PageHeader title="Importar" sub="Exportações do Real Valor e do banco, um mês por vez. Confira a lista de cada mês antes de confirmar." />
-      {!filesEnabled() && <Alert tone="warn">Armazenamento de documentos não configurado (VITE_FILES_URL): os dados são importados, mas os arquivos originais e anexos não serão enviados.</Alert>}
+      {!filesEnabled() && <Alert tone="warn">O armazenamento de documentos ainda não foi configurado: os dados são importados normalmente, mas os arquivos originais e anexos não serão guardados. Peça ao administrador do sistema para configurar o armazenamento.</Alert>}
 
       <div onDragOver={e => e.preventDefault()} onDrop={onDrop} className="rounded-[var(--radius-card)] border-2 border-dashed border-line-strong bg-white px-6 py-10 text-center transition-colors hover:border-accent">
         <UploadCloud aria-hidden className="mx-auto mb-3 size-9 text-accent" strokeWidth={1.5} />
@@ -146,7 +146,7 @@ export default function Import() {
                       {b.month !== 'sem-mes' && (
                         <ul className="space-y-0.5" aria-label={`Documentos de ${b.month}`}>
                           {bundleChecklist(b, errors).map(d => (
-                            <li key={d.key}><span className="font-medium">{d.label}</span> <span className="text-xs">({d.level})</span>: <span className="font-semibold">{STATE_TEXT[d.state]}</span>{d.detail && <span className="block break-all text-xs">{d.detail}</span>}{d.state === 'faltando' && d.level === 'recomendado' && <span className="block text-xs">aviso: recomendado, não bloqueia</span>}</li>
+                            <li key={d.key}><span className="font-medium">{d.label}</span> <span className="text-xs">({d.level})</span>: <span className={`inline-flex items-center gap-1 font-semibold ${d.state === 'recebido' ? 'text-ok' : d.state === 'erro' ? 'text-bad' : d.level === 'obrigatório' ? 'text-bad' : 'text-warn'}`}>{d.state === 'recebido' ? <CheckCircle2 aria-hidden className="size-4" /> : d.state === 'erro' ? <AlertTriangle aria-hidden className="size-4" /> : <XCircle aria-hidden className="size-4" />}{STATE_TEXT[d.state]}</span>{d.detail && <span className="block break-all text-xs">{d.detail}</span>}{d.state === 'faltando' && d.level === 'recomendado' && <span className="block text-xs">aviso: recomendado, não bloqueia</span>}</li>
                           ))}
                         </ul>
                       )}

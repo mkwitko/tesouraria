@@ -38,7 +38,7 @@ export default function Members() {
         last: contributed.at(-1) ?? null,
         without: win.filter(m => (mm.get(m.month) ?? 0) <= 0).length, winSize: win.length,
       };
-    }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' }));
   }, [data]);
 
   if (!data) return <><PageHeader title="Sócios" /><Loading loading={loading} error={error} /></>;
