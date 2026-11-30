@@ -10,3 +10,4 @@ samples/
 e2e/.generated/
 test-results/
 playwright-report/
+.playwright-mcp/
