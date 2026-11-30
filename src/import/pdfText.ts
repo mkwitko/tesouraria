@@ -1,7 +1,11 @@
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 /** Linhas de texto do PDF: itens agrupados por página e y arredondado, ordenados por x, unidos com dois espaços. */
 export async function pdfToLines(buf: ArrayBuffer): Promise<string[]> {
+  // no navegador o pdf.js precisa do worker empacotado pelo Vite; no Node (scripts/testes) usa o fake worker
+  if (typeof window !== 'undefined' && !GlobalWorkerOptions.workerSrc) {
+    GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
+  }
   const doc = await getDocument({ data: new Uint8Array(buf.slice(0)), verbosity: 0 }).promise;
   const out: string[] = [];
   for (let p = 1; p <= doc.numPages; p++) {
