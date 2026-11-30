@@ -4,7 +4,7 @@ import { EMAIL, OUT, PASSWORD } from './global-setup';
 test('login, importa mês, painel mostra total e apresentação chega ao último slide', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('E-mail').fill(EMAIL);
-  await page.getByLabel('Senha').fill(PASSWORD);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.waitForURL('**/');
 
@@ -21,4 +21,20 @@ test('login, importa mês, painel mostra total e apresentação chega ao último
   await page.waitForURL('**/apresentacao/*');
   for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Próximo slide' }).click();
   await expect(page.getByText('8 / 8')).toBeVisible();
+});
+
+test('importar: extrato ilegível vira erro do mês e a planilha de Mensalidades mostra o resumo antes de confirmar', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  await page.goto('/importar');
+  await page.locator('input[type=file]').setInputFiles(['balancete-2026-10.pdf', 'extrato-2026-10.ofx', 'mensalidades-2026.xlsx'].map(f => `${OUT}/${f}`));
+  await expect(page.getByText('erro de leitura', { exact: true })).toBeVisible();
+  await expect(page.getByText('Nada a importar: remova os arquivos com erro acima.')).toBeVisible();
+  const dues = page.getByRole('region', { name: 'Mensalidades' });
+  await expect(dues.getByText('ago/26 a out/26')).toBeVisible();
+  await expect(dues.getByRole('button', { name: 'Importar mensalidades' })).toBeEnabled();
 });

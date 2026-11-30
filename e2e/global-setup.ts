@@ -51,6 +51,23 @@ export default async function globalSetup() {
     ['Número da despesa', 'Data', 'Categoria', 'Tipo Doc', 'Nº Doc', 'Fornecedor', 'Valor', 'Documentos', 'Observações'],
     ['D0001-2026', '05/10/2026', 'Despesas Fixas', 'Extrato', 'N/A', 'Fornecedor Teste', 120, 'Abrir', '-'],
   ]));
+  // Mensalidades sintéticas (nomes fictícios): Composição + RESUMO da Visão mensal, que precisam bater.
+  const dues: [string, string, number, number][] = [];
+  for (const [n, nome] of ['Ana Teste', 'Beto Teste', 'Caio Teste', 'Dora Teste', 'Eva Teste', 'Fábio Teste'].entries())
+    for (const [k, mes] of ['ago/2026', 'set/2026', 'out/2026'].entries()) dues.push([nome, mes, 150, (n + k) % 4 === 3 ? 0 : 150]);
+  const sum = (f: (r: (typeof dues)[number]) => number) => dues.reduce((t, r) => t + f(r), 0);
+  const duesBook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(duesBook, XLSX.utils.aoa_to_sheet([
+    ['Nome', 'Mês', 'Cobrança', 'Origem', 'Parcela', 'Valor', 'Pago', 'Falta', 'Situação'],
+    ...dues.map(([nome, mes, v, pago]) => [nome, mes, 'Mensalidade', 'Mensal', '1/1', v, pago, v - pago, pago ? 'Pago' : 'Em aberto']),
+  ]), 'Composição');
+  XLSX.utils.book_append_sheet(duesBook, XLSX.utils.aoa_to_sheet([
+    ['Agosto a Outubro de 2026'], ['Previsto no período:', sum(r => r[2])], ['Recebido:', sum(r => r[3])], ['Em aberto:', sum(r => r[2] - r[3])],
+  ]), 'Visão mensal');
+  writeFileSync(`${OUT}/mensalidades-2026.xlsx`, XLSX.write(duesBook, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+  // Extrato corrompido (transação sem data): vira linha "erro de leitura" no mês do nome do arquivo.
+  writeFileSync(`${OUT}/extrato-2026-10.ofx`, '<OFX><BANKTRANLIST><STMTTRN><TRNAMT>-10.00<FITID>1</STMTTRN></BANKTRANLIST></OFX>');
+
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const page = pdf.addPage([595, 842]);
