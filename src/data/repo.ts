@@ -1,0 +1,128 @@
+import {
+  collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, writeBatch,
+  type DocumentData, type Query, type WriteBatch,
+} from 'firebase/firestore';
+import { db } from './firebase';
+import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
+import { buildMonthSummary } from '../domain/summary';
+import { DEFAULT_HEALTH } from '../domain/types';
+import type {
+  BankTx, Cashbox, CashboxRule, Expense, ForecastItem, HealthSettings, Month, MonthSummary, PresentationSnapshot, Receipt,
+} from '../domain/types';
+import type { MonthBundle } from '../import/bundle';
+
+const BATCH_MAX = 450;
+// documentos guardam o mês do pacote importado, para recalcular o resumo sem depender da data do item
+type Stored<T> = T & { bundleMonth?: Month };
+
+const col = (n: string) => collection(db, n);
+const data = <T>(q: Query<DocumentData>) => getDocs(q).then(s => s.docs.map(d => d.data() as T));
+const all = <T>(n: string) => data<T>(col(n));
+
+async function commit(ops: ((b: WriteBatch) => void)[]) {
+  for (let i = 0; i < ops.length; i += BATCH_MAX) {
+    const b = writeBatch(db);
+    ops.slice(i, i + BATCH_MAX).forEach(o => o(b));
+    await b.commit();
+  }
+}
+
+async function cashboxConfig() {
+  const [boxes, rules] = await Promise.all([listCashboxes(), listRules()]);
+  const defaultId = (boxes.find(c => c.isDefault) ?? DEFAULT_CASHBOXES.find(c => c.isDefault)!).id;
+  return { rules, defaultId };
+}
+
+// preserva a caixa manual de itens já gravados (mesmo número, mesma posição, mesmo beneficiário e valor)
+function keepManual(r: Receipt, old?: Receipt): Receipt {
+  if (!old) return r;
+  return { ...r, items: r.items.map((i, k) => {
+    const o = old.items[k];
+    return o?.manualCashbox && o.beneficiary === i.beneficiary && o.cents === i.cents ? { ...i, cashboxId: o.cashboxId, manualCashbox: true } : i;
+  }) };
+}
+
+export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Promise<void> {
+  if (!b.balancete) throw new Error('Balancete ausente: não é possível gravar o mês');
+  const { rules, defaultId } = await cashboxConfig();
+  const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
+  const oldE = new Map((await Promise.all((b.expenses ?? []).map(e => getDoc(doc(db, 'expenses', e.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Expense]));
+  const merged = applyRules(
+    (b.receipts ?? []).map(r => keepManual(r, oldR.get(r.number))),
+    (b.expenses ?? []).map(e => (oldE.get(e.number)?.manualCashbox && oldE.get(e.number)!.cents === e.cents ? { ...e, cashboxId: oldE.get(e.number)!.cashboxId, manualCashbox: true } : e)),
+    rules, defaultId,
+  );
+  const sum = buildMonthSummary(b.balancete, merged.receipts, merged.expenses, summary.sourceHashes, summary.importedAt);
+  const members = new Map<string, string>();
+  for (const r of merged.receipts) for (const i of r.items) members.set(i.memberSlug, i.beneficiary);
+
+  const ops: ((w: WriteBatch) => void)[] = [
+    w => w.set(doc(db, 'months', b.month), sum),
+    ...merged.receipts.map(r => (w: WriteBatch) => w.set(doc(db, 'receipts', r.number), { ...r, bundleMonth: b.month })),
+    ...merged.expenses.map(e => (w: WriteBatch) => w.set(doc(db, 'expenses', e.number), { ...e, bundleMonth: b.month })),
+    ...(b.bank?.txs ?? []).map(t => (w: WriteBatch) => w.set(doc(db, 'bankTx', t.fitid), t)),
+    ...b.attachments.map(a => (w: WriteBatch) => w.set(doc(db, 'documents', a.sha256), { name: a.name, kind: a.kind, month: b.month })),
+    ...[...members].map(([slug, name]) => (w: WriteBatch) => w.set(doc(db, 'members', slug), { name }, { merge: true })),
+  ];
+  await commit(ops);
+}
+
+export const listMonths = () => all<MonthSummary>('months').then(m => m.sort((a, b) => a.month.localeCompare(b.month)));
+export const getMonth = (m: Month) => getDoc(doc(db, 'months', m)).then(s => (s.exists() ? (s.data() as MonthSummary) : null));
+
+export function listReceipts(f: { month?: Month; memberSlug?: string } = {}) {
+  const c = [f.month && where('month', '==', f.month), f.memberSlug && where('memberSlugs', 'array-contains', f.memberSlug)].filter(Boolean) as ReturnType<typeof where>[];
+  return data<Receipt>(query(col('receipts'), ...c));
+}
+export const listExpenses = (month?: Month) => data<Expense>(month ? query(col('expenses'), where('month', '==', month)) : col('expenses'));
+export const listBankTx = (month: Month) => data<BankTx>(query(col('bankTx'), where('month', '==', month)));
+export const listMembers = () => getDocs(col('members')).then(s => s.docs.map(d => ({ slug: d.id, name: d.data().name as string })));
+export const mergeMember = (from: string, to: string) => setDoc(doc(db, 'aliases', from), { to });
+
+export const listCashboxes = () => all<Cashbox>('cashboxes');
+export const saveCashbox = (c: Cashbox) => setDoc(doc(db, 'cashboxes', c.id), c);
+export const listRules = () => all<CashboxRule>('rules');
+export const saveRule = (r: CashboxRule) => setDoc(doc(db, 'rules', r.id), r);
+export const deleteRule = (id: string) => deleteDoc(doc(db, 'rules', id));
+
+export async function reapplyAllRules(): Promise<{ changed: number }> {
+  const { rules, defaultId } = await cashboxConfig();
+  const [receipts, expenses] = await Promise.all([all<Stored<Receipt>>('receipts'), all<Stored<Expense>>('expenses')]);
+  const next = applyRules(receipts, expenses, rules, defaultId);
+  const ops: ((w: WriteBatch) => void)[] = [];
+  const nr = next.receipts as Stored<Receipt>[], ne = next.expenses as Stored<Expense>[];
+  nr.forEach((r, k) => { if (r.items.some((i, j) => i.cashboxId !== receipts[k].items[j].cashboxId)) ops.push(w => w.set(doc(db, 'receipts', r.number), r)); });
+  ne.forEach((e, k) => { if (e.cashboxId !== expenses[k].cashboxId) ops.push(w => w.set(doc(db, 'expenses', e.number), e)); });
+  const changed = ops.length;
+  for (const m of await listMonths()) {
+    const rs = nr.filter(r => (r.bundleMonth ?? r.month) === m.month), es = ne.filter(e => (e.bundleMonth ?? e.month) === m.month);
+    const s = buildMonthSummary(m.balancete, rs, es, m.sourceHashes, m.importedAt);
+    ops.push(w => w.set(doc(db, 'months', m.month), s));
+  }
+  await commit(ops);
+  return { changed };
+}
+
+export const getHealthSettings = () => getDoc(doc(db, 'settings', 'health')).then(s => (s.exists() ? (s.data() as HealthSettings) : DEFAULT_HEALTH));
+export const saveHealthSettings = (s: HealthSettings) => setDoc(doc(db, 'settings', 'health'), s);
+
+export const listForecastItems = () => all<ForecastItem>('forecastItems');
+export const saveForecastItem = (i: ForecastItem) => setDoc(doc(db, 'forecastItems', i.id), i);
+export const deleteForecastItem = (id: string) => deleteDoc(doc(db, 'forecastItems', id));
+
+export async function createSnapshot(s: PresentationSnapshot): Promise<string> {
+  const ref = doc(col('snapshots'));
+  await setDoc(ref, { ...s, id: ref.id });
+  return ref.id;
+}
+export const getSnapshot = (id: string) => getDoc(doc(db, 'snapshots', id)).then(s => (s.exists() ? (s.data() as PresentationSnapshot) : null));
+export const listSnapshots = () => all<PresentationSnapshot>('snapshots').then(a => a.sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+
+export async function seedDefaults(): Promise<void> {
+  const ops: ((w: WriteBatch) => void)[] = [];
+  const missing = async (path: string, id: string) => !(await getDoc(doc(db, path, id))).exists();
+  for (const c of DEFAULT_CASHBOXES) if (await missing('cashboxes', c.id)) ops.push(w => w.set(doc(db, 'cashboxes', c.id), c));
+  for (const r of DEFAULT_RULES) if (await missing('rules', r.id)) ops.push(w => w.set(doc(db, 'rules', r.id), r));
+  if (await missing('settings', 'health')) ops.push(w => w.set(doc(db, 'settings', 'health'), DEFAULT_HEALTH));
+  await commit(ops);
+}

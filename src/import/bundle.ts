@@ -33,6 +33,8 @@ function detectMonth(f: ParsedFile): Month | null {
   }
 }
 
+const SLOT = { balancete: 'balancete', receitas: 'receipts', despesas: 'expenses', ofx: 'bank' } as const;
+
 export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> {
   const out = new Map<Month, MonthBundle>();
   const get = (m: Month) => out.get(m) ?? out.set(m, { month: m, attachments: [], problems: [] }).get(m)!;
@@ -41,6 +43,7 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
     const m = detectMonth(f);
     if (!m) { orphans.push(f); continue; }
     const b = get(m);
+    if (f.kind !== 'anexo' && b[SLOT[f.kind]]) b.problems.push(`arquivo duplicado: ${f.kind}`);
     if (f.kind === 'balancete') b.balancete = f.data as Balancete;
     else if (f.kind === 'receitas') b.receipts = f.data as Receipt[];
     else if (f.kind === 'despesas') b.expenses = f.data as Expense[];

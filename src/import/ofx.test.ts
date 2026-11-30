@@ -21,3 +21,10 @@ it('lê transações OFX', () => {
     { fitid: 'F2', date: '2026-10-05', month: '2026-10', cents: -6280, type: 'DEBIT', memo: 'PAGAMENTO TESTE' },
   ]);
 });
+
+it('erro descritivo quando STMTTRN não tem TRNAMT, DTPOSTED ou FITID', () => {
+  const mk = (b: string) => `<ACCTID>1<DTSTART>20261001<DTEND>20261031<STMTTRN>${b}</STMTTRN></BANKTRANLIST>`;
+  expect(() => parseOfx(mk('<DTPOSTED>20261002<FITID>F1'))).toThrow(/TRNAMT/);
+  expect(() => parseOfx(mk('<TRNAMT>1.00<FITID>F1'))).toThrow(/DTPOSTED/);
+  expect(() => parseOfx(mk('<DTPOSTED>20261002<TRNAMT>1.00'))).toThrow(/FITID/);
+});

@@ -8,6 +8,10 @@ const bal = { month: '2026-10' } as Balancete;
 const receipt = (date: string) => ({ date, month: date.slice(0, 7) });
 
 describe('groupFilesByMonth', () => {
+  it('dois arquivos do mesmo tipo no mesmo mês geram problema', () => {
+    const m = groupFilesByMonth([f({ kind: 'balancete', data: bal }), f({ kind: 'balancete', data: bal })]);
+    expect(m.get('2026-10')!.problems).toContain('arquivo duplicado: balancete');
+  });
   it('balancete sem receitas gera problema', () => {
     const m = groupFilesByMonth([f({ kind: 'balancete', data: bal })]);
     const b = m.get('2026-10')!;

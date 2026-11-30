@@ -12,3 +12,14 @@ export interface MonthSummary { month: Month; balancete: Balancete; receitasByCa
 export interface HealthSettings { reserveMonths: number; passThroughReceitaPrefixes: string[]; passThroughDespesaPrefixes: string[]; advancePrefixes: string[]; fixedPrefixes: string[]; fixedExcludeCodes: string[] }
 export const DEFAULT_HEALTH: HealthSettings = { reserveMonths: 3, passThroughReceitaPrefixes: ['1.1.1.02'], passThroughDespesaPrefixes: ['2.1.1.02'], advancePrefixes: ['2.1.1.05'], fixedPrefixes: ['2.1.1.03', '2.1.1.04'], fixedExcludeCodes: ['2.1.1.03.0024', '2.1.1.03.0029'] };
 export interface ForecastItem { id: string; description: string; kind: 'receita' | 'despesa'; cents: Cents; startMonth: Month; endMonth?: Month; recurring: boolean; scenarios: ('conservador' | 'base' | 'otimista')[] }
+export interface ProjectionPoint { month: Month; receitaCents: Cents; despesaCents: Cents; saldoCents: Cents }
+export interface PresentationSnapshot {
+  id?: string; month: Month; createdAt: string;
+  summary: { receitaCents: Cents; despesaCents: Cents; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; accountsCents: Cents };
+  byCashbox: { name: string; color: string; receitaCents: Cents; despesaCents: Cents }[];
+  topCategories: { name: string; kind: 'receita' | 'despesa'; cents: Cents }[];
+  series: { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; accountsCents: Cents }[];
+  health: { status: 'saudavel' | 'atencao' | 'critico'; reserveMonths: number | null; goalMonths: number };
+  projection: Record<'conservador' | 'base' | 'otimista', ProjectionPoint[]>;
+  contributorsCount: number | null; notes: string;
+}

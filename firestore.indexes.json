@@ -1,0 +1,1 @@
+{ "indexes": [ { "collectionGroup": "receipts", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "month", "order": "ASCENDING" }, { "fieldPath": "memberSlugs", "arrayConfig": "CONTAINS" } ] } ], "fieldOverrides": [] }

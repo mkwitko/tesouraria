@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email in ['tes.mestrejosecarvalho@udv.org.br'];
+    }
+    match /snapshots/{id} { allow read, create: if isAdmin(); allow update, delete: if false; }
+    // regras são aditivas: o curinga não pode liberar escrita em snapshots
+    match /{col}/{document=**} { allow read: if isAdmin(); allow write: if isAdmin() && col != 'snapshots'; }
+  }
+}
