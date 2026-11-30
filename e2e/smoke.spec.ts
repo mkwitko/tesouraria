@@ -11,7 +11,7 @@ test('login, importa mês, painel mostra total e apresentação chega ao último
   await page.goto('/importar');
   await page.locator('input[type=file]').setInputFiles(['balancete-2026-10.pdf', 'receitas-2026-10.xlsx', 'despesas-2026-10.xlsx'].map(f => `${OUT}/${f}`));
   await page.getByRole('button', { name: 'Importar 1 mês' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Importado.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^Importado\./ })).toBeVisible();
 
   await page.goto('/');
   await expect(page.getByText(/1\.230,00/).first()).toBeVisible();
