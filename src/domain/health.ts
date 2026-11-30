@@ -17,10 +17,7 @@ export function fixedCents(m: MonthSummary, s: HealthSettings): Cents {
 
 export type HealthStatus = 'saudavel' | 'atencao' | 'critico';
 
-/**
- * Status: saudavel = superávit >= 0 e reserva >= meta; critico = reserva < 1 mês (com custo fixo) ou
- * (superávit < 0 e reserva abaixo da meta); atencao = demais casos.
- */
+/** Status: conta (superávit > 0) + (reserva >= meta); 2 = saudavel, 1 = atencao, 0 = critico. */
 export function monthHealth(m: MonthSummary, history: MonthSummary[], s: HealthSettings) {
   const { lines, totalReceitasCents, totalDespesasCents, totalAccountsCents } = m.balancete;
   const ownReceitaCents = totalReceitasCents - sumLevel4(lines, 'receita', s.passThroughReceitaPrefixes);
@@ -30,8 +27,7 @@ export function monthHealth(m: MonthSummary, history: MonthSummary[], s: HealthS
     .sort((a, b) => a.month.localeCompare(b.month)).slice(-12);
   const fixedAvgCents = Math.round(window.reduce((t, h) => t + fixedCents(h, s), 0) / window.length);
   const reserveMonths = fixedAvgCents > 0 ? totalAccountsCents / fixedAvgCents : null;
-  const metGoal = reserveMonths === null || reserveMonths >= s.reserveMonths;
-  const status: HealthStatus = surplusCents >= 0 && metGoal ? 'saudavel'
-    : (reserveMonths !== null && reserveMonths < 1) || (surplusCents < 0 && !metGoal) ? 'critico' : 'atencao';
+  const score = Number(surplusCents > 0) + Number(reserveMonths !== null && reserveMonths >= s.reserveMonths);
+  const status: HealthStatus = score === 2 ? 'saudavel' : score === 1 ? 'atencao' : 'critico';
   return { ownReceitaCents, ownDespesaCents, surplusCents, fixedAvgCents, reserveMonths, status };
 }

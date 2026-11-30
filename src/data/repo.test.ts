@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { getMonth, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults } from './repo';
+import { getMonth, listBankTx, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults } from './repo';
 import { buildMonthSummary } from '../domain/summary';
 import type { Balancete, Expense, Receipt } from '../domain/types';
 import type { MonthBundle } from '../import/bundle';
@@ -30,6 +30,26 @@ beforeAll(async () => {
 beforeEach(async () => { await wipe(); await seedDefaults(); });
 
 describe('repo (emulador)', () => {
+  it('reimportação remove itens ausentes do novo pacote, só dos tipos presentes', async () => {
+    const b0 = bundle();
+    b0.receipts!.push({ ...receipts[0], number: 'R2' });
+    b0.expenses!.push({ ...expenses[0], number: 'D2' });
+    b0.bank!.txs.push({ fitid: 'F2', date: '2026-10-03', month: '2026-10', cents: 5, type: 'CREDIT', memo: 'm' });
+    await saveMonthBundle(b0, sum());
+    const b1 = bundle(); // sem R2, D2, F2
+    await saveMonthBundle(b1, sum());
+    expect((await listReceipts({ month: '2026-10' })).map(r => r.number)).toEqual(['R1']);
+    expect((await listExpenses('2026-10')).map(e => e.number)).toEqual(['D1']);
+    expect((await listBankTx('2026-10')).map(t => t.fitid)).toEqual(['F1']);
+    // reimport sem OFX mantém bankTx existente
+    const b2 = bundle(); delete b2.bank;
+    await saveMonthBundle(b2, sum());
+    expect(await listBankTx('2026-10')).toHaveLength(1);
+    // totais do mês continuam corretos após reapplyAllRules
+    await reapplyAllRules();
+    expect((await getMonth('2026-10'))!.check.xlsxReceitasCents).toBe(30000);
+  });
+
   it('saveMonthBundle duas vezes não duplica documentos', async () => {
     await saveMonthBundle(bundle(), sum());
     const n = await count();

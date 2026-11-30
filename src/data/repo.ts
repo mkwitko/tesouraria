@@ -56,13 +56,25 @@ export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Pr
   const members = new Map<string, string>();
   for (const r of merged.receipts) for (const i of r.items) members.set(i.memberSlug, i.beneficiary);
 
+  // remove do mês o que sumiu do novo pacote, apenas para os tipos presentes nele
+  const stale = async (name: string, kept: string[] | undefined) => {
+    if (!kept) return [];
+    const keep = new Set(kept);
+    return (await getDocs(query(col(name), where('bundleMonth', '==', b.month)))).docs.filter(d => !keep.has(d.id)).map(d => (w: WriteBatch) => w.delete(d.ref));
+  };
+  const removals = [
+    ...await stale('receipts', b.receipts?.map(r => r.number)),
+    ...await stale('expenses', b.expenses?.map(e => e.number)),
+    ...await stale('bankTx', b.bank?.txs.map(t => t.fitid)),
+  ];
   const ops: ((w: WriteBatch) => void)[] = [
-    w => w.set(doc(db, 'months', b.month), sum),
+    ...removals,
     ...merged.receipts.map(r => (w: WriteBatch) => w.set(doc(db, 'receipts', r.number), { ...r, bundleMonth: b.month })),
     ...merged.expenses.map(e => (w: WriteBatch) => w.set(doc(db, 'expenses', e.number), { ...e, bundleMonth: b.month })),
-    ...(b.bank?.txs ?? []).map(t => (w: WriteBatch) => w.set(doc(db, 'bankTx', t.fitid), t)),
+    ...(b.bank?.txs ?? []).map(t => (w: WriteBatch) => w.set(doc(db, 'bankTx', t.fitid), { ...t, bundleMonth: b.month })),
     ...b.attachments.map(a => (w: WriteBatch) => w.set(doc(db, 'documents', a.sha256), { name: a.name, kind: a.kind, month: b.month })),
     ...[...members].map(([slug, name]) => (w: WriteBatch) => w.set(doc(db, 'members', slug), { name }, { merge: true })),
+    w => w.set(doc(db, 'months', b.month), sum), // por último: meio-import não aparece como completo
   ];
   await commit(ops);
 }

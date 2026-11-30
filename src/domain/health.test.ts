@@ -44,6 +44,19 @@ describe('monthHealth', () => {
   it('média fixa 0 → reserveMonths null sem exceção', () => {
     const h = monthHealth(month('2026-10', [L('1.1.1.01', 'receita', 100)], 5000), [], DEFAULT_HEALTH);
     expect(h.reserveMonths).toBeNull();
-    expect(h.status).toBe('saudavel');
+    expect(h.status).toBe('atencao'); // superávit > 0, mas reserva não comprovada
+  });
+  it('status: superávit > 0 com reserva baixa é atenção', () => {
+    expect(monthHealth(base(60000), [], DEFAULT_HEALTH).status).toBe('atencao');
+  });
+  it('status: superávit exatamente 0 com reserva atendida é atenção', () => {
+    const m = month('2026-10', [L('1.1.1.01', 'receita', 60000), L('2.1.1.03', 'despesa', 60000), L('2.1.1.03.0001', 'despesa', 60000)], 180000);
+    const h = monthHealth(m, [], DEFAULT_HEALTH);
+    expect(h.surplusCents).toBe(0);
+    expect(h.status).toBe('atencao');
+  });
+  it('status: superávit <= 0 e reserva baixa é crítico', () => {
+    const m = month('2026-10', [L('2.1.1.03', 'despesa', 60000), L('2.1.1.03.0001', 'despesa', 60000)], 60000);
+    expect(monthHealth(m, [], DEFAULT_HEALTH).status).toBe('critico');
   });
 });
