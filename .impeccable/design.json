@@ -4,51 +4,247 @@
   "title": "Design System: Painel da Tesouraria",
   "extensions": {
     "colorMeta": {
-      "accent": { "role": "primary", "displayName": "Deep Ledger Green", "canonical": "#0f6b45", "tonalRamp": ["#05291a", "#0a5034", "#0f6b45", "#13804f", "#1b8a5c", "#7fbf9f", "#cfe5d9", "#e4f2ea"] },
-      "accent-strong": { "role": "primary", "displayName": "Ledger Green Shadow", "canonical": "#0a5034", "tonalRamp": ["#05291a", "#0a5034", "#0f6b45", "#13804f", "#1b8a5c", "#7fbf9f", "#cfe5d9", "#e4f2ea"] },
-      "accent-soft": { "role": "primary", "displayName": "Mint Wash", "canonical": "#e4f2ea" },
-      "accent-pale": { "role": "primary", "displayName": "Pale Mint", "canonical": "#cfe5d9" },
-      "canvas": { "role": "neutral", "displayName": "Cool Canvas", "canonical": "#f3f4f6", "tonalRamp": ["#111827", "#1f2937", "#374151", "#4b5563", "#6b7280", "#d1d5db", "#e5e7eb", "#f3f4f6"] },
-      "surface": { "role": "neutral", "displayName": "Paper White", "canonical": "#ffffff" },
-      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#111827", "tonalRamp": ["#111827", "#1f2937", "#374151", "#4b5563", "#6b7280", "#d1d5db", "#e5e7eb", "#f3f4f6"] },
-      "night": { "role": "neutral", "displayName": "Night", "canonical": "#111827" },
-      "muted": { "role": "neutral", "displayName": "Slate Muted", "canonical": "#4b5563" },
-      "expense": { "role": "neutral", "displayName": "Graphite", "canonical": "#374151" },
-      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#e5e7eb" },
-      "line-strong": { "role": "neutral", "displayName": "Hairline Strong", "canonical": "#d1d5db" },
-      "ok": { "role": "semantic", "displayName": "Saudável Green", "canonical": "#0f6b45" },
-      "ok-soft": { "role": "semantic", "displayName": "Saudável Wash", "canonical": "#e4f2ea" },
-      "warn": { "role": "semantic", "displayName": "Atenção Amber", "canonical": "#92400e", "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#fcd34d", "#fde68a", "#fef3c7"] },
-      "warn-soft": { "role": "semantic", "displayName": "Atenção Wash", "canonical": "#fef3c7" },
-      "bad": { "role": "semantic", "displayName": "Crítico Red", "canonical": "#b42318", "tonalRamp": ["#55160c", "#7a271a", "#b42318", "#d92d20", "#f04438", "#fda29b", "#f6d3cf", "#fee4e2"] },
-      "bad-soft": { "role": "semantic", "displayName": "Crítico Wash", "canonical": "#fee4e2" }
+      "accent": {
+        "role": "primary",
+        "displayName": "Deep Ledger Green",
+        "canonical": "#0f6b45",
+        "tonalRamp": [
+          "#05291a",
+          "#0a5034",
+          "#0f6b45",
+          "#13804f",
+          "#1b8a5c",
+          "#7fbf9f",
+          "#cfe5d9",
+          "#e4f2ea"
+        ]
+      },
+      "accent-strong": {
+        "role": "primary",
+        "displayName": "Ledger Green Shadow",
+        "canonical": "#0a5034",
+        "tonalRamp": [
+          "#05291a",
+          "#0a5034",
+          "#0f6b45",
+          "#13804f",
+          "#1b8a5c",
+          "#7fbf9f",
+          "#cfe5d9",
+          "#e4f2ea"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Mint Wash",
+        "canonical": "#e4f2ea"
+      },
+      "accent-pale": {
+        "role": "primary",
+        "displayName": "Pale Mint",
+        "canonical": "#cfe5d9"
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Cool Canvas",
+        "canonical": "#f3f4f6",
+        "tonalRamp": [
+          "#111827",
+          "#1f2937",
+          "#374151",
+          "#4b5563",
+          "#6b7280",
+          "#d1d5db",
+          "#e5e7eb",
+          "#f3f4f6"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111827",
+        "tonalRamp": [
+          "#111827",
+          "#1f2937",
+          "#374151",
+          "#4b5563",
+          "#6b7280",
+          "#d1d5db",
+          "#e5e7eb",
+          "#f3f4f6"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Night",
+        "canonical": "#111827"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Slate Muted",
+        "canonical": "#4b5563"
+      },
+      "expense": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#374151"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e5e7eb"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#d1d5db"
+      },
+      "ok": {
+        "role": "semantic",
+        "displayName": "Saudável Green",
+        "canonical": "#0f6b45"
+      },
+      "ok-soft": {
+        "role": "semantic",
+        "displayName": "Saudável Wash",
+        "canonical": "#e4f2ea"
+      },
+      "warn": {
+        "role": "semantic",
+        "displayName": "Atenção Amber",
+        "canonical": "#92400e",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#fcd34d",
+          "#fde68a",
+          "#fef3c7"
+        ]
+      },
+      "warn-soft": {
+        "role": "semantic",
+        "displayName": "Atenção Wash",
+        "canonical": "#fef3c7"
+      },
+      "bad": {
+        "role": "semantic",
+        "displayName": "Crítico Red",
+        "canonical": "#b42318",
+        "tonalRamp": [
+          "#55160c",
+          "#7a271a",
+          "#b42318",
+          "#d92d20",
+          "#f04438",
+          "#fda29b",
+          "#f6d3cf",
+          "#fee4e2"
+        ]
+      },
+      "bad-soft": {
+        "role": "semantic",
+        "displayName": "Crítico Wash",
+        "canonical": "#fee4e2"
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Dashboard lead figures (saldo, resultado); always money, tabular." },
-      "headline": { "displayName": "Headline", "purpose": "Page title in the page header." },
-      "title": { "displayName": "Title", "purpose": "Card titles." },
-      "stat": { "displayName": "Stat", "purpose": "Secondary figures inside cards and detail pages." },
-      "body": { "displayName": "Body", "purpose": "Default admin text; notes capped at 75ch." },
-      "label": { "displayName": "Label", "purpose": "Table headers, tags, hints, nav group labels; sentence case, muted." },
-      "slide-display": { "displayName": "Slide Display", "purpose": "Presentation slide titles." },
-      "slide-figure": { "displayName": "Slide Figure", "purpose": "Presentation money figures." },
-      "slide-label": { "displayName": "Slide Label", "purpose": "Presentation card labels and secondary lines." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "Dashboard lead figures (saldo, resultado); always money, tabular."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title in the page header."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles."
+      },
+      "stat": {
+        "displayName": "Stat",
+        "purpose": "Secondary figures inside cards and detail pages."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default admin text; notes capped at 75ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table headers, tags, hints, nav group labels; sentence case, muted."
+      },
+      "slide-display": {
+        "displayName": "Slide Display",
+        "purpose": "Presentation slide titles."
+      },
+      "slide-figure": {
+        "displayName": "Slide Figure",
+        "purpose": "Presentation money figures."
+      },
+      "slide-label": {
+        "displayName": "Slide Label",
+        "purpose": "Presentation card labels and secondary lines."
+      }
     },
     "shadows": [
-      { "name": "card", "value": "0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05)", "purpose": "Every card, primary button, active nav item, wordmark tile; always with a 1px hairline." },
-      { "name": "pop", "value": "0 8px 24px -6px rgb(17 24 39 / 0.25)", "purpose": "Floating dark chart tooltips only." }
+      {
+        "name": "card",
+        "value": "0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05)",
+        "purpose": "Every card, primary button, active nav item, wordmark tile; always with a 1px hairline."
+      },
+      {
+        "name": "pop",
+        "value": "0 8px 24px -6px rgb(17 24 39 / 0.25)",
+        "purpose": "Floating dark chart tooltips only."
+      }
     ],
     "motion": [
-      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "All entrances: drawer, slide, bar lift." },
-      { "name": "drawer-in", "value": "0.28s translateX(-100%) to 0", "purpose": "Mobile nav drawer." },
-      { "name": "slide-in", "value": "0.5s opacity 0 + translateY(1rem) to rest", "purpose": "Presentation slide entrance." },
-      { "name": "bar-lift", "value": "0.6s opacity 0.4 to 1", "purpose": "Selected cash-flow bar." },
-      { "name": "reduced-motion", "value": "animation: none", "purpose": "All three entrances switch off under prefers-reduced-motion." }
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "All entrances: drawer, slide, bar lift."
+      },
+      {
+        "name": "drawer-in",
+        "value": "0.28s translateX(-100%) to 0",
+        "purpose": "Mobile nav drawer."
+      },
+      {
+        "name": "slide-in",
+        "value": "0.5s opacity 0 + translateY(1rem) to rest",
+        "purpose": "Presentation slide entrance."
+      },
+      {
+        "name": "bar-lift",
+        "value": "0.6s opacity 0.4 to 1",
+        "purpose": "Selected cash-flow bar."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none",
+        "purpose": "All three entrances switch off under prefers-reduced-motion."
+      }
     ],
     "breakpoints": [
-      { "name": "sm", "value": "640px" },
-      { "name": "md", "value": "768px" },
-      { "name": "lg", "value": "1024px" }
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
     ]
   },
   "components": [
@@ -130,6 +326,30 @@
       "description": "Night tooltip for chart readouts.",
       "html": "<div class=\"ds-tip\"><p class=\"ds-tip-h\">outubro de 2026</p><p><span>Receita própria</span><b>R$ 16.100,00</b></p><p><span>Resultado</span><b>R$ 6.800,00</b></p></div>",
       "css": ".ds-tip { width: 220px; padding: 10px 14px; border-radius: 0.75rem; background: #111827; color: #fff; font: 12px/16px Inter, system-ui, sans-serif; box-shadow: 0 8px 24px -6px rgb(17 24 39 / 0.25); } .ds-tip p { display: flex; justify-content: space-between; gap: 16px; margin: 0; } .ds-tip span { color: rgb(255 255 255 / 0.8); } .ds-tip .ds-tip-h { margin-bottom: 6px; font-weight: 600; } .ds-tip b { font-weight: 500; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "KPI Band",
+      "kind": "custom",
+      "refersTo": "stat-row",
+      "description": "Top-of-page figure row: first card is the lead on the green gradient field, the rest white hairline cards; icon tile + label, tabular figure, source hint.",
+      "html": "<div class=\"ds-kpis\"><div class=\"ds-kpi lead\"><p>Resultado do mês</p><b>R$ 389,10</b></div><div class=\"ds-kpi\"><p>Receitas</p><b>R$ 3.530,00</b></div></div>",
+      "css": ".ds-kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px;font:14px Inter,system-ui,sans-serif}.ds-kpi{border:1px solid #e5e7eb;border-radius:1rem;padding:16px;background:#fff}.ds-kpi p{margin:0 0 12px;color:#4b5563}.ds-kpi b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}.ds-kpi.lead{border:0;color:#fff;background:linear-gradient(160deg,#0f6b45,#0a5034)}.ds-kpi.lead p{color:rgb(255 255 255/.9)}"
+    },
+    {
+      "name": "Empty State",
+      "kind": "custom",
+      "refersTo": "empty-state",
+      "description": "Mint tile with line icon, title naming what is missing, one-line reason, one primary action.",
+      "html": "<div class=\"ds-empty\"><span></span><p class=\"t\">Nenhum mês importado</p><p>O painel mostra os dados assim que o primeiro mês for importado.</p></div>",
+      "css": ".ds-empty{text-align:center;font:14px Inter,system-ui,sans-serif;color:#4b5563}.ds-empty span{display:inline-block;width:48px;height:48px;border-radius:1rem;background:#e4f2ea;border:1px solid #e5e7eb}.ds-empty .t{color:#111827;font-weight:600;font-size:16px}"
+    },
+    {
+      "name": "Mobile Row Card",
+      "kind": "custom",
+      "refersTo": "table-row",
+      "description": "Below 640px each table row is a stacked card of label/value lines; first cell is the title; no money column clipped.",
+      "html": "<div class=\"ds-rc\"><p><span>Data</span><b>03/10/2026</b></p><p><span>Valor</span><b>R$ 150,00</b></p></div>",
+      "css": ".ds-rc{border:1px solid #e5e7eb;border-radius:.75rem;padding:12px 14px;font:14px Inter,system-ui,sans-serif}.ds-rc p{display:flex;justify-content:space-between;margin:4px 0}.ds-rc span{font-size:12px;color:#4b5563}"
     }
   ],
   "narrative": {
@@ -143,11 +363,31 @@
       "Line icons in rounded-square tiles; meaning never by colour alone."
     ],
     "rules": [
-      { "name": "The One Green Field Rule", "body": "Per screen, exactly one card is filled with the green gradient: the figure that answers \"how is the month?\". Every other card is white.", "section": "colors" },
-      { "name": "The Words-With-Colour Rule", "body": "A state colour never appears without the word (Saudável, Atenção, Crítico, prévio) or an icon-plus-text pair beside it. Caixa dots are user data, not system colour, and always sit next to the caixa's name.", "section": "colors" },
-      { "name": "The Tabular Money Rule", "body": "Every monetary value renders through the money formatter with tabular numerals, so columns of figures align and deltas don't jitter.", "section": "typography" },
-      { "name": "The No-Shouting Rule", "body": "No uppercase labels and no wide letter-spacing. Group labels and table headers are small, muted, sentence case.", "section": "typography" },
-      { "name": "The Hairline-First Rule", "body": "A card is defined by its 1px Hairline border; the Card shadow only softens it. Never raise a card by shadow alone.", "section": "elevation" }
+      {
+        "name": "The One Green Field Rule",
+        "body": "Per screen, exactly one card is filled with the green gradient: the figure that answers \"how is the month?\". Every other card is white.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words-With-Colour Rule",
+        "body": "A state colour never appears without the word (Saudável, Atenção, Crítico, prévio) or an icon-plus-text pair beside it. Caixa dots are user data, not system colour, and always sit next to the caixa's name.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Money Rule",
+        "body": "Every monetary value renders through the money formatter with tabular numerals, so columns of figures align and deltas don't jitter.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Shouting Rule",
+        "body": "No uppercase labels and no wide letter-spacing. Group labels and table headers are small, muted, sentence case.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline-First Rule",
+        "body": "A card is defined by its 1px Hairline border; the Card shadow only softens it. Never raise a card by shadow alone.",
+        "section": "elevation"
+      }
     ],
     "dos": [
       "Do give each screen one green gradient field at most, on the figure that answers the screen's question.",

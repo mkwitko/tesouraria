@@ -279,6 +279,17 @@ Soft, consistent rounding in three steps: 0.75rem on controls, tiles, tables and
 
 ### Tables
 - Wrapped in a 0.75rem hairline frame; header band on Cool Canvas in 12px muted medium; rows divided by Hairline, hover tints canvas at 60%; tabular numerals.
+- **Sortable headers** (`SortHead`): label plus a 14px up/down arrow; the first click sorts descending, the next inverts; the active column's label turns Ink.
+- **Mobile row cards** (`.rtable`, below 640px): each row becomes a stacked card, each cell a "header label left, value right" line (the label comes from the column header, set as `data-label`). The first cell is the card title (semibold). `m-hide` drops secondary cells (document numbers, complements) on mobile; `m-stack` puts the label above rich cells (checklists, problem lists). No money or action column is ever clipped off-screen.
+
+### KPI Band
+- **Kpis**: one row of 2 to 4 figure cards at the top of an interior page. The first is the page's lead, on the green gradient field with an on-accent icon tile (One Green Field Rule); the rest are white hairline cards with a plain icon tile. Each: icon tile + label, figure at clamp(1.375rem, 6vw, 1.875rem) semibold tabular, optional 12px hint naming the source ("Planilha de Mensalidades", "Soma dos itens de recibo"). Mobile: the lead spans both columns.
+
+### Empty State
+- **EmptyState**: centred 48px Mint Wash tile with the accent line icon, 16px semibold title naming what is missing, one muted line saying why or where it comes from, and one primary action when there is a next step (e.g. "Importar primeiro mês"). The first-run variant adds the three numbered steps on Night circles. `compact` for empty sections inside a card (Regras, Geradas, Mensalidades nunca importadas).
+
+### Money
+- Money never wraps (`white-space: nowrap` in the money component). Mobile figures use clamp() sizes instead of wrapping.
 
 ### Navigation
 - Grouped rail with muted 12px group labels. Items are 44px rows, 14px medium, 18px line icon. Active: Night fill, white text, Card shadow. Hover: Cool Canvas.
