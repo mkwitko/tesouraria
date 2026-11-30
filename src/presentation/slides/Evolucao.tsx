@@ -1,7 +1,7 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { monthLong, monthShort, tickBRL } from '../../components/format';
 import type { PresentationSnapshot as S } from '../../domain/types';
-import { axis, C, chartBox, Slide, tooltipStyle, useReducedMotion } from './shared';
+import { axis, legend, C, chartBox, Slide, tooltipStyle, useReducedMotion } from './shared';
 
 export default function Evolucao({ s }: { s: S }) {
   const anim = !useReducedMotion();
@@ -15,10 +15,10 @@ export default function Evolucao({ s }: { s: S }) {
             <XAxis dataKey="month" tickFormatter={monthShort} {...axis} />
             <YAxis tickFormatter={tickBRL} width={96} {...axis} />
             <Tooltip {...tooltipStyle} labelFormatter={l => monthLong(String(l))} />
-            <Legend wrapperStyle={{ fontSize: 18, color: C.text }} />
-            <Line dataKey="Receitas" stroke={C.receita} strokeWidth={4} dot={false} isAnimationActive={anim} animationDuration={1200} />
-            <Line dataKey="Despesas" stroke={C.despesa} strokeWidth={4} dot={false} isAnimationActive={anim} animationDuration={1200} />
-            <Line dataKey="Saldo em contas" stroke={C.accent} strokeWidth={4} strokeDasharray="8 6" dot={false} isAnimationActive={anim} animationDuration={1200} />
+            <Legend {...legend} />
+            <Line dataKey="Receitas" stroke={C.receita} strokeWidth={5} dot={false} isAnimationActive={anim} animationDuration={1200} />
+            <Line dataKey="Despesas" stroke={C.despesa} strokeWidth={5} dot={false} isAnimationActive={anim} animationDuration={1200} />
+            <Line dataKey="Saldo em contas" stroke={C.saldo} strokeWidth={5} strokeDasharray="10 7" dot={false} isAnimationActive={anim} animationDuration={1200} />
           </LineChart>
         </ResponsiveContainer>
       </div>

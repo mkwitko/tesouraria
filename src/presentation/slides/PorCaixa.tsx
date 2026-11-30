@@ -1,14 +1,14 @@
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { tickBRL } from '../../components/format';
 import type { PresentationSnapshot as S } from '../../domain/types';
-import { axis, brl, C, chartBox, Slide, tooltipStyle, useReducedMotion } from './shared';
+import { axis, legend, brl, C, chartBox, Slide, tooltipStyle, useReducedMotion } from './shared';
 
 export default function PorCaixa({ s }: { s: S }) {
   const anim = !useReducedMotion();
   const d = s.byCashbox.map(c => ({ nome: c.name, Receitas: c.receitaCents, Despesas: c.despesaCents }));
   return (
     <Slide title="Por caixa" sub="Destinação gerencial dos recursos do mês">
-      {d.length === 0 ? <p className="text-2xl text-slate-400">Sem movimento por caixa neste mês.</p> : (
+      {d.length === 0 ? <p className="text-[clamp(1.5rem,2.2vw,2.5rem)] font-medium text-[#374151]">Sem movimento por caixa neste mês.</p> : (
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
           <div className={chartBox} role="img" aria-label="Gráfico de barras de receitas e despesas por caixa">
             <ResponsiveContainer>
@@ -17,18 +17,18 @@ export default function PorCaixa({ s }: { s: S }) {
                 <XAxis dataKey="nome" {...axis} />
                 <YAxis tickFormatter={tickBRL} width={96} {...axis} />
                 <Tooltip {...tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 18, color: C.text }} />
+                <Legend {...legend} />
                 <Bar dataKey="Receitas" fill={C.receita} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900} />
                 <Bar dataKey="Despesas" fill={C.despesa} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <ul className="space-y-3 text-[clamp(1rem,1.5vw,1.8rem)]">
+          <ul className="space-y-4 text-[clamp(1.25rem,1.8vw,2.25rem)]">
             {s.byCashbox.map(c => (
-              <li key={c.name} className="rounded-xl border border-white/10 bg-white/5 p-4">
-                <p className="flex items-center gap-3 font-medium text-white"><span aria-hidden className="size-4 rounded-full" style={{ background: c.color }} />{c.name}</p>
-                <p className="mt-1 tabular-nums" style={{ color: C.receita }}>+ {brl(c.receitaCents)}</p>
-                <p className="tabular-nums" style={{ color: C.despesa }}>− {brl(c.despesaCents)}</p>
+              <li key={c.name} className="rounded-3xl border-2 border-line bg-canvas p-5">
+                <p className="flex items-center gap-3 font-bold text-ink"><span aria-hidden className="size-5 rounded-full" style={{ background: c.color }} />{c.name}</p>
+                <p className="mt-1 font-semibold tabular-nums" style={{ color: C.receita }}>Receitas {brl(c.receitaCents)}</p>
+                <p className="font-semibold tabular-nums" style={{ color: C.despesa }}>Despesas {brl(c.despesaCents)}</p>
               </li>
             ))}
           </ul>

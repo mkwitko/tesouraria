@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { tickBRL } from '../../components/format';
 import type { PresentationSnapshot as S } from '../../domain/types';
-import { axis, C, chartBox, Slide, tooltipStyle, useReducedMotion } from './shared';
+import { axis, legend, C, chartBox, Slide, tooltipStyle, useReducedMotion } from './shared';
 
 export default function ReceitasDespesas({ s }: { s: S }) {
   const anim = !useReducedMotion();
@@ -18,7 +18,7 @@ export default function ReceitasDespesas({ s }: { s: S }) {
             <XAxis dataKey="nome" {...axis} />
             <YAxis tickFormatter={tickBRL} width={96} {...axis} />
             <Tooltip {...tooltipStyle} />
-            <Legend wrapperStyle={{ fontSize: 18, color: C.text }} />
+            <Legend {...legend} />
             <Bar dataKey="Receitas" fill={C.receita} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900} />
             <Bar dataKey="Despesas" fill={C.despesa} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900} />
           </BarChart>

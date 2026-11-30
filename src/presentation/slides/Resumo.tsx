@@ -9,15 +9,15 @@ export default function Resumo({ s }: { s: S }) {
         <Big label="Receitas" cents={s.summary.receitaCents} tone={C.receita} />
         <Big label="Despesas" cents={s.summary.despesaCents} tone={C.despesa} />
         <Big label="Superávit próprio" cents={s.summary.surplusCents} tone={s.summary.surplusCents >= 0 ? C.receita : C.cons} />
-        <Big label="Saldo em contas" cents={s.summary.accountsCents} tone={C.accent} />
+        <Big label="Saldo em contas" cents={s.summary.accountsCents} tone={C.saldo} />
       </div>
       {s.dues && (
-        <div className="rounded-2xl border border-white/10 bg-white/5 p-5 lg:p-8">
-          <p className="text-[clamp(0.8rem,1.2vw,1.4rem)] uppercase tracking-widest text-slate-400">Mensalidades em {monthLong(s.dues.month)}</p>
-          <p className="mt-2 text-[clamp(1.4rem,2.6vw,3.2rem)] font-semibold tabular-nums"><span style={{ color: C.receita }}>{s.dues.rate.toLocaleString('pt-BR')}% recebido</span> <span className="text-slate-300">· {brl(s.dues.openCents)} em aberto</span></p>
+        <div className="rounded-3xl border-2 border-line bg-canvas p-6 lg:p-9">
+          <p className="text-[clamp(1.1rem,1.6vw,2rem)] font-semibold text-[#374151]">Mensalidades em {monthLong(s.dues.month)}</p>
+          <p className="mt-2 text-[clamp(1.75rem,3vw,3.75rem)] font-bold tracking-tight tabular-nums"><span style={{ color: C.receita }}>{s.dues.rate.toLocaleString('pt-BR')}% recebido</span> <span className="text-ink">· {brl(s.dues.openCents)} em aberto</span></p>
         </div>
       )}
-      {s.contributorsCount !== null && <p className="text-[clamp(1rem,1.6vw,1.9rem)] text-slate-300">{s.contributorsCount} contribuintes no mês</p>}
+      {s.contributorsCount !== null && <p className="text-[clamp(1.25rem,1.9vw,2.25rem)] font-medium text-ink">{s.contributorsCount} contribuintes no mês</p>}
     </Slide>
   );
 }
