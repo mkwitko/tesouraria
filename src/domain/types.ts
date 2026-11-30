@@ -1,14 +1,15 @@
 export type Cents = number;
 export type Month = string; // YYYY-MM
 export interface ReceiptItem { beneficiary: string; memberSlug: string; description: string; category: string; complement: string; cents: Cents; cashboxId?: string; manualCashbox?: boolean }
-export interface Receipt { number: string; date: string; month: Month; payer: string; totalCents: Cents; items: ReceiptItem[]; memberSlugs: string[] }
-export interface Expense { number: string; date: string; month: Month; category: string; docType: string; docNumber: string; supplier: string; cents: Cents; notes: string; cashboxId?: string; manualCashbox?: boolean }
+export interface Payment { method: string; cents: Cents }
+export interface Receipt { number: string; date: string; month: Month; payer: string; totalCents: Cents; items: ReceiptItem[]; memberSlugs: string[]; payments?: Payment[] }
+export interface Expense { number: string; date: string; month: Month; category: string; docType: string; docNumber: string; supplier: string; cents: Cents; notes: string; cashboxId?: string; manualCashbox?: boolean; payments?: Payment[] }
 export interface BalanceteLine { code: string; name: string; level: number; kind: 'receita' | 'despesa'; cents: Cents }
-export interface Balancete { month: Month; openingCents: Cents; lines: BalanceteLine[]; totalReceitasCents: Cents; totalDespesasCents: Cents; resultCents: Cents; accounts: { name: string; cents: Cents }[]; totalAccountsCents: Cents }
+export interface Balancete { month: Month; openingCents: Cents; lines: BalanceteLine[]; totalReceitasCents: Cents; totalDespesasCents: Cents; resultCents: Cents; accounts: { name: string; cents: Cents }[]; totalAccountsCents: Cents; preliminary?: boolean }
 export interface BankTx { fitid: string; date: string; month: Month; cents: Cents; type: 'CREDIT' | 'DEBIT'; memo: string }
 export interface Cashbox { id: string; name: string; color: string; active: boolean; isDefault: boolean; openingCents: Cents }
 export interface CashboxRule { id: string; kind: 'receita' | 'despesa'; category: string; complementContains?: string; cashboxId: string; priority: number }
-export interface MonthSummary { month: Month; balancete: Balancete; receitasByCashbox: Record<string, Cents>; despesasByCashbox: Record<string, Cents>; receiptCount: number; memberTotals: Record<string, Cents>; check: { xlsxReceitasCents: Cents; xlsxDespesasCents: Cents; receitasMatch: boolean; despesasMatch: boolean }; importedAt: string; sourceHashes: Record<string, string> }
+export interface MonthSummary { month: Month; balancete: Balancete; receitasByCashbox: Record<string, Cents>; despesasByCashbox: Record<string, Cents>; receiptCount: number; memberTotals: Record<string, Cents>; receitasByMethod?: Record<string, Cents>; despesasByMethod?: Record<string, Cents>; check: { xlsxReceitasCents: Cents; xlsxDespesasCents: Cents; receitasMatch: boolean; despesasMatch: boolean }; importedAt: string; sourceHashes: Record<string, string> }
 export interface HealthSettings { reserveMonths: number; passThroughReceitaPrefixes: string[]; passThroughDespesaPrefixes: string[]; advancePrefixes: string[]; fixedPrefixes: string[]; fixedExcludeCodes: string[] }
 export const DEFAULT_HEALTH: HealthSettings = { reserveMonths: 3, passThroughReceitaPrefixes: ['1.1.1.02'], passThroughDespesaPrefixes: ['2.1.1.02'], advancePrefixes: ['2.1.1.05'], fixedPrefixes: ['2.1.1.03', '2.1.1.04'], fixedExcludeCodes: ['2.1.1.03.0024', '2.1.1.03.0029'] };
 export interface ForecastItem { id: string; description: string; kind: 'receita' | 'despesa'; cents: Cents; startMonth: Month; endMonth?: Month; recurring: boolean; scenarios: ('conservador' | 'base' | 'otimista')[] }
@@ -22,4 +23,9 @@ export interface PresentationSnapshot {
   health: { status: 'saudavel' | 'atencao' | 'critico'; reserveMonths: number | null; goalMonths: number };
   projection: Record<'conservador' | 'base' | 'otimista', ProjectionPoint[]>;
   contributorsCount: number | null; notes: string;
+  dues?: { month: Month; rate: number; openCents: Cents }; // só agregados: sem nomes nem contagem de devedores
 }
+
+export interface DuesItem { month: Month; charge: string; origin: string; installment: string; cents: Cents; paidCents: Cents; openCents: Cents; status: string }
+export interface DuesDoc { name: string; items: DuesItem[]; updatedAt: string }
+export interface DuesMonthly { month: Month; expectedCents: Cents; paidCents: Cents; openCents: Cents; membersWithOpen: number; chargedCount: number }
