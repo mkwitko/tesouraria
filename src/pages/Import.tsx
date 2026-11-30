@@ -11,7 +11,7 @@ import type { Expense, Month, MonthOverride, MonthSummary, Receipt } from '../do
 import { formatBRL } from '../domain/money';
 import { completeBundle, detectMonth, groupFilesByMonth, importBlockers, lostPayments, type MonthBundle, type ParsedFile } from '../import/bundle';
 import { bundleChecklist, DOCS, guessKind, splitErrors, STATE_TEXT, type DocKey, type ReadError } from '../import/checklist';
-import { cardMismatch, confirmations, fileCards, isMonth, missingLine, monthRange, monthStatus, MONTH_STATUS_TEXT, nextToFill, readableError, type FileCard, type MonthStatus, type Rejection, type StoredDoc } from '../import/coverage';
+import { cardMismatch, confirmations, fileCards, readableLoadError, readableWarning, isMonth, missingLine, monthRange, monthStatus, MONTH_STATUS_TEXT, nextToFill, readableError, type FileCard, type MonthStatus, type Rejection, type StoredDoc } from '../import/coverage';
 import { mimeOf, parseFile, sniffFile } from '../import/parseFile';
 
 /** 1 arquivo, 2 arquivos */
@@ -119,7 +119,7 @@ export default function Import() {
   const [docs, setDocs] = useState<Record<string, StoredDoc>>({});
   const [loadErr, setLoadErr] = useState('');
   // enquanto o gravado não carrega (ou se falhar) nada é importado: sem ele não há como pedir confirmação de substituição
-  const loadStored = () => { setLoadErr(''); return Promise.all([listMonths(), listDocuments()]).then(([ms, ds]) => { setStored(new Map(ms.map(m => [m.month, m]))); setDocs(Object.fromEntries(ds.map(d => [d.sha256, d]))); }).catch(e => setLoadErr((e as Error).message.slice(0, 120))); };
+  const loadStored = () => { setLoadErr(''); return Promise.all([listMonths(), listDocuments()]).then(([ms, ds]) => { setStored(new Map(ms.map(m => [m.month, m]))); setDocs(Object.fromEntries(ds.map(d => [d.sha256, d]))); }).catch(e => setLoadErr((e as { code?: string }).code ?? (e as Error).message)); };
   useEffect(() => { void loadStored(); }, []);
   // lançamentos gravados do mês aberto, para mostrar avisos e perdas de um arquivo sozinho antes de confirmar
   const [base, setBase] = useState<{ month: Month; receipts: Receipt[]; expenses: Expense[] } | null>(null);
@@ -130,12 +130,15 @@ export default function Import() {
   const sel = ((m: string | null) => (isMonth(m) && range.includes(m) ? m : null))(sp.get('month'));
   useEffect(() => { window.scrollTo(0, 0); }, [sel]);
   const selImportedAt = sel ? stored?.get(sel)?.importedAt : undefined;
+  const [baseErr, setBaseErr] = useState<{ month: Month; message: string } | null>(null);
+  const [baseTry, setBaseTry] = useState(0);
   useEffect(() => {
     if (!sel || !selImportedAt) return;
     let live = true;
-    loadMonthEntries(sel).then(e => { if (live) setBase({ month: sel, ...e }); }, () => undefined);
+    setBaseErr(null);
+    loadMonthEntries(sel).then(e => { if (live) setBase({ month: sel, ...e }); }, e => { if (live) setBaseErr({ month: sel, message: (e as { code?: string }).code ?? (e as Error).message }); });
     return () => { live = false; };
-  }, [sel, selImportedAt]);
+  }, [sel, selImportedAt, baseTry]);
   const [rejected, setRejected] = useState<Record<Month, Partial<Record<DocKey, Rejection>>>>({});
   const [over, setOver] = useState<DocKey | null>(null);
   const running = progress !== null && progress.done < progress.total;
@@ -196,7 +199,7 @@ export default function Import() {
         const hashes: Record<string, string> = {};
         for (const f of mine) if (f.kind !== 'anexo') hashes[f.kind] = f.sha256;
         const { warnings } = await saveMonthBundle(b, { sourceHashes: hashes, importedAt: new Date().toISOString() }, overrides);
-        let text = warnings.length ? `Importado com ${plural(warnings.length, 'aviso', 'avisos')} na forma de pagamento: ${warnings.slice(0, 2).join('; ')}${warnings.length > 2 ? '…' : ''}.` : 'Importado.';
+        let text = warnings.length ? `Importado com ${plural(warnings.length, 'aviso', 'avisos')} na forma de pagamento: ${warnings.slice(0, 2).map(w => readableWarning(w, formatBRL)).join(' ')}${warnings.length > 2 ? ' …' : ''}` : 'Importado.';
         if (filesEnabled()) {
           let fail = 0;
           for (const f of mine) {
@@ -245,7 +248,7 @@ export default function Import() {
         </Alert>
       )}
 
-      {loadErr && <Alert tone="bad"><span className="flex flex-wrap items-center gap-x-3 gap-y-1">Não foi possível ler os meses já gravados ({loadErr}). A importação fica desligada até a leitura dar certo.<button className={`${btnGhost} min-h-8 px-2.5 py-1`} onClick={() => void loadStored()}>Tentar de novo</button></span></Alert>}
+      {loadErr && <Alert tone="bad"><span className="flex flex-wrap items-center gap-x-3 gap-y-1">Não foi possível ler os meses já gravados ({readableLoadError(loadErr)}). A importação fica desligada até a leitura dar certo.<button className={`${btnGhost} min-h-8 px-2.5 py-1`} onClick={() => void loadStored()}>Tentar de novo</button></span></Alert>}
       {!sel && (
         <section aria-labelledby="meses-h" className="rounded-[var(--radius-card)] border border-line bg-white p-5 shadow-card sm:p-6">
           <div className="flex items-start gap-3">
@@ -317,7 +320,7 @@ export default function Import() {
           return <FileCardView key={c.key} c={c} refused={refused} saved={!!cur} confirmLabel={label} overriddenAt={cur?.overrides?.filter(o => o.kind === c.key).at(-1)?.at} busy={reading || running} over={over === c.key} onOver={on => setOver(on ? c.key : null)} onFiles={l => void addToCard(l, sel, c)} onRemove={remove} />;
         };
         const check = (label: string, x: number | undefined, bal: number | undefined) => x !== undefined && bal !== undefined && (
-          <span className="inline-flex items-center gap-1">{label} <Money cents={x} />{x === bal ? <><CheckCircle2 aria-hidden className="size-4 text-ok" /><span className="sr-only">confere com o balancete</span></> : <><AlertTriangle aria-hidden className="size-4 text-warn" />balancete <Money cents={bal} /></>}</span>
+          <span className="inline-flex items-center gap-1">{label} <Money cents={x} />{x === bal ? <><CheckCircle2 aria-hidden className="size-4 text-ok" />confere com o balancete</> : <><AlertTriangle aria-hidden className="size-4 text-warn" />não confere com o balancete (<Money cents={bal} />)</>}</span>
         );
         return (
           <section aria-labelledby="mes-h" className="space-y-5">
@@ -339,14 +342,15 @@ export default function Import() {
               <div className="mt-2.5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{cards.filter(c => c.level === 'recomendado').map(card)}</div>
             </div>
             {reading && <p role="status" className="text-sm text-muted">Lendo arquivo…</p>}
-            <div className={`flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border bg-white px-5 py-4 shadow-card ${b ? 'border-accent' : 'border-line'}`}>
-              <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+            <div className={`flex flex-col gap-3 rounded-[var(--radius-card)] border bg-white px-5 py-4 shadow-card sm:flex-row sm:items-center sm:justify-between ${b ? 'border-accent' : 'border-line'}`}>
+              <div className="min-w-0 space-y-1.5 text-sm sm:flex-1">
                 <p className="font-semibold">{cur ? <>{plural(nSel, 'arquivo selecionado', 'arquivos selecionados')} <span className="font-normal text-muted">· o resto do mês continua como está gravado</span></> : <><span className="tabular-nums">{nReq} de 3</span> obrigatórios selecionados</>}</p>
                 {stored === null ? <p className="text-muted">Verificando o que já está gravado neste mês…</p>
                   : !b && cards.some(c => c.state === 'erro') ? <p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Há um arquivo com erro neste mês: remova-o ou escolha outro no cartão.</p>
                   : !b ? <p className="text-muted">{cur ? 'Escolha um ou mais arquivos para atualizar este mês; cada um pode entrar sozinho.' : 'Escolha Balancete, Receitas e Despesas para gravar o mês.'}</p>
                   : block.length ? <p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Ainda não dá para importar: {block.join('; ')}.</p>
                   : <>
+                    <p className="flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">{check('Receitas', sumR, bal?.totalReceitasCents)}{check('Despesas', sumD, bal?.totalDespesasCents)}{b.balancete?.preliminary && <span>Balancete prévio: o final substitui depois.</span>}{partial && !b.receipts && !b.expenses && !b.balancete && <span>Receitas, despesas e balancete continuam os gravados.</span>}</p>
                     {conf.length > 0 && (
                       <div className="rounded-xl bg-warn-soft px-3.5 py-3 text-ink">
                         <p className="flex items-center gap-1.5 font-semibold text-warn"><AlertTriangle aria-hidden className="size-4 shrink-0" />Confirme o que será substituído</p>
@@ -354,19 +358,20 @@ export default function Import() {
                         <p className="mt-1.5 text-ink-soft">A substituição fica registrada no mês e no cartão do arquivo.</p>
                       </div>
                     )}
-                    <p className="flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">{check('Receitas', sumR, bal?.totalReceitasCents)}{check('Despesas', sumD, bal?.totalDespesasCents)}{b.balancete?.preliminary && <span>Balancete prévio: o final substitui depois.</span>}{partial && !b.receipts && !b.expenses && !b.balancete && <span>Receitas, despesas e balancete continuam os gravados.</span>}</p>
                     {partial && <p className="text-ink-soft">Regras de caixa: aplicadas só ao que vem neste arquivo; os lançamentos gravados mantêm a caixa que têm.</p>}
-                    {!baseReady && <p className="text-muted">Conferindo os lançamentos gravados…</p>}
+                    {!baseReady && (baseErr?.month === sel
+                      ? <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-bad"><span className="inline-flex items-start gap-1.5"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Não foi possível ler os lançamentos gravados deste mês ({readableLoadError(baseErr.message)}); a importação espera essa conferência.</span><button className={`${btnGhost} min-h-8 px-2.5 py-1`} onClick={() => setBaseTry(n => n + 1)}>Tentar de novo</button></p>
+                      : <p className="text-muted">Conferindo os lançamentos gravados…</p>)}
                     {lost > 0 && <p className="flex items-start gap-1.5 text-warn"><AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />{plural(lost, 'lançamento perde', 'lançamentos perdem')} a forma de pagamento gravada porque o valor mudou. Depois, importe de novo o relatório de Forma de pagamento.</p>}
                     {warns.length > 0 && (
                       <details open={warns.length <= 5} className="group text-warn"><Summary className="font-medium">{plural(warns.length, 'aviso', 'avisos')} na forma de pagamento: confira antes de importar</Summary>
-                        <ul className="mt-1 list-disc space-y-0.5 pl-9 text-ink-soft">{warns.slice(0, 20).map(w => <li key={w}>{w}</li>)}{warns.length > 20 && <li>… e mais {warns.length - 20}</li>}</ul>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-9 text-ink-soft">{warns.slice(0, 20).map(w => <li key={w}>{readableWarning(w, formatBRL)}</li>)}{warns.length > 20 && <li>… e mais {warns.length - 20}</li>}</ul>
                       </details>
                     )}
                   </>}
                 {res && <p role="status" className={`font-medium ${res.ok ? 'text-ok' : 'text-bad'}`}>{res.text}</p>}
               </div>
-              <button className={btnPrimary} disabled={!b || stored === null || !baseReady || block.length > 0 || running} onClick={() => b && void run([b], true, conf.map(x => ({ kind: x.kind, reason: x.reason, at: new Date().toISOString() })))}>{running ? 'Importando…' : label}</button>
+              <button className={`${btnPrimary} w-full sm:w-auto`} disabled={!b || stored === null || !baseReady || block.length > 0 || running} onClick={() => b && void run([b], true, conf.map(x => ({ kind: x.kind, reason: x.reason, at: new Date().toISOString() })))}>{running ? 'Importando…' : label}</button>
             </div>
           </section>
         );
