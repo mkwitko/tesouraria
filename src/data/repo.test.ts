@@ -68,6 +68,31 @@ describe('repo (emulador)', () => {
     expect(r.items[1].cashboxId).toBe('brecho'); // regra Bazar
   });
 
+  it('caixa manual segue o item pela chave estável, não pela posição', async () => {
+    await saveMonthBundle(bundle(), sum());
+    const b = bundle();
+    b.receipts![0].items[0] = { ...b.receipts![0].items[0], cashboxId: 'jovens', manualCashbox: true }; // item de 10000
+    await saveMonthBundle(b, sum());
+    const b2 = bundle();
+    b2.receipts![0].items.reverse(); // ordem trocada no novo arquivo
+    await saveMonthBundle(b2, sum());
+    const [r] = await listReceipts({ month: '2026-10' });
+    expect(r.items.find(i => i.cents === 10000)).toMatchObject({ cashboxId: 'jovens', manualCashbox: true });
+    expect(r.items.find(i => i.cents === 20000)).toMatchObject({ cashboxId: 'brecho' });
+    expect(r.items.find(i => i.cents === 20000)!.manualCashbox).toBeFalsy();
+  });
+
+  it('itens idênticos casam por ocorrência', async () => {
+    const dup = (): MonthBundle => { const b = bundle(); b.receipts![0].items = [0, 1].map(() => ({ ...receipts[0].items[0] })); b.receipts![0].totalCents = 20000; return b; };
+    await saveMonthBundle(dup(), sum());
+    const b = dup();
+    b.receipts![0].items[1] = { ...b.receipts![0].items[1], cashboxId: 'jovens', manualCashbox: true };
+    await saveMonthBundle(b, sum());
+    await saveMonthBundle(dup(), sum());
+    const [r] = await listReceipts({ month: '2026-10' });
+    expect(r.items.map(i => !!i.manualCashbox)).toEqual([false, true]);
+  });
+
   it('listReceipts filtra por sócio', async () => {
     await saveMonthBundle(bundle(), sum());
     expect(await listReceipts({ memberSlug: 'ana' })).toHaveLength(1);

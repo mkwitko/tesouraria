@@ -33,12 +33,25 @@ async function cashboxConfig() {
   return { rules, defaultId };
 }
 
-// preserva a caixa manual de itens já gravados (mesmo número, mesma posição, mesmo beneficiário e valor)
+// chave estável do item: beneficiário + descrição + valor + nº da ocorrência entre itens idênticos
+const itemKeys = (items: Receipt['items']) => {
+  const seen = new Map<string, number>();
+  return items.map(i => {
+    const base = `${i.memberSlug}|${i.description}|${i.cents}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return `${base}|${n}`;
+  });
+};
+
+// preserva a caixa manual de itens já gravados, casando pela chave estável (não pela posição)
 function keepManual(r: Receipt, old?: Receipt): Receipt {
   if (!old) return r;
+  const prev = new Map(itemKeys(old.items).map((k, j) => [k, old.items[j]]));
+  const keys = itemKeys(r.items);
   return { ...r, items: r.items.map((i, k) => {
-    const o = old.items[k];
-    return o?.manualCashbox && o.beneficiary === i.beneficiary && o.cents === i.cents ? { ...i, cashboxId: o.cashboxId, manualCashbox: true } : i;
+    const o = prev.get(keys[k]);
+    return o?.manualCashbox ? { ...i, cashboxId: o.cashboxId, manualCashbox: true } : i;
   }) };
 }
 
