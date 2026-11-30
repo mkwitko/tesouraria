@@ -150,17 +150,17 @@ components:
     rounded: "{rounded.pill}"
     padding: "4px 12px"
   month-chip-complete:
-    backgroundColor: "{colors.accent-soft}"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ok}"
     rounded: "{rounded.control}"
-    padding: "10px 12px"
-    height: "64px"
+    padding: "8px 12px"
+    height: "56px"
   month-chip-empty:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.muted}"
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    padding: "10px 12px"
-    height: "64px"
+    padding: "8px 12px"
+    height: "56px"
   file-card:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.card}"
@@ -305,13 +305,20 @@ Soft, consistent rounding in three steps: 0.75rem on controls, tiles, tables and
 - **EmptyState**: centred 48px Mint Wash tile with the accent line icon, 16px semibold title naming what is missing, one muted line saying why or where it comes from, and one primary action when there is a next step (e.g. "Importar primeiro mês"). The first-run variant adds the three numbered steps on Night circles. `compact` for empty sections inside a card (Regras, Geradas, Mensalidades nunca importadas).
 
 ### Month Timeline (Importar)
-- **Month chip**: one per month from jan/2024 to the current month, grouped under a year heading ("2024 · 11 de 12 completos"); 2 columns on mobile, 4 from `sm`, 6 from `xl`. Each chip is a link (`?month=YYYY-MM`): month name semibold with the state icon at the right, the state word below in 12px medium. States: **Completo** (Mint Wash fill, Pale Mint border, check-circle, green), **Obrigatórios ok** (white, hairline, check, Ink), **Prévio** (warn-soft fill, clock, amber), **Vazio** (white, dashed Hairline Strong border, dashed circle, Slate Muted). Files waiting in the queue add a 2px green ring and "N na fila".
-- **Progress line** above the years: "21 de 35 meses completos" at Stat size, an 8px stacked bar (green completo, Pale Mint obrigatórios, half-amber prévio on canvas), and a legend that repeats each state word with its count.
+- **Month cell**: one per month from jan/2024 to the current month, grouped under a year heading ("2024 · 11 de 12 completos"), inside the timeline card as flat cells with no border of their own (no nested cards). 3 columns with short names (Jan, Fev) on mobile, 4 from `sm`, 6 from `xl`. Each cell is a link (`?month=YYYY-MM`): month name with the state icon at the right, then the state word in 12px medium. Emphasis points at the work still to do: **Vazio** (Cool Canvas fill, Ink, dashed circle) and **Prévio** (warn-soft fill, clock, amber) carry the weight; **Completo** is quiet (no fill, muted name, green check and word); **Obrigatórios ok** (no fill, Ink check) adds a muted line naming what is missing ("falta Extrato", "faltam 2 recomendados"; "Obrig. ok" on mobile). Queued files add a 2px inset green ring and "N na fila".
+- **Progress line** above the years: "21 de 35 meses completos" at Stat size, an 8px stacked bar (green completo, Pale Mint obrigatórios, warn prévio on canvas), and a legend that repeats each state word with its count.
 
 ### File Card (Importar, month view)
-- One white card per expected file, in two labelled groups (Obrigatórios: Balancete, Receitas, Despesas; Recomendados: Extrato, Forma de pagamento), 3-up from `xl`, 2-up from `md`, stacked on mobile. Head: icon tile, title, format line (PDF ou XLSX, XLSX, OFX), requirement tag (Obrigatório / Recomendado).
-- An inset state panel carries icon + state word + one detail line: **Importado** (canvas, green; file name · importado em dd/mm/aaaa), **Prévio** (warn-soft), **Faltando** (canvas, muted; says whether it blocks), **Arquivo selecionado** (Mint Wash panel and green card border; "aguardando confirmação"), **Erro de leitura** / **Arquivo recusado** (bad-soft panel, red border, the message and what happened to the file).
-- Footer: ghost "Escolher arquivo" / "Substituir arquivo" / "Trocar arquivo", plus "Remover" or "Dispensar" when relevant. The whole card is a drop target (accent border + Mint Wash while dragging over).
+- One white card per expected file, in two labelled groups (Obrigatórios: Balancete, Receitas, Despesas; Recomendados: Extrato, Forma de pagamento), 3-up from `xl`, 2-up from `md`, stacked on mobile. Head: icon tile, title on its own line, then the format (PDF ou XLSX, XLSX, OFX) beside the requirement tag (Obrigatório / Recomendado).
+- An inset state panel carries icon + state word + one detail line: **Importado** (canvas, green; file name · importado em dd/mm/aaaa), **Prévio** (warn-soft), **Faltando** (canvas, muted; says whether it blocks, or on a saved month that it can be imported alone), **Arquivo selecionado** (Mint Wash panel, green card border), **Erro de leitura** (bad-soft panel; plain-language cause and fix, technical detail in a "Detalhe técnico" disclosure; on a Recomendado card it also says the error blocks the import) and **Arquivo recusado** (wrong kind or month, with the reason). A confirmed replacement adds "Substituído manualmente em dd/mm/aaaa".
+- Footer: ghost "Escolher arquivo" / "Substituir arquivo" / "Trocar arquivo" plus a single "Remover" verb for a queued file or an error. The whole card is a drop target (accent border + Mint Wash while dragging over).
+
+### Month Action Bar (Importar, month view)
+- White hairline card right under the Obrigatórios group. Left: "N de 3 obrigatórios selecionados" (new month) or "N arquivos selecionados · o resto do mês continua como está gravado" (saved month), then one line: the blocking reason in red, or the reconciliation (Receitas R$ x ✓ / Despesas R$ y ✓, mismatch shows the balancete figure with an amber icon). Right: primary "Importar <mês>".
+- **Confirm step**: when the import would overwrite stored data (prévio over final, replacing an imported file, a single-file replace that no longer matches the balancete) the line becomes a warn-soft panel "Confirme o que será substituído" listing each overwrite in plain words, and the button reads "Substituir mesmo assim". Read errors are never confirmable.
+
+### Disclosures
+- `Summary` inside `<details className="group">`: a 16px line chevron that rotates 90° on open replaces the browser marker everywhere (storage notice, file list, warnings, technical detail).
 
 ### Money
 - Money never wraps (`white-space: nowrap` in the money component). Mobile figures use clamp() sizes instead of wrapping.

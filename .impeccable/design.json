@@ -350,6 +350,30 @@
       "description": "Below 640px each table row is a stacked card of label/value lines; first cell is the title; no money column clipped.",
       "html": "<div class=\"ds-rc\"><p><span>Data</span><b>03/10/2026</b></p><p><span>Valor</span><b>R$ 150,00</b></p></div>",
       "css": ".ds-rc{border:1px solid #e5e7eb;border-radius:.75rem;padding:12px 14px;font:14px Inter,system-ui,sans-serif}.ds-rc p{display:flex;justify-content:space-between;margin:4px 0}.ds-rc span{font-size:12px;color:#4b5563}"
+    },
+    {
+      "name": "Month Timeline Cell",
+      "kind": "link",
+      "refersTo": "month-chip-empty",
+      "description": "Month cell of the import timeline; empty and prévio months carry the weight, complete months stay quiet.",
+      "html": "<a class=\"ds-month ds-month-empty\" href=\"?month=2025-08\"><span class=\"ds-month-name\">Agosto</span><span class=\"ds-month-state\">Vazio</span></a><a class=\"ds-month\" href=\"?month=2025-09\"><span class=\"ds-month-name ds-quiet\">Setembro</span><span class=\"ds-month-state ds-ok\">Completo</span></a>",
+      "css": ".ds-month{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:8px 12px;border-radius:.75rem;text-decoration:none;color:#111827} .ds-month:hover{background:#f3f4f6} .ds-month-empty{background:#f3f4f6} .ds-month-empty:hover{background:#e5e7eb} .ds-month-name{font:600 14px/20px Inter,system-ui,sans-serif} .ds-quiet{font-weight:500;color:#4b5563} .ds-month-state{font: 500 12px/16px Inter, system-ui, sans-serif} .ds-ok{color:#0f6b45}"
+    },
+    {
+      "name": "File Card",
+      "kind": "card",
+      "refersTo": "file-card",
+      "description": "One expected file of the month: state panel, own picker and drop target.",
+      "html": "<article class=\"ds-file\"><h4>Despesas</h4><p class=\"ds-file-fmt\">XLSX <span class=\"ds-tag\">Obrigatório</span></p><div class=\"ds-file-state\"><strong>Importado</strong><span>Relatório de Despesas.xlsx · importado em 06/11/2026</span></div><button class=\"ds-ghost\">Substituir arquivo</button></article>",
+      "css": ".ds-file{display:flex;flex-direction:column;gap:12px;padding:20px;background:#fff;border:1px solid #e5e7eb;border-radius:1rem;box-shadow:0 1px 2px rgb(17 24 39/.04),0 2px 6px -2px rgb(17 24 39/.05);font:400 14px/20px Inter,system-ui,sans-serif} .ds-file h4{margin:0;font:600 17px/24px Inter,system-ui,sans-serif;letter-spacing:-.025em} .ds-file-fmt{margin:0;color:#4b5563} .ds-tag{padding:2px 10px;border-radius:9999px;background:#f3f4f6;color:#111827;font: 500 12px/16px Inter, system-ui, sans-serif} .ds-file-state{display:flex;flex-direction:column;padding:12px 14px;border-radius:.75rem;background:#f3f4f6;color:#374151} .ds-file-state strong{color:#0f6b45} .ds-ghost{align-self:flex-start;min-height:40px;padding:8px 16px;border:1px solid #d1d5db;border-radius:.75rem;background:#fff;font:500 14px/20px Inter,system-ui,sans-serif}"
+    },
+    {
+      "name": "Month Action Bar",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Commit strip under the Obrigatórios cards: count, reconciliation or blocking reason, and Importar / Substituir mesmo assim.",
+      "html": "<div class=\"ds-bar\"><div><strong>1 arquivo selecionado</strong> · o resto do mês continua como está gravado<p>Receitas, despesas e balancete continuam os gravados.</p></div><button class=\"ds-primary\">Importar abril de 2025</button></div>",
+      "css": ".ds-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:#fff;border:1px solid #e5e7eb;border-radius:1rem;font:400 14px/20px Inter,system-ui,sans-serif;color:#4b5563} .ds-bar strong{color:#111827} .ds-bar p{margin:4px 0 0;color:#374151} .ds-primary{min-height:40px;padding:8px 16px;border:0;border-radius:.75rem;background:#0f6b45;color:#fff;font:500 14px/20px Inter,system-ui,sans-serif}"
     }
   ],
   "narrative": {
