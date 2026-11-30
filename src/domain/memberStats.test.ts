@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { canonicalSlug, memberStats } from './memberStats';
+import { canonicalSlug, contributorsCount, memberStats } from './memberStats';
 import type { Receipt } from './types';
 
 const item = (memberSlug: string, category: string, cents: number) => ({ beneficiary: memberSlug, memberSlug, description: 'x', category, complement: '', cents });
@@ -35,4 +35,8 @@ it('resolve alias em cadeia e protege contra ciclo', () => {
   expect(canonicalSlug('a', { a: 'b', b: 'c' })).toBe('c');
   expect(canonicalSlug('a', { a: 'b', b: 'a' })).toBe('a');
   expect(canonicalSlug('x', {})).toBe('x');
+});
+
+it('contributorsCount conta sócios distintos após resolver aliases e ignora totais zerados', () => {
+  expect(contributorsCount({ a: 10, 'a-b': 5, c: 0, d: 7 }, { 'a-b': 'a' })).toBe(2);
 });

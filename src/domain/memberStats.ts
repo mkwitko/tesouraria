@@ -12,6 +12,13 @@ export function canonicalSlug(slug: string, aliases: Record<string, string>): st
   return cur;
 }
 
+/** Contribuintes distintos (total > 0) após resolver aliases; só a contagem sai daqui. */
+export function contributorsCount(memberTotals: Record<string, Cents>, aliases: Record<string, string>): number {
+  const set = new Set<string>();
+  for (const [slug, v] of Object.entries(memberTotals)) if (v > 0) set.add(canonicalSlug(slug, aliases));
+  return set.size;
+}
+
 /** Estatísticas de um sócio na janela `months`. Aliases já resolvidos pelo chamador (itens com o slug canônico). */
 export function memberStats(receipts: Receipt[], slug: string, months: Month[]) {
   const byMonth: Record<Month, Cents> = Object.fromEntries(months.map(m => [m, 0]));

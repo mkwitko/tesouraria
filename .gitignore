@@ -7,3 +7,6 @@ dist
 samples/
 *.tsbuildinfo
 *-debug.log
+e2e/.generated/
+test-results/
+playwright-report/

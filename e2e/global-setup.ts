@@ -1,0 +1,63 @@
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import * as XLSX from 'xlsx';
+
+export const EMAIL = 'tes.mestrejosecarvalho@udv.org.br';
+export const PASSWORD = 'senha-e2e-123';
+export const OUT = 'e2e/.generated';
+const AUTH = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1';
+const PROJECT = 'demo-tesouraria';
+
+// Balancete sintético (nomes fictícios), mesmo layout que o parser lê.
+const BALANCETE = [
+  'BALANCETE PRÉVIO', 'Outubro de 2026',
+  'SALDO ANTERIOR  R$ 1.000,00',
+  '1.1.1.01 Receitas de Associados  R$ 300,00',
+  '1.1.1.02 Receitas Repassadas  R$ 50,00',
+  'RECEITAS OPERACIONAIS  R$ 350,00',
+  '2.1.1.03 Despesas Fixas  R$ 120,00',
+  'DESPESAS  R$ 120,00',
+  'RESULTADO DO PERÍODO  R$ 230,00',
+  'SALDO FINAL EM CONTAS',
+  'Contas Bancárias  R$ 1.000,00',
+  'BANCO TESTE S.A.  R$ 1.000,00',
+  'Conta Transitória  R$ 0,00', 'Conta Transitória  R$ 0,00',
+  'Carteira  R$ 230,00', 'Carteira  R$ 230,00',
+  'TOTAL  R$ 1.230,00',
+];
+
+const book = (name: string, rows: unknown[][]) => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+};
+
+async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
+  const r = await fetch(`${AUTH}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`auth emulator ${path}: ${r.status}`);
+  return (await r.json()) as Record<string, string>;
+}
+
+export default async function globalSetup() {
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/receitas-2026-10.xlsx`, book('Receitas', [
+    ['Data', 'Número', 'Nome', 'Descrição', 'Valor'],
+    ['01/10/2026', '0001-2026', 'Ana Teste', 'Total', 300],
+    ['', '', 'Ana Teste', '', ''], ['', '', '', 'Mensalidade', 200],
+    ['', '', 'Beto Teste', '', ''], ['', '', '', 'Mensalidade', 100], ['', '', '', '', ''],
+    ['02/10/2026', '0002-2026', 'Caio Teste', 'Total', 50], ['', '', '', 'Bazar - brecho', 50], ['', '', '', '', ''],
+  ]));
+  writeFileSync(`${OUT}/despesas-2026-10.xlsx`, book('Despesas', [
+    ['Número da despesa', 'Data', 'Categoria', 'Tipo Doc', 'Nº Doc', 'Fornecedor', 'Valor', 'Documentos', 'Observações'],
+    ['D0001-2026', '05/10/2026', 'Despesas Fixas', 'Extrato', 'N/A', 'Fornecedor Teste', 120, 'Abrir', '-'],
+  ]));
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const page = pdf.addPage([595, 842]);
+  BALANCETE.forEach((l, i) => page.drawText(l, { x: 40, y: 800 - i * 20, size: 10, font }));
+  writeFileSync(`${OUT}/balancete-2026-10.pdf`, await pdf.save());
+
+  // admin verificado via REST do emulador (a Auth API pública não verifica e-mail)
+  const u = await post('/accounts:signUp?key=demo', { email: EMAIL, password: PASSWORD, returnSecureToken: true });
+  await post(`/projects/${PROJECT}/accounts:update`, { localId: u.localId, emailVerified: true }, { Authorization: 'Bearer owner' });
+}

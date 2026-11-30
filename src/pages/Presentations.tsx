@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { monthLong } from '../components/format';
 import { Alert, Card, Empty, Loading, MonthSelect, PageHeader, btnPrimary, field } from '../components/ui';
-import { createSnapshot, getHealthSettings, listCashboxes, listForecastItems, listMonths, listSnapshots } from '../data/repo';
+import { createSnapshot, getHealthSettings, listAliases, listCashboxes, listForecastItems, listMonths, listSnapshots } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { DEFAULT_SCENARIOS, project } from '../domain/projection';
+import { contributorsCount } from '../domain/memberStats';
 import { buildSnapshot } from '../domain/snapshot';
 
 export default function Presentations() {
@@ -22,10 +23,10 @@ export default function Presentations() {
   async function generate() {
     setBusy(true); setErr('');
     try {
-      const [settings, boxes, items] = await Promise.all([getHealthSettings(), listCashboxes(), listForecastItems()]);
+      const [settings, boxes, items, aliases] = await Promise.all([getHealthSettings(), listCashboxes(), listForecastItems(), listAliases()]);
       const upTo = months.filter(m => m.month <= month);
       const cur = upTo[upTo.length - 1];
-      const count = Object.values(cur.memberTotals).filter(v => v > 0).length; // só a contagem sai daqui
+      const count = contributorsCount(cur.memberTotals, aliases);
       const projection = Object.fromEntries(DEFAULT_SCENARIOS.map(p => [p.name, project(upTo, items, p, 12)])) as Parameters<typeof buildSnapshot>[3];
       const id = await createSnapshot(buildSnapshot(month, months, settings, projection, notes.trim(), count, boxes));
       go(`/apresentacao/${id}`);
@@ -43,6 +44,7 @@ export default function Presentations() {
             <MonthSelect months={months.map(m => m.month)} value={month} onChange={setPick} />
             <label className="block text-sm font-medium">Próximos passos (texto do último slide)
               <textarea className={`${field} mt-1 min-h-28`} value={notes} onChange={e => setNotes(e.target.value)} />
+              <span className="mt-1 block text-xs font-normal text-muted">Não inclua nomes de pessoas — a apresentação é pública para a diretoria.</span>
             </label>
             {err && <Alert tone="bad">{err}</Alert>}
             <button className={btnPrimary} disabled={busy} onClick={generate}>{busy ? 'Gerando…' : 'Gerar apresentação'}</button>
