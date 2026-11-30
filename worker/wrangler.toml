@@ -1,0 +1,12 @@
+name = "tesouraria-files"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "tesouraria-udv" # ajustar ao projeto Firebase real antes do deploy (Task 11)
+ALLOWED_EMAILS = "tes.mestrejosecarvalho@udv.org.br"
+ALLOWED_ORIGINS = "http://localhost:5173"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "tesouraria-docs"

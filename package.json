@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",
-    "test:emulator": "firebase emulators:exec --only firestore,auth --project demo-tesouraria \"vitest run --config vitest.emulator.config.ts\""
+    "test:emulator": "firebase emulators:exec --only firestore,auth --project demo-tesouraria \"vitest run --config vitest.emulator.config.ts\"",
+    "test:worker": "pnpm -C worker test"
   },
   "dependencies": {
     "firebase": "^11.10.0",
