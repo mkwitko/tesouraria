@@ -3,7 +3,20 @@ import type { Month, MonthSummary } from '../domain/types';
 import { detectMonth, type MonthBundle, type ParsedFile } from './bundle';
 import { DOCS, guessKind, type DocKey, type ReadError } from './checklist';
 
-export type OverrideReason = 'previo-sobre-final' | 'substitui-arquivo' | 'nao-confere';
+/**
+ * Arquivos do pacote que trocam um arquivo já gravado do mesmo tipo (hash diferente). Obrigatório sem hash conta como
+ * troca: o mês foi gravado antes do registro dos arquivos. Usado na confirmação da tela e na guarda do repositório.
+ */
+export function replacedSources(sources: ParsedFile[] | undefined, saved: Record<string, string> | undefined): ParsedFile[] {
+  return (sources ?? []).filter(f => {
+    const d = DOCS.find(x => x.key === f.kind);
+    if (!d) return false;
+    const old = saved?.[f.kind];
+    return old ? old !== f.sha256 : d.level === 'obrigatório';
+  });
+}
+
+export type OverrideReason ='previo-sobre-final' | 'substitui-arquivo' | 'nao-confere';
 export interface Confirmation { kind: DocKey; reason: OverrideReason; text: string }
 type Saved = Pick<MonthSummary, 'sourceHashes' | 'balancete' | 'check'>;
 
@@ -17,10 +30,9 @@ export function confirmations(b: MonthBundle, cur: Saved | null | undefined, doc
   const out: Confirmation[] = [];
   const title = (k: DocKey) => DOCS.find(d => d.key === k)!.title;
   if (b.balancete?.preliminary && !cur.balancete.preliminary) out.push({ kind: 'balancete', reason: 'previo-sobre-final', text: 'O balancete escolhido é prévio e substitui o balancete final já gravado; os totais do mês passam a ser os do prévio.' });
-  for (const f of b.sources ?? []) {
+  for (const f of replacedSources(b.sources, cur.sourceHashes)) {
     const k = f.kind as DocKey, old = cur.sourceHashes?.[k];
-    const replacing = old ? old !== f.sha256 : DOCS.find(d => d.key === k)?.level === 'obrigatório'; // obrigatório sem hash = gravado antes do registro dos arquivos
-    if (!replacing || out.some(o => o.kind === k)) continue;
+    if (out.some(o => o.kind === k)) continue;
     const name = old ? docs[old]?.name : undefined;
     out.push({ kind: k, reason: 'substitui-arquivo', text: `${title(k)}: o arquivo já importado${name ? ` (${name})` : ''} será substituído por ${f.name}.` });
   }
@@ -50,7 +62,14 @@ export function monthRange(from: Month = FIRST_MONTH, to: Month = currentMonth()
 
 export type MonthStatus = 'completo' | 'obrigatorios' | 'previo' | 'vazio';
 export const MONTH_STATUS_TEXT: Record<MonthStatus, string> = { completo: 'Completo', obrigatorios: 'Obrigatórios ok', previo: 'Prévio', vazio: 'Vazio' };
-type Stored = Pick<MonthSummary, 'sourceHashes' | 'importedAt'> & { balancete: { preliminary?: boolean } };
+type Stored = Pick<MonthSummary, 'sourceHashes' | 'importedAt'> & Partial<Pick<MonthSummary, 'importedAtByKind' | 'receitasByMethod' | 'despesasByMethod' | 'check'>> & { balancete: { preliminary?: boolean } };
+
+const total = (r: Record<string, number> | undefined) => Object.values(r ?? {}).reduce((s, c) => s + c, 0);
+/** Forma de pagamento importada que não cobre mais receitas/despesas do mês (ex.: Receitas trocadas sozinhas mudaram totais). */
+export function paymentsPartial(s: Stored): boolean {
+  if (!s.sourceHashes?.pagamentos || !s.check) return false;
+  return total(s.receitasByMethod) !== s.check.xlsxReceitasCents || total(s.despesasByMethod) !== s.check.xlsxDespesasCents;
+}
 
 /** Situação do mês gravado. Um mês gravado sempre teve os obrigatórios (saveMonthBundle exige); "completo" pede também os recomendados. */
 export function monthStatus(s: Stored | null | undefined): MonthStatus {
@@ -62,7 +81,7 @@ export function monthStatus(s: Stored | null | undefined): MonthStatus {
 /** Mais antigo mês vazio da série (ou null se todos têm dados). */
 export const nextToFill = (months: Month[], stored: ReadonlyMap<Month, Stored>) => months.find(m => !stored.has(m)) ?? null;
 
-export type CardState = 'importado' | 'previo' | 'faltando' | 'selecionado' | 'erro';
+export type CardState = 'importado' | 'previo' | 'parcial' | 'faltando' | 'selecionado' | 'erro';
 export interface FileCard { key: DocKey; title: string; format: string; accept: string; level: 'obrigatório' | 'recomendado'; state: CardState; name?: string; date?: string; message?: string }
 export interface StoredDoc { name?: string; importedAt?: string }
 export interface Rejection { name: string; message: string }
@@ -81,7 +100,8 @@ export function fileCards(month: Month, stored: Stored | null | undefined, docs:
     const sha = stored?.sourceHashes?.[key];
     if (stored && (sha || level === 'obrigatório')) {
       const d = sha ? docs[sha] : undefined;
-      return { ...base, state: key === 'balancete' && stored.balancete.preliminary ? 'previo' : 'importado', name: d?.name, date: (d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
+      const state: CardState = key === 'balancete' && stored.balancete.preliminary ? 'previo' : key === 'pagamentos' && paymentsPartial(stored) ? 'parcial' : 'importado';
+      return { ...base, state, name: d?.name, date: (stored.importedAtByKind?.[key] ?? d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
     }
     return { ...base, state: 'faltando' };
   });

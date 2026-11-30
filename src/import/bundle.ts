@@ -92,6 +92,18 @@ export function completeBundle(b: MonthBundle, base: StoredBase): MonthBundle {
   return out;
 }
 
+/**
+ * Lançamentos que perdem a forma de pagamento gravada: sem relatório de formas no pacote, a forma antiga só é mantida
+ * quando o valor não mudou (mesma regra de saveMonthBundle). Conta receitas e despesas novas cujo valor mudou.
+ */
+export function lostPayments(b: MonthBundle, base: Pick<StoredBase, 'receipts' | 'expenses'>): number {
+  if (b.pagamentos) return 0;
+  const oldR = new Map(base.receipts.map(r => [r.number, r])), oldE = new Map(base.expenses.map(e => [e.number, e]));
+  const r = (b.receipts ?? []).filter(x => { const o = oldR.get(x.number); return !x.payments && !!o?.payments?.length && o.totalCents !== x.totalCents; }).length;
+  const e = (b.expenses ?? []).filter(x => { const o = oldE.get(x.number); return !x.payments && !!o?.payments?.length && o.cents !== x.cents; }).length;
+  return r + e;
+}
+
 /** Motivos que impedem gravar o mês (lista vazia = pode importar). `parseErrors` = arquivos que falharam na leitura. */
 /** `finalMonths` = meses já gravados com balancete final (um prévio só os substitui com `previoConfirmed`). */
 /** `savedMonths` = meses já gravados: neles um arquivo pode entrar sozinho (o resto vem do gravado, ver completeBundle). */

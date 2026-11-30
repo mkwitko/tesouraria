@@ -1,7 +1,7 @@
 // Requer emuladores (pnpm test:emulator)
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { getMonth, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults, setManualCashbox } from './repo';
 import { buildMonthSummary } from '../domain/summary';
@@ -233,6 +233,43 @@ describe('repo (emulador)', () => {
       expect((await listExpenses('2026-10')).map(e => e.number)).toEqual(['D1']);
       expect(await listBankTx('2026-10')).toHaveLength(1);
       expect((await getMonth('2026-10'))!.check).toMatchObject({ xlsxReceitasCents: 30000, receitasMatch: true, despesasMatch: true });
+    });
+
+    it('trocar arquivo já gravado exige a confirmação substitui-arquivo (guarda no repositório)', async () => {
+      const src = (sha: string) => [{ name: `D-${sha}.xlsx`, sha256: sha, kind: 'despesas' as const, month: null, buf: new ArrayBuffer(0) }];
+      await saveMonthBundle({ ...bundle(), sources: src('d1') }, meta({ despesas: 'd1' }));
+      await saveMonthBundle(only({ expenses: structuredClone(expenses), sources: src('d1') }), meta({ despesas: 'd1' })); // mesmo arquivo: sem confirmação
+      await expect(saveMonthBundle(only({ expenses: structuredClone(expenses), sources: src('d2') }), meta({ despesas: 'd2' }))).rejects.toThrow(/confirme a substituição/);
+      expect((await getMonth('2026-10'))!.sourceHashes.despesas).toBe('d1');
+      const ov = [{ kind: 'despesas', reason: 'substitui-arquivo', at: 't' }];
+      await saveMonthBundle(only({ expenses: structuredClone(expenses), sources: src('d2') }), meta({ despesas: 'd2' }), ov);
+      expect(await getMonth('2026-10')).toMatchObject({ sourceHashes: { despesas: 'd2' }, overrides: ov });
+    });
+
+    it('forma de pagamento sozinha devolve os avisos de divergência', async () => {
+      await saveMonthBundle(bundle(), sum());
+      const r = await saveMonthBundle(only({ pagamentos: { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 100 }], despesas: [] } }), meta({ pagamentos: 'p' }));
+      expect(r.warnings.join('|')).toMatch(/R1 soma 100/);
+    });
+
+    it('arquivo sozinho não reaplica regras de caixa ao que veio do gravado', async () => {
+      await saveMonthBundle(bundle(), sum());
+      const [r] = await listReceipts({ month: '2026-10' });
+      await setDoc(doc(db, 'receipts', 'R1'), { ...r, items: r.items.map((i, k) => (k === 1 ? { ...i, cashboxId: 'feirinha' } : i)), bundleMonth: '2026-10' }); // regra Bazar diria brecho
+      await saveMonthBundle(only({ bank: { accountId: '1', start: '2026-10-01', end: '2026-10-31', txs: [] } }), meta({ ofx: 'o' }));
+      expect((await listReceipts({ month: '2026-10' }))[0].items[1].cashboxId).toBe('feirinha');
+    });
+
+    it('recusa arquivo sozinho se os lançamentos gravados não puderem ser lidos', async () => {
+      await saveMonthBundle(bundle(), sum());
+      await deleteDoc(doc(db, 'receipts', 'R1'));
+      await expect(saveMonthBundle(only({ bank: { accountId: '1', start: '2026-10-01', end: '2026-10-31', txs: [] } }), meta({ ofx: 'o' }))).rejects.toThrow(/lançamentos gravados/);
+    });
+
+    it('data de importação por tipo: só o tipo importado muda', async () => {
+      await saveMonthBundle(bundle(), sum());
+      await saveMonthBundle(only({ bank: { accountId: '1', start: '2026-10-01', end: '2026-10-31', txs: [] } }), meta({ ofx: 'o' }));
+      expect((await getMonth('2026-10'))!.importedAtByKind).toMatchObject({ balancete: '2026-11-01T00:00:00Z', receitas: '2026-11-01T00:00:00Z', ofx: '2026-11-20T00:00:00Z' });
     });
 
     it('balancete prévio sobre final só com substituição confirmada, que fica registrada', async () => {

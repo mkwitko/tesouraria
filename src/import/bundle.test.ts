@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeBundle, groupFilesByMonth, importBlockers, sha256, type ParsedFile } from './bundle';
+import { completeBundle, groupFilesByMonth, importBlockers, lostPayments, sha256, type ParsedFile } from './bundle';
 import type { Balancete, Expense, Receipt } from '../domain/types';
 
 describe('mês já gravado: arquivo sozinho', () => {
@@ -29,6 +29,16 @@ describe('mês já gravado: arquivo sozinho', () => {
     const c = completeBundle(one({ kind: 'receitas', data: [novo] }), base);
     expect(c.receipts).toEqual([novo]);
     expect(c.expenses).toEqual([ex]);
+  });
+  it('lostPayments conta lançamentos cujo valor mudou e perdem a forma gravada; com relatório de formas, nenhum', () => {
+    const mudou = { ...rc, totalCents: 120, payments: undefined }, igual = { ...rc, payments: undefined };
+    expect(lostPayments(one({ kind: 'receitas', data: [mudou] }), base)).toBe(1);
+    expect(lostPayments(one({ kind: 'receitas', data: [igual] }), base)).toBe(0);
+    expect(lostPayments({ ...one({ kind: 'receitas', data: [mudou] }), pagamentos: { month: '2026-10', receitas: [], despesas: [] } }, base)).toBe(0);
+  });
+  it('avisos da forma de pagamento sozinha ficam visíveis no pacote completado (para a tela mostrar antes de confirmar)', () => {
+    const b = one({ kind: 'pagamentos', data: { month: '2026-10', receitas: [], despesas: [] } });
+    expect(completeBundle(b, base).warnings.join('|')).toMatch(/R1 ausente/);
   });
   it('prévio sobre final pode ser liberado por confirmação explícita; erro de leitura nunca', () => {
     const pre = { month: '2026-10', preliminary: true } as Balancete;

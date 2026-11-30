@@ -63,6 +63,17 @@ describe('fileCards', () => {
     expect(c[0]).toMatchObject({ name: 'Balancete.pdf', date: '2026-11-20' });
     expect(c[1]).toMatchObject({ name: undefined, date: '2026-11-03' }); // sem documento: data do mês
   });
+  it('data por tipo: só o tipo trocado tem data nova', () => {
+    const c = fileCards('2026-10', { ...S(ALL), importedAt: '2026-11-25T00:00:00Z', importedAtByKind: { balancete: '2026-11-03T00:00:00Z', ofx: '2026-11-25T00:00:00Z' } }, {}, [], []);
+    expect(c.find(x => x.key === 'balancete')!.date).toBe('2026-11-03');
+    expect(c.find(x => x.key === 'ofx')!.date).toBe('2026-11-25');
+  });
+  it('forma de pagamento que não cobre mais os totais aparece como parcial', () => {
+    const chk = { xlsxReceitasCents: 100, xlsxDespesasCents: 50, receitasMatch: true, despesasMatch: true };
+    const ok = { ...S(ALL), check: chk, receitasByMethod: { PIX: 100 }, despesasByMethod: { Boleto: 50 } };
+    expect(st(fileCards('2026-10', ok, {}, [], [])).pagamentos).toBe('importado');
+    expect(st(fileCards('2026-10', { ...ok, receitasByMethod: { PIX: 60 } }, {}, [], [])).pagamentos).toBe('parcial');
+  });
   it('balancete prévio; mês vazio tudo faltando', () => {
     expect(st(fileCards('2026-10', S(ALL, true), {}, [], [])).balancete).toBe('previo');
     expect(new Set(Object.values(st(fileCards('2026-10', null, {}, [], []))))).toEqual(new Set(['faltando']));

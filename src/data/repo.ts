@@ -11,6 +11,7 @@ import type {
   BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthOverride, MonthSummary, PresentationSnapshot, Receipt,
 } from '../domain/types';
 import { completeBundle, type MonthBundle } from '../import/bundle';
+import { replacedSources } from '../import/coverage';
 
 const BATCH_MAX = 450;
 // documentos guardam o mês do pacote importado, para recalcular o resumo sem depender da data do item
@@ -56,19 +57,38 @@ function keepManual(r: Receipt, old: Receipt | undefined, keepPay: boolean): Rec
   }), ...(keepPay && !r.payments && old.payments && old.totalCents === r.totalCents && { payments: old.payments }) };
 }
 
+/** Lançamentos gravados de um mês importado (pelo mês do pacote). */
+export async function loadMonthEntries(month: Month): Promise<{ receipts: Stored<Receipt>[]; expenses: Stored<Expense>[] }> {
+  const [receipts, expenses] = await Promise.all([
+    data<Stored<Receipt>>(query(col('receipts'), where('bundleMonth', '==', month))),
+    data<Stored<Expense>>(query(col('expenses'), where('bundleMonth', '==', month))),
+  ]);
+  return { receipts, expenses };
+}
+
+/** Campos do mês que não vêm do resumo calculado e precisam sobreviver a cada regravação. */
+const monthExtras = (m: MonthSummary) => ({ ...(m.overrides && { overrides: m.overrides }), ...(m.importedAtByKind && { importedAtByKind: m.importedAtByKind }) });
+
 /**
- * Grava o mês. Num mês já gravado o pacote pode ser parcial (um arquivo sozinho): o resto vem do que está gravado.
- * `overrides` = substituições confirmadas pelo usuário; ficam registradas no mês. Prévio sobre final exige a sua.
+ * Grava o mês. Num mês já gravado o pacote pode ser parcial (um arquivo sozinho): o resto vem do que está gravado,
+ * sem reaplicar as regras de caixa ao que não foi importado agora.
+ * `overrides` = substituições confirmadas pelo usuário; ficam registradas no mês. Prévio sobre final e troca de um
+ * arquivo já gravado exigem a sua (guarda aqui, não só na tela). Devolve os avisos (ex.: forma de pagamento).
  */
-export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSummary, 'sourceHashes' | 'importedAt'>, overrides: MonthOverride[] = []): Promise<void> {
+export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSummary, 'sourceHashes' | 'importedAt'>, overrides: MonthOverride[] = []): Promise<{ warnings: string[] }> {
   const cur = await getMonth(input.month);
+  const fromR = !input.receipts, fromE = !input.expenses;
   let b = input;
+  if (cur) {
+    const unconfirmed = replacedSources(input.sources, cur.sourceHashes).filter(f => !overrides.some(o => o.kind === f.kind && o.reason === 'substitui-arquivo'));
+    if (unconfirmed.length) throw new Error(`O mês já tem ${unconfirmed.map(f => f.kind).join(', ')} importado; confirme a substituição para trocar o arquivo`);
+  }
   if (!b.balancete || !b.receipts || !b.expenses) {
     if (!cur) throw new Error('Pacote incompleto (balancete, receitas e despesas são obrigatórios): não é possível gravar o mês');
-    const [rs, es] = await Promise.all([
-      data<Stored<Receipt>>(query(col('receipts'), where('bundleMonth', '==', b.month))),
-      data<Stored<Expense>>(query(col('expenses'), where('bundleMonth', '==', b.month))),
-    ]);
+    const { receipts: rs, expenses: es } = await loadMonthEntries(b.month);
+    if ((fromR && !rs.length && cur.receiptCount > 0) || (fromE && !es.length && cur.check.xlsxDespesasCents !== 0)) {
+      throw new Error('Não foi possível ler os lançamentos gravados deste mês; importe Balancete, Receitas e Despesas juntos');
+    }
     b = completeBundle(b, { balancete: cur.balancete, receipts: rs, expenses: es });
   }
   if (!b.balancete || !b.receipts || !b.expenses) throw new Error('Pacote incompleto');
@@ -76,7 +96,7 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
   const { rules, defaultId } = await cashboxConfig();
   const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
   const oldE = new Map((await Promise.all((b.expenses ?? []).map(e => getDoc(doc(db, 'expenses', e.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Expense]));
-  const merged = applyRules(
+  const ruled = applyRules(
     (b.receipts ?? []).map(r => keepManual(r, oldR.get(r.number), !b.pagamentos)),
     (b.expenses ?? []).map(e => {
       const o = oldE.get(e.number);
@@ -85,10 +105,16 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
     }),
     rules, defaultId,
   );
+  // regras de caixa só para o que foi importado agora; o que veio do gravado mantém a caixa gravada
+  const merged = { receipts: fromR ? b.receipts : ruled.receipts, expenses: fromE ? b.expenses : ruled.expenses };
   // arquivos de origem: os novos substituem os do mesmo tipo; os demais continuam valendo
   const sum: MonthSummary = buildMonthSummary(b.balancete, merged.receipts, merged.expenses, { ...cur?.sourceHashes, ...summary.sourceHashes }, summary.importedAt);
   const allOverrides = [...(cur?.overrides ?? []), ...overrides];
   if (allOverrides.length) sum.overrides = allOverrides;
+  // data de importação por tipo: só os tipos deste pacote ganham data nova (meses antigos herdam a data do mês)
+  const prevAt = cur?.importedAtByKind ?? (cur ? Object.fromEntries([...new Set(['balancete', 'receitas', 'despesas', ...Object.keys(cur.sourceHashes ?? {})])].map(k => [k, cur.importedAt])) : {});
+  const nowKinds = [input.balancete && 'balancete', input.receipts && 'receitas', input.expenses && 'despesas', input.bank && 'ofx', input.pagamentos && 'pagamentos'].filter(Boolean) as string[];
+  sum.importedAtByKind = { ...prevAt, ...Object.fromEntries(nowKinds.map(k => [k, summary.importedAt])) };
   const members = new Map<string, string>();
   for (const r of merged.receipts) for (const i of r.items) members.set(i.memberSlug, i.beneficiary);
 
@@ -113,6 +139,7 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
     w => w.set(doc(db, 'months', b.month), sum), // por último: meio-import não aparece como completo
   ];
   await commit(ops);
+  return { warnings: b.warnings };
 }
 
 export const listMonths = () => all<MonthSummary>('months').then(m => m.sort((a, b) => a.month.localeCompare(b.month)));
@@ -150,7 +177,7 @@ export async function setManualCashbox(kind: 'receita' | 'despesa', number: stri
   const sum = buildMonthSummary(month.balancete, rs.map(r => (kind === 'receita' && r.number === number ? (next as Stored<Receipt>) : r)), es.map(e => (kind === 'despesa' && e.number === number ? (next as Stored<Expense>) : e)), month.sourceHashes, month.importedAt);
   const b = writeBatch(db);
   b.set(ref, next);
-  b.set(doc(db, 'months', m), { ...sum, ...(month.overrides && { overrides: month.overrides }) });
+  b.set(doc(db, 'months', m), { ...sum, ...monthExtras(month) });
   await b.commit();
 }
 
@@ -172,7 +199,7 @@ export async function reapplyAllRules(): Promise<{ changed: number }> {
   for (const m of await listMonths()) {
     const rs = nr.filter(r => (r.bundleMonth ?? r.month) === m.month), es = ne.filter(e => (e.bundleMonth ?? e.month) === m.month);
     const s = buildMonthSummary(m.balancete, rs, es, m.sourceHashes, m.importedAt);
-    ops.push(w => w.set(doc(db, 'months', m.month), { ...s, ...(m.overrides && { overrides: m.overrides }) }));
+    ops.push(w => w.set(doc(db, 'months', m.month), { ...s, ...monthExtras(m) }));
   }
   await commit(ops);
   return { changed };
