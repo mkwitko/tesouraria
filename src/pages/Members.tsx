@@ -3,17 +3,21 @@ import { Link } from 'react-router-dom';
 import { addMonths, monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, Loading, PageHeader, Table, btnGhost, btnPrimary, field } from '../components/ui';
-import { listAliases, listMembers, listMonths, mergeMember } from '../data/repo';
+import { listAliases, listDues, listMembers, listMonths, mergeMember } from '../data/repo';
 import { useAsync } from '../data/useAsync';
+import { openOf } from '../domain/dues';
 import { canonicalSlug } from '../domain/memberStats';
 
 export default function Members() {
-  const { data, error, loading, reload } = useAsync(() => Promise.all([listMonths(), listMembers(), listAliases()]));
+  const { data, error, loading, reload } = useAsync(() => Promise.all([listMonths(), listMembers(), listAliases(), listDues()]));
+  const [sortOpen, setSortOpen] = useState<'asc' | 'desc' | null>(null);
   const [q, setQ] = useState(''), [sel, setSel] = useState<string[]>([]), [msg, setMsg] = useState('');
 
   const rows = useMemo(() => {
     if (!data || !data[0].length) return [];
-    const [months, members, aliases] = data;
+    const [months, members, aliases, dues] = data;
+    const open = new Map<string, number>(); // canônico → em aberto
+    for (const [slug, d] of Object.entries(dues)) { const k = canonicalSlug(slug, aliases); open.set(k, (open.get(k) ?? 0) + openOf(d)); }
     const last = months[months.length - 1].month, from = addMonths(last, -11);
     const win = months.filter(m => m.month >= from);
     const tot = new Map<string, Map<string, number>>(); // canônico → mês → centavos
@@ -24,11 +28,11 @@ export default function Members() {
       tot.set(k, mm);
     }
     const names = new Map(members.map(x => [x.slug, x.name]));
-    return [...new Set([...members.filter(x => !aliases[x.slug]).map(x => x.slug), ...tot.keys()])].map(slug => {
+    return [...new Set([...members.filter(x => !aliases[x.slug]).map(x => x.slug), ...tot.keys(), ...open.keys()])].map(slug => {
       const mm = tot.get(slug) ?? new Map<string, number>();
       const contributed = [...mm].filter(([, c]) => c > 0).map(([m]) => m).sort();
       return {
-        slug, name: names.get(slug) ?? slug,
+        slug, name: names.get(slug) ?? dues[slug]?.name ?? slug, openCents: open.get(slug) ?? null,
         total12: win.reduce((s, m) => s + (mm.get(m.month) ?? 0), 0),
         last: contributed.at(-1) ?? null,
         without: win.filter(m => (mm.get(m.month) ?? 0) <= 0).length, winSize: win.length,
@@ -39,7 +43,7 @@ export default function Members() {
   if (!data) return <><PageHeader title="Sócios" /><Loading loading={loading} error={error} /></>;
   if (!data[0].length) return <><PageHeader title="Sócios" /><Empty /></>;
   const aliases = data[2];
-  const shown = rows.filter(r => r.name.toLowerCase().includes(q.toLowerCase()));
+  const shown = rows.filter(r => r.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (sortOpen ? (sortOpen === 'asc' ? 1 : -1) * ((a.openCents ?? -1) - (b.openCents ?? -1)) : 0));
   const pair = sel.length === 2 ? sel.map(s => rows.find(r => r.slug === s)!) : null;
 
   async function merge(keep: string, drop: string) {
@@ -65,7 +69,7 @@ export default function Members() {
             <button className={btnGhost} onClick={() => setSel([])}>Cancelar</button>
           </div>
         )}
-        <Table caption="Lista de sócios" head={['', 'Nome', 'Total 12 meses', 'Última contribuição', 'Meses sem contribuição']}>
+        <Table caption="Lista de sócios" head={['', 'Nome', 'Total 12 meses', 'Última contribuição', 'Meses sem contribuição', <button key="o" className="font-medium uppercase tracking-wide" aria-label={`Em aberto, ordenar ${sortOpen === 'desc' ? 'crescente' : 'decrescente'}`} onClick={() => setSortOpen(s => (s === 'desc' ? 'asc' : 'desc'))}>Em aberto {sortOpen === 'desc' ? '▼' : sortOpen === 'asc' ? '▲' : '↕'}</button>]}>
           {shown.map(r => (
             <tr key={r.slug}>
               <td className="px-2 py-1.5"><input type="checkbox" className="size-5" aria-label={`Selecionar ${r.name} para mesclar`} checked={sel.includes(r.slug)} disabled={!sel.includes(r.slug) && sel.length >= 2} onChange={e => setSel(s => (e.target.checked ? [...s, r.slug] : s.filter(x => x !== r.slug)))} /></td>
@@ -73,6 +77,7 @@ export default function Members() {
               <td className="px-2 py-1.5"><Money cents={r.total12} /></td>
               <td className="px-2 py-1.5">{r.last ? monthShort(r.last) : '—'}</td>
               <td className="px-2 py-1.5">{r.without} de {r.winSize}</td>
+              <td className="px-2 py-1.5">{r.openCents === null ? '—' : <Money cents={r.openCents} />}</td>
             </tr>
           ))}
         </Table>
