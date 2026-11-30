@@ -93,7 +93,7 @@ export function Layout() {
           <div className="flex min-h-16 items-center gap-3 px-4 sm:px-8">
             <button onClick={() => drawer.current?.showModal()} className="grid size-10 shrink-0 place-items-center rounded-xl border border-line lg:hidden" aria-label="Abrir menu"><Menu aria-hidden className="size-5" /></button>
             <nav aria-label="Trilha" className="min-w-0 flex-1">
-              <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+              <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:sr-only">
                 <li className="hidden text-muted sm:block">Tesouraria</li>
                 {page && <li className="hidden sm:block" aria-hidden><ChevronRight className="size-4 text-muted" /></li>}
                 {page && <li className={`min-w-0 truncate ${sub ? 'hidden text-muted sm:block' : 'font-medium'}`}>{sub ? <Link to={page[0]} className="hover:underline">{page[1]}</Link> : <span aria-current="page">{page[1]}</span>}</li>}

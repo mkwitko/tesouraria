@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, CalendarPlus, CheckCircle2, Info, XCircle, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, CalendarPlus, CheckCircle2, ChevronRight, Info, XCircle, type LucideIcon } from 'lucide-react';
 import type { HealthStatus } from '../domain/health';
 import { Money } from './Money';
 import { monthLong } from './format';
@@ -115,6 +115,11 @@ const STATUS: Record<HealthStatus, [string, string, LucideIcon]> = {
 export function StatusBadge({ status }: { status: HealthStatus }) {
   const [t, c, Icon] = STATUS[status];
   return <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${c}`}><Icon aria-hidden className="size-4" strokeWidth={2} />{t}</span>;
+}
+
+/** Resumo de <details className="group">: chevron de linha que gira ao abrir, no lugar do marcador padrão do navegador. */
+export function Summary({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <summary className={`flex cursor-pointer list-none items-start gap-1.5 [&::-webkit-details-marker]:hidden ${className}`}><ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 transition-transform group-open:rotate-90" /><span className="min-w-0">{children}</span></summary>;
 }
 
 /** Etiqueta (categoria, caixa, estado). A cor é só apoio: o texto carrega o sentido. */
