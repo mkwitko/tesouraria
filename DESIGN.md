@@ -1,0 +1,309 @@
+---
+name: Painel da Tesouraria
+description: Read-only treasury panel where the month's financial health is the headline.
+colors:
+  accent: "#0f6b45"
+  accent-strong: "#0a5034"
+  accent-soft: "#e4f2ea"
+  accent-pale: "#cfe5d9"
+  canvas: "#f3f4f6"
+  surface: "#ffffff"
+  ink: "#111827"
+  night: "#111827"
+  muted: "#4b5563"
+  expense: "#374151"
+  line: "#e5e7eb"
+  line-strong: "#d1d5db"
+  ok: "#0f6b45"
+  ok-soft: "#e4f2ea"
+  warn: "#92400e"
+  warn-soft: "#fef3c7"
+  bad: "#b42318"
+  bad-soft: "#fee4e2"
+typography:
+  display:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "2.25rem"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "-0.025em"
+    fontFeature: "\"cv11\", \"ss01\", \"tnum\""
+  headline:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 600
+    letterSpacing: "-0.025em"
+  stat:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 600
+    lineHeight: 1.33
+    letterSpacing: "-0.025em"
+  body:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.43
+  label:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.33
+  slide-display:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "clamp(2.25rem, 4.2vw, 5rem)"
+    fontWeight: 700
+    lineHeight: 1.05
+    letterSpacing: "-0.025em"
+  slide-figure:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "clamp(2rem, 4vw, 5rem)"
+    fontWeight: 700
+    lineHeight: 1
+    letterSpacing: "-0.025em"
+  slide-label:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "clamp(1.1rem, 1.6vw, 2rem)"
+    fontWeight: 600
+rounded:
+  control: "0.75rem"
+  card: "1rem"
+  slide-card: "1.5rem"
+  pill: "9999px"
+spacing:
+  xs: "0.375rem"
+  sm: "0.75rem"
+  md: "1.25rem"
+  lg: "1.5rem"
+  xl: "2rem"
+components:
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: "8px 16px"
+    height: "40px"
+  button-primary-hover:
+    backgroundColor: "{colors.accent-strong}"
+  button-ghost:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "8px 16px"
+    height: "40px"
+  button-ghost-hover:
+    backgroundColor: "{colors.canvas}"
+  pill-on:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.pill}"
+    padding: "6px 14px"
+    height: "36px"
+  pill-off:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    padding: "6px 14px"
+    height: "36px"
+  field:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: "8px 12px"
+  card:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.card}"
+    padding: "24px"
+  card-lead:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.card}"
+    padding: "24px"
+  nav-item-active:
+    backgroundColor: "{colors.night}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: "44px"
+  nav-item:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: "44px"
+  tag:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  status-badge-ok:
+    backgroundColor: "{colors.ok-soft}"
+    textColor: "{colors.ok}"
+    rounded: "{rounded.pill}"
+    padding: "4px 12px"
+  tooltip:
+    backgroundColor: "{colors.night}"
+    textColor: "{colors.surface}"
+    typography: "{typography.label}"
+    rounded: "{rounded.control}"
+    padding: "10px 14px"
+---
+
+# Design System: Painel da Tesouraria
+
+## Overview
+
+**Creative North Star: "The Month at a Glance"**
+
+A calm, precise finance dashboard for one treasurer. A cool grey ground carries white hairline cards; one committed deep green owns the single most important figure on the screen and the selected moment in every chart. Everything else is quiet grey ink, so the eye lands on the month's health first and drills down second.
+
+Density is moderate: big tabular figures (2.25rem on the dashboard lead row) sit above small, plain supporting text. Icons are thin line icons (1.75 stroke), set either bare in navigation or inside a rounded-square tile at the head of a card. State colours (amber atenção, red crítico, green saudável) appear only where they carry meaning and always beside words that say the same thing.
+
+The projected presentation is the same world turned up for a lit room: white ground, heavier weight (700), fluid type up to 5rem, 2px borders, and the deep green field as the one card that must survive a washed-out projector. There is no dark theme.
+
+**Key Characteristics:**
+- Cool grey canvas, white cards, 1px hairlines, near-invisible ambient shadow.
+- One deep green accent, used as a full gradient field on the lead card, on the primary action and on the selected data point.
+- Near-black for the active nav item and for chart tooltips.
+- Inter with tabular numerals everywhere money appears.
+- Line icons in rounded-square tiles; meaning never by colour alone.
+
+## Colors
+
+A neutral cool-grey system with a single deep green voice and three semantic states.
+
+### Primary
+- **Deep Ledger Green** (accent): the lead "Saldo em contas" card (as a 160deg gradient into Ledger Green Shadow), the primary button, the active segmented pill, the selected cash-flow bar, focus rings, caret and form accent.
+- **Ledger Green Shadow** (accent-strong): hover state of the primary button and the dark end of every green gradient.
+- **Mint Wash** (accent-soft) and **Pale Mint** (accent-pale): unselected cash-flow bars, text selection, soft positive fills.
+
+### Neutral
+- **Cool Canvas** (canvas): page ground, table header band, ghost-button hover, the inset mini-cards inside a card (caixas).
+- **Paper White** (surface): every card, the rail, the top bar, inputs.
+- **Ink** (ink) and **Night** (night): body text; Night is the same value used as a surface for the active nav item and chart tooltips.
+- **Slate Muted** (muted): secondary text, notes, axis ticks, nav group labels.
+- **Graphite** (expense): expense series in charts and secondary text on slides, where Slate Muted is too light for a projector.
+- **Hairline** (line) and **Hairline Strong** (line-strong): card and table borders; input and ghost-button borders respectively.
+
+### Semantic
+- **ok / ok-soft**: saudável, positive deltas, "Ativo". Same green as accent by design.
+- **warn / warn-soft**: atenção, "prévio" months, reconciliation mismatches.
+- **bad / bad-soft**: crítico, negative balances, load errors.
+
+### Named Rules
+**The One Green Field Rule.** Per screen, exactly one card is filled with the green gradient: the figure that answers "how is the month?". Every other card is white.
+
+**The Words-With-Colour Rule.** A state colour never appears without the word (Saudável, Atenção, Crítico, prévio) or an icon-plus-text pair beside it. Caixa dots are user data, not system colour, and always sit next to the caixa's name.
+
+## Typography
+
+**Display Font:** Inter (with ui-sans-serif, system-ui fallbacks), loaded at 400/500/600/700
+**Body Font:** Inter
+**Label/Mono Font:** Inter with tabular numerals; no mono face.
+
+**Character:** A single workmanlike sans with `cv11` and `ss01` on and tight tracking on anything 1rem or larger. Hierarchy comes from size and weight, never from a second family or from uppercase.
+
+### Hierarchy
+- **Display**: the dashboard's lead figures (saldo, resultado). Always money, always tabular.
+- **Headline**: the page title in the page header, balanced wrap.
+- **Title**: card titles.
+- **Stat**: secondary figures inside cards and detail pages.
+- **Body**: everything else in the admin; notes capped at 75ch.
+- **Label**: table headers, tags, hints, nav group labels. Sentence case, muted.
+- **Slide Display / Slide Figure / Slide Label**: presentation only, fluid with the viewport, weight 700 for type and figures that must read from the back of a room.
+
+### Named Rules
+**The Tabular Money Rule.** Every monetary value renders through the money formatter with tabular numerals, so columns of figures align and deltas don't jitter.
+
+**The No-Shouting Rule.** No uppercase labels and no wide letter-spacing. Group labels and table headers are small, muted, sentence case.
+
+## Layout
+
+Desktop: a 17rem white left rail (wordmark, then grouped navigation: Principal, Gestão, Dados, Geral) beside a sticky 4rem top bar (breadcrumb, month select on monthly pages, green "Gerar apresentação") and a content column capped at 90rem with 2rem side padding.
+
+The dashboard is three rows: a 3-up row of equal lead cards, a 5/7 split on a 12-column grid (caixas 2×2 mini-cards beside the cash-flow chart), then a full-width recent-movements table. Cards sit 1.25rem apart. Card padding is 1.25rem on mobile and 1.5rem from `sm`.
+
+Below `lg` (1024px) the rail becomes a native `<dialog>` drawer (min(20rem, 86vw)) opened from a hamburger tile in the top bar; grids collapse to one column; side padding drops to 1rem. Touch targets are at least 40px (buttons), 44px (nav items).
+
+Slides are centred columns capped at 110rem with fluid gaps (1.5rem to 2.5rem), charts at 52vh.
+
+## Elevation & Depth
+
+Mostly flat with tonal layering: canvas below, white cards above, canvas-coloured insets inside cards. Shadows are ambient and barely visible; borders do the real separation work.
+
+### Shadow Vocabulary
+- **Card** (`box-shadow: 0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05)`): every card, the primary button, the active nav item, the wordmark tile.
+- **Pop** (`box-shadow: 0 8px 24px -6px rgb(17 24 39 / 0.25)`): floating dark tooltips only.
+
+### Named Rules
+**The Hairline-First Rule.** A card is defined by its 1px Hairline border; the Card shadow only softens it. Never raise a card by shadow alone.
+
+## Shapes
+
+Soft, consistent rounding in three steps: 0.75rem on controls, tiles, tables and inset panels; 1rem on cards; full pills for tags, status badges and segmented toggles. Slides step up to 1.5rem cards with 2px borders. Chart bars are fully rounded (8px all corners). Icons live in 40px rounded-square tiles with a hairline border (or translucent white on the green field).
+
+## Components
+
+### Buttons
+- **Shape:** gently rounded (0.75rem), min height 40px, 14px medium text with optional 16px leading icon.
+- **Primary:** Deep Ledger Green fill, white text, Card shadow; hover darkens to Ledger Green Shadow.
+- **Ghost:** white fill, Hairline Strong border, Ink text; hover fills Cool Canvas.
+- **Focus:** global 2px Deep Ledger Green outline, 2px offset.
+- **Disabled:** 50% opacity, not-allowed cursor.
+
+### Segmented Pills
+- **Style:** full pills, 36px min height, used with `aria-pressed`. On: green fill and border, white text. Off: white with Hairline Strong border.
+
+### Tags and Status Badges
+- **Tag:** small pill, Cool Canvas fill or a semantic soft fill with its strong text; optional 8px colour dot for caixas/categories.
+- **Status badge:** larger semibold pill with a 16px state icon and the state word.
+
+### Cards / Containers
+- **Corner Style:** 1rem.
+- **Background:** Paper White; the lead card is the green gradient field with white text at 85% for notes.
+- **Shadow Strategy:** Card shadow plus 1px Hairline (see Elevation).
+- **Header:** optional icon tile, 17px semibold title, muted note, actions aligned right.
+- **Footer link:** full-width "Ver detalhes →" row above a hairline divider; arrow nudges 2px right on hover.
+
+### Inputs / Fields
+- **Style:** white, Hairline Strong border, 0.75rem radius, 8px 12px padding, muted placeholder.
+- **Hover / Focus:** border darkens to Slate Muted on hover, turns Deep Ledger Green on focus, plus the global focus ring.
+
+### Tables
+- Wrapped in a 0.75rem hairline frame; header band on Cool Canvas in 12px muted medium; rows divided by Hairline, hover tints canvas at 60%; tabular numerals.
+
+### Navigation
+- Grouped rail with muted 12px group labels. Items are 44px rows, 14px medium, 18px line icon. Active: Night fill, white text, Card shadow. Hover: Cool Canvas.
+- Mobile: the same nav inside a native dialog drawer sliding in from the left (0.28s, cubic-bezier(0.16, 1, 0.3, 1)), with a 45% Night backdrop.
+
+### Reserve Meter (signature)
+Reserve months drawn as 12px rounded segments, one per month of fixed expense, against the goal (3). Segments within the goal sit on Hairline, beyond it on Cool Canvas; fills are green when the goal is met and amber below it. Exposed as `role="meter"` with a spoken value text.
+
+### Cash-Flow Bars (signature)
+Pale Mint gradient bars; the selected month lifts into a deep green gradient (opacity fade-in, 0.6s) with a white dot ringed in green at its top, and a Night readout/tooltip reports receita, despesa and resultado. Negative months use a pale red bar, or Crisis Red when selected.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** give each screen one green gradient field at most, on the figure that answers the screen's question.
+- **Do** render money in tabular Inter with tight tracking; lead figures at 2.25rem semibold.
+- **Do** pair every state colour with its word or an icon-plus-text label.
+- **Do** keep caixas and contas in separate cards, and label caixas "destinação gerencial — não somar às contas".
+- **Do** use the Night surface for active navigation and for chart tooltips.
+- **Do** honour `prefers-reduced-motion`: drawer, slide entrance and bar lift all switch off.
+- **Do** go heavier on slides: weight 700, 2px borders, Graphite rather than Slate Muted for secondary text.
+
+### Don't:
+- **Don't** add a second accent hue; caixa dot colours are data, not palette.
+- **Don't** use uppercase labels, eyebrows or wide letter-spacing.
+- **Don't** separate surfaces with shadow alone or with heavier shadows than the Card value.
+- **Don't** introduce a dark theme for the presentation; it is projected in lit rooms.
+- **Don't** use filled or glyph icons; icons are line icons at 1.75 stroke.

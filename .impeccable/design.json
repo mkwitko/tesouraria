@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T00:00:00Z",
+  "title": "Design System: Painel da Tesouraria",
+  "extensions": {
+    "colorMeta": {
+      "accent": { "role": "primary", "displayName": "Deep Ledger Green", "canonical": "#0f6b45", "tonalRamp": ["#05291a", "#0a5034", "#0f6b45", "#13804f", "#1b8a5c", "#7fbf9f", "#cfe5d9", "#e4f2ea"] },
+      "accent-strong": { "role": "primary", "displayName": "Ledger Green Shadow", "canonical": "#0a5034", "tonalRamp": ["#05291a", "#0a5034", "#0f6b45", "#13804f", "#1b8a5c", "#7fbf9f", "#cfe5d9", "#e4f2ea"] },
+      "accent-soft": { "role": "primary", "displayName": "Mint Wash", "canonical": "#e4f2ea" },
+      "accent-pale": { "role": "primary", "displayName": "Pale Mint", "canonical": "#cfe5d9" },
+      "canvas": { "role": "neutral", "displayName": "Cool Canvas", "canonical": "#f3f4f6", "tonalRamp": ["#111827", "#1f2937", "#374151", "#4b5563", "#6b7280", "#d1d5db", "#e5e7eb", "#f3f4f6"] },
+      "surface": { "role": "neutral", "displayName": "Paper White", "canonical": "#ffffff" },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#111827", "tonalRamp": ["#111827", "#1f2937", "#374151", "#4b5563", "#6b7280", "#d1d5db", "#e5e7eb", "#f3f4f6"] },
+      "night": { "role": "neutral", "displayName": "Night", "canonical": "#111827" },
+      "muted": { "role": "neutral", "displayName": "Slate Muted", "canonical": "#4b5563" },
+      "expense": { "role": "neutral", "displayName": "Graphite", "canonical": "#374151" },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#e5e7eb" },
+      "line-strong": { "role": "neutral", "displayName": "Hairline Strong", "canonical": "#d1d5db" },
+      "ok": { "role": "semantic", "displayName": "Saudável Green", "canonical": "#0f6b45" },
+      "ok-soft": { "role": "semantic", "displayName": "Saudável Wash", "canonical": "#e4f2ea" },
+      "warn": { "role": "semantic", "displayName": "Atenção Amber", "canonical": "#92400e", "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#fcd34d", "#fde68a", "#fef3c7"] },
+      "warn-soft": { "role": "semantic", "displayName": "Atenção Wash", "canonical": "#fef3c7" },
+      "bad": { "role": "semantic", "displayName": "Crítico Red", "canonical": "#b42318", "tonalRamp": ["#55160c", "#7a271a", "#b42318", "#d92d20", "#f04438", "#fda29b", "#f6d3cf", "#fee4e2"] },
+      "bad-soft": { "role": "semantic", "displayName": "Crítico Wash", "canonical": "#fee4e2" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Dashboard lead figures (saldo, resultado); always money, tabular." },
+      "headline": { "displayName": "Headline", "purpose": "Page title in the page header." },
+      "title": { "displayName": "Title", "purpose": "Card titles." },
+      "stat": { "displayName": "Stat", "purpose": "Secondary figures inside cards and detail pages." },
+      "body": { "displayName": "Body", "purpose": "Default admin text; notes capped at 75ch." },
+      "label": { "displayName": "Label", "purpose": "Table headers, tags, hints, nav group labels; sentence case, muted." },
+      "slide-display": { "displayName": "Slide Display", "purpose": "Presentation slide titles." },
+      "slide-figure": { "displayName": "Slide Figure", "purpose": "Presentation money figures." },
+      "slide-label": { "displayName": "Slide Label", "purpose": "Presentation card labels and secondary lines." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05)", "purpose": "Every card, primary button, active nav item, wordmark tile; always with a 1px hairline." },
+      { "name": "pop", "value": "0 8px 24px -6px rgb(17 24 39 / 0.25)", "purpose": "Floating dark chart tooltips only." }
+    ],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "All entrances: drawer, slide, bar lift." },
+      { "name": "drawer-in", "value": "0.28s translateX(-100%) to 0", "purpose": "Mobile nav drawer." },
+      { "name": "slide-in", "value": "0.5s opacity 0 + translateY(1rem) to rest", "purpose": "Presentation slide entrance." },
+      { "name": "bar-lift", "value": "0.6s opacity 0.4 to 1", "purpose": "Selected cash-flow bar." },
+      { "name": "reduced-motion", "value": "animation: none", "purpose": "All three entrances switch off under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action, e.g. Gerar apresentação.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 3h20\"/><path d=\"M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3\"/><path d=\"m7 21 5-5 5 5\"/></svg>Gerar apresentação</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 0; border-radius: 0.75rem; background: #0f6b45; color: #fff; font: 500 14px/20px Inter, system-ui, sans-serif; box-shadow: 0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05); cursor: pointer; transition: background-color 0.15s; } .ds-btn-primary:hover { background: #0a5034; } .ds-btn-primary:focus-visible { outline: 2px solid #0f6b45; outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action inside cards, e.g. Nova caixa.",
+      "html": "<button class=\"ds-btn-ghost\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Nova caixa</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; color: #111827; font: 500 14px/20px Inter, system-ui, sans-serif; cursor: pointer; transition: background-color 0.15s; } .ds-btn-ghost:hover { background: #f3f4f6; } .ds-btn-ghost:focus-visible { outline: 2px solid #0f6b45; outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Pills",
+      "kind": "chip",
+      "refersTo": "pill-on",
+      "description": "Range toggle with aria-pressed.",
+      "html": "<div class=\"ds-pills\"><button class=\"ds-pill\" aria-pressed=\"true\">12 meses</button><button class=\"ds-pill\" aria-pressed=\"false\">24 meses</button><button class=\"ds-pill\" aria-pressed=\"false\">36 meses</button></div>",
+      "css": ".ds-pills { display: flex; gap: 6px; } .ds-pill { min-height: 36px; padding: 6px 14px; border-radius: 9999px; border: 1px solid #d1d5db; background: #fff; color: #111827; font: 500 14px/20px Inter, system-ui, sans-serif; cursor: pointer; transition: background-color 0.15s; } .ds-pill:hover { background: #f3f4f6; } .ds-pill[aria-pressed=true] { background: #0f6b45; border-color: #0f6b45; color: #fff; } .ds-pill:focus-visible { outline: 2px solid #0f6b45; outline-offset: 2px; }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Text input and select.",
+      "html": "<input class=\"ds-field\" placeholder=\"Categoria ou documento\" />",
+      "css": ".ds-field { width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; color: #111827; font: 400 14px/20px Inter, system-ui, sans-serif; } .ds-field::placeholder { color: #4b5563; } .ds-field:hover { border-color: #4b5563; } .ds-field:focus-visible { border-color: #0f6b45; outline: 2px solid #0f6b45; outline-offset: 2px; }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Grouped rail; active item on Night.",
+      "html": "<nav class=\"ds-nav\"><p class=\"ds-nav-group\">Principal</p><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\">Painel</a><a class=\"ds-nav-item\" href=\"#\">Meses</a><a class=\"ds-nav-item\" href=\"#\">Receitas</a></nav>",
+      "css": ".ds-nav { width: 240px; padding: 16px; background: #fff; font-family: Inter, system-ui, sans-serif; } .ds-nav-group { margin: 0; padding: 0 12px 6px; font-size: 12px; font-weight: 500; color: #4b5563; } .ds-nav-item { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 0.75rem; color: #111827; font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 0.15s; } .ds-nav-item:hover { background: #f3f4f6; } .ds-nav-item[aria-current=page] { background: #111827; color: #fff; box-shadow: 0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05); } .ds-nav-item:focus-visible { outline: 2px solid #0f6b45; outline-offset: 2px; }"
+    },
+    {
+      "name": "Tag and Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge-ok",
+      "description": "State always carried by the word; colour supports.",
+      "html": "<span class=\"ds-badge ds-ok\">Saudável</span> <span class=\"ds-badge ds-warn\">Atenção</span> <span class=\"ds-tag\"><i style=\"background:#1d4ed8\"></i>Núcleo</span>",
+      "css": ".ds-badge { display: inline-flex; padding: 4px 12px; border-radius: 9999px; font: 600 14px/20px Inter, system-ui, sans-serif; } .ds-ok { background: #e4f2ea; color: #0f6b45; } .ds-warn { background: #fef3c7; color: #92400e; } .ds-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 9999px; background: #f3f4f6; color: #111827; font: 500 12px/16px Inter, system-ui, sans-serif; } .ds-tag i { width: 8px; height: 8px; border-radius: 9999px; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "White hairline card with title, note and Ver detalhes footer.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-body\"><h2>Resultado do mês</h2><p class=\"ds-note\">Receita própria − despesa própria</p><p class=\"ds-fig\">R$ 6.800,00</p></div><a class=\"ds-card-link\" href=\"#\">Ver receitas do mês <span>→</span></a></section>",
+      "css": ".ds-card { width: 320px; border: 1px solid #e5e7eb; border-radius: 1rem; background: #fff; box-shadow: 0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05); font-family: Inter, system-ui, sans-serif; color: #111827; } .ds-card-body { padding: 24px; } .ds-card h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.025em; } .ds-note { margin: 4px 0 0; font-size: 14px; color: #4b5563; } .ds-fig { margin: 24px 0 0; font-size: 36px; font-weight: 600; line-height: 1; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; } .ds-card-link { display: flex; justify-content: space-between; padding: 14px 24px; border-top: 1px solid #e5e7eb; border-radius: 0 0 1rem 1rem; color: #111827; font-size: 14px; font-weight: 500; text-decoration: none; } .ds-card-link:hover { background: #f3f4f6; } .ds-card-link span { transition: transform 0.15s; } .ds-card-link:hover span { transform: translateX(2px); }"
+    },
+    {
+      "name": "Lead Green Card",
+      "kind": "custom",
+      "refersTo": "card-lead",
+      "description": "The one green gradient field per screen.",
+      "html": "<section class=\"ds-lead\"><h2>Saldo em contas</h2><p class=\"ds-lead-note\">Custódia: onde o dinheiro está guardado</p><p class=\"ds-lead-fig\">R$ 83.000,00</p><span class=\"ds-lead-delta\">+8,9% vs set/26</span></section>",
+      "css": ".ds-lead { width: 320px; padding: 24px; border-radius: 1rem; color: #fff; background: radial-gradient(120% 90% at 100% 0%, #1b8a5c 0%, transparent 55%), linear-gradient(160deg, #0f6b45 0%, #0a5034 100%); box-shadow: 0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05); font-family: Inter, system-ui, sans-serif; } .ds-lead h2 { margin: 0; font-size: 17px; font-weight: 600; } .ds-lead-note { margin: 4px 0 0; font-size: 14px; color: rgb(255 255 255 / 0.85); } .ds-lead-fig { margin: 28px 0 8px; font-size: 36px; font-weight: 600; line-height: 1; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; } .ds-lead-delta { display: inline-flex; padding: 2px 10px; border-radius: 9999px; background: rgb(255 255 255 / 0.15); font-size: 12px; font-weight: 500; }"
+    },
+    {
+      "name": "Reserve Meter",
+      "kind": "custom",
+      "description": "Reserve months as segments against the 3-month goal.",
+      "html": "<div class=\"ds-meter\"><p><b>4,5 meses de reserva</b><span>meta 3 meses</span></p><div role=\"meter\" aria-valuemin=\"0\" aria-valuemax=\"5\" aria-valuenow=\"4.5\" class=\"ds-segs\"><i><u style=\"width:100%\"></u></i><i><u style=\"width:100%\"></u></i><i><u style=\"width:100%\"></u></i><i class=\"ds-over\"><u style=\"width:100%\"></u></i><i class=\"ds-over\"><u style=\"width:50%\"></u></i></div></div>",
+      "css": ".ds-meter { width: 280px; font: 14px/20px Inter, system-ui, sans-serif; color: #111827; } .ds-meter p { display: flex; justify-content: space-between; margin: 0; } .ds-meter p span { color: #4b5563; } .ds-segs { display: flex; gap: 6px; margin-top: 10px; } .ds-segs i { position: relative; flex: 1; height: 12px; border-radius: 9999px; overflow: hidden; background: #e5e7eb; } .ds-segs i.ds-over { background: #f3f4f6; } .ds-segs u { position: absolute; inset: 0 auto 0 0; border-radius: 9999px; background: #0f6b45; }"
+    },
+    {
+      "name": "Chart Tooltip",
+      "kind": "custom",
+      "refersTo": "tooltip",
+      "description": "Night tooltip for chart readouts.",
+      "html": "<div class=\"ds-tip\"><p class=\"ds-tip-h\">outubro de 2026</p><p><span>Receita própria</span><b>R$ 16.100,00</b></p><p><span>Resultado</span><b>R$ 6.800,00</b></p></div>",
+      "css": ".ds-tip { width: 220px; padding: 10px 14px; border-radius: 0.75rem; background: #111827; color: #fff; font: 12px/16px Inter, system-ui, sans-serif; box-shadow: 0 8px 24px -6px rgb(17 24 39 / 0.25); } .ds-tip p { display: flex; justify-content: space-between; gap: 16px; margin: 0; } .ds-tip span { color: rgb(255 255 255 / 0.8); } .ds-tip .ds-tip-h { margin-bottom: 6px; font-weight: 600; } .ds-tip b { font-weight: 500; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Month at a Glance",
+    "overview": "A calm, precise finance dashboard for one treasurer. A cool grey ground carries white hairline cards; one committed deep green owns the single most important figure on the screen and the selected moment in every chart. Everything else is quiet grey ink, so the eye lands on the month's health first and drills down second.\n\nDensity is moderate: big tabular figures (2.25rem on the dashboard lead row) sit above small, plain supporting text. Icons are thin line icons (1.75 stroke), set either bare in navigation or inside a rounded-square tile at the head of a card. State colours (amber atenção, red crítico, green saudável) appear only where they carry meaning and always beside words that say the same thing.\n\nThe projected presentation is the same world turned up for a lit room: white ground, heavier weight (700), fluid type up to 5rem, 2px borders, and the deep green field as the one card that must survive a washed-out projector. There is no dark theme.",
+    "keyCharacteristics": [
+      "Cool grey canvas, white cards, 1px hairlines, near-invisible ambient shadow.",
+      "One deep green accent, used as a full gradient field on the lead card, on the primary action and on the selected data point.",
+      "Near-black for the active nav item and for chart tooltips.",
+      "Inter with tabular numerals everywhere money appears.",
+      "Line icons in rounded-square tiles; meaning never by colour alone."
+    ],
+    "rules": [
+      { "name": "The One Green Field Rule", "body": "Per screen, exactly one card is filled with the green gradient: the figure that answers \"how is the month?\". Every other card is white.", "section": "colors" },
+      { "name": "The Words-With-Colour Rule", "body": "A state colour never appears without the word (Saudável, Atenção, Crítico, prévio) or an icon-plus-text pair beside it. Caixa dots are user data, not system colour, and always sit next to the caixa's name.", "section": "colors" },
+      { "name": "The Tabular Money Rule", "body": "Every monetary value renders through the money formatter with tabular numerals, so columns of figures align and deltas don't jitter.", "section": "typography" },
+      { "name": "The No-Shouting Rule", "body": "No uppercase labels and no wide letter-spacing. Group labels and table headers are small, muted, sentence case.", "section": "typography" },
+      { "name": "The Hairline-First Rule", "body": "A card is defined by its 1px Hairline border; the Card shadow only softens it. Never raise a card by shadow alone.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do give each screen one green gradient field at most, on the figure that answers the screen's question.",
+      "Do render money in tabular Inter with tight tracking; lead figures at 2.25rem semibold.",
+      "Do pair every state colour with its word or an icon-plus-text label.",
+      "Do keep caixas and contas in separate cards, and label caixas \"destinação gerencial — não somar às contas\".",
+      "Do use the Night surface for active navigation and for chart tooltips.",
+      "Do honour prefers-reduced-motion: drawer, slide entrance and bar lift all switch off.",
+      "Do go heavier on slides: weight 700, 2px borders, Graphite rather than Slate Muted for secondary text."
+    ],
+    "donts": [
+      "Don't add a second accent hue; caixa dot colours are data, not palette.",
+      "Don't use uppercase labels, eyebrows or wide letter-spacing.",
+      "Don't separate surfaces with shadow alone or with heavier shadows than the Card value.",
+      "Don't introduce a dark theme for the presentation; it is projected in lit rooms.",
+      "Don't use filled or glyph icons; icons are line icons at 1.75 stroke."
+    ]
+  }
+}
