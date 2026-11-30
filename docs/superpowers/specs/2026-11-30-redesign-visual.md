@@ -23,3 +23,6 @@ Deixar o painel com cara de produto financeiro moderno, mantendo o mesmo conteú
 
 ## Fora de escopo
 Modo escuro, novas métricas, mudanças de regra. Apresentação em tela cheia mantém seu estilo próprio, só ajusta cores para a mesma paleta.
+
+## Meta de qualidade
+Executar o fluxo completo do skill `impeccable` (direção, construção, revisão final, documentação em DESIGN.md) e mirar nota ≥ 36/40 na revisão sempre que possível; abaixo disso, corrigir e reavaliar antes de publicar.
