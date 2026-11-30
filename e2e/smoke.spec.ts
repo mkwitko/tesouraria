@@ -52,7 +52,12 @@ test('importar: cartão do mês recusa arquivo de outro tipo e aceita o certo', 
   await page.getByLabel(/arquivo\s*: Despesas/).setInputFiles(`${OUT}/receitas-2026-10.xlsx`);
   await expect(page.getByRole('article', { name: 'Despesas: Arquivo recusado' })).toContainText('planilha de Receitas de out/26');
   await page.getByLabel(/arquivo\s*: Despesas/).setInputFiles(`${OUT}/despesas-2026-10.xlsx`);
+  // mês já gravado: a planilha de Despesas entra sozinha; o resto vem do que está gravado
   await expect(page.getByRole('article', { name: 'Despesas: Arquivo selecionado' })).toBeVisible();
+  await expect(page.getByText('1 arquivo selecionado')).toBeVisible();
+  await page.getByRole('button', { name: 'Importar outubro de 2026' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Importado\./ })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Despesas: Importado' })).toBeVisible();
   await page.getByRole('button', { name: 'Mês anterior' }).click();
   await expect(page).toHaveURL(/month=2026-09/);
 });

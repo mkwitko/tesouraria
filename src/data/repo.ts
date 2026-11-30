@@ -8,9 +8,9 @@ import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
 import { buildMonthSummary } from '../domain/summary';
 import { DEFAULT_HEALTH } from '../domain/types';
 import type {
-  BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthSummary, PresentationSnapshot, Receipt,
+  BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthOverride, MonthSummary, PresentationSnapshot, Receipt,
 } from '../domain/types';
-import type { MonthBundle } from '../import/bundle';
+import { completeBundle, type MonthBundle } from '../import/bundle';
 
 const BATCH_MAX = 450;
 // documentos guardam o mês do pacote importado, para recalcular o resumo sem depender da data do item
@@ -56,9 +56,23 @@ function keepManual(r: Receipt, old: Receipt | undefined, keepPay: boolean): Rec
   }), ...(keepPay && !r.payments && old.payments && old.totalCents === r.totalCents && { payments: old.payments }) };
 }
 
-export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Promise<void> {
-  if (!b.balancete || !b.receipts || !b.expenses) throw new Error('Pacote incompleto (balancete, receitas e despesas são obrigatórios): não é possível gravar o mês');
-  if (b.balancete.preliminary && (await getMonth(b.month)) && !(await getMonth(b.month))!.balancete.preliminary) throw new Error('O mês já tem balancete final; um balancete prévio não pode substituí-lo');
+/**
+ * Grava o mês. Num mês já gravado o pacote pode ser parcial (um arquivo sozinho): o resto vem do que está gravado.
+ * `overrides` = substituições confirmadas pelo usuário; ficam registradas no mês. Prévio sobre final exige a sua.
+ */
+export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSummary, 'sourceHashes' | 'importedAt'>, overrides: MonthOverride[] = []): Promise<void> {
+  const cur = await getMonth(input.month);
+  let b = input;
+  if (!b.balancete || !b.receipts || !b.expenses) {
+    if (!cur) throw new Error('Pacote incompleto (balancete, receitas e despesas são obrigatórios): não é possível gravar o mês');
+    const [rs, es] = await Promise.all([
+      data<Stored<Receipt>>(query(col('receipts'), where('bundleMonth', '==', b.month))),
+      data<Stored<Expense>>(query(col('expenses'), where('bundleMonth', '==', b.month))),
+    ]);
+    b = completeBundle(b, { balancete: cur.balancete, receipts: rs, expenses: es });
+  }
+  if (!b.balancete || !b.receipts || !b.expenses) throw new Error('Pacote incompleto');
+  if (b.balancete.preliminary && cur && !cur.balancete.preliminary && !overrides.some(o => o.reason === 'previo-sobre-final')) throw new Error('O mês já tem balancete final; um balancete prévio não pode substituí-lo');
   const { rules, defaultId } = await cashboxConfig();
   const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
   const oldE = new Map((await Promise.all((b.expenses ?? []).map(e => getDoc(doc(db, 'expenses', e.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Expense]));
@@ -71,7 +85,10 @@ export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Pr
     }),
     rules, defaultId,
   );
-  const sum = buildMonthSummary(b.balancete, merged.receipts, merged.expenses, summary.sourceHashes, summary.importedAt);
+  // arquivos de origem: os novos substituem os do mesmo tipo; os demais continuam valendo
+  const sum: MonthSummary = buildMonthSummary(b.balancete, merged.receipts, merged.expenses, { ...cur?.sourceHashes, ...summary.sourceHashes }, summary.importedAt);
+  const allOverrides = [...(cur?.overrides ?? []), ...overrides];
+  if (allOverrides.length) sum.overrides = allOverrides;
   const members = new Map<string, string>();
   for (const r of merged.receipts) for (const i of r.items) members.set(i.memberSlug, i.beneficiary);
 
@@ -133,7 +150,7 @@ export async function setManualCashbox(kind: 'receita' | 'despesa', number: stri
   const sum = buildMonthSummary(month.balancete, rs.map(r => (kind === 'receita' && r.number === number ? (next as Stored<Receipt>) : r)), es.map(e => (kind === 'despesa' && e.number === number ? (next as Stored<Expense>) : e)), month.sourceHashes, month.importedAt);
   const b = writeBatch(db);
   b.set(ref, next);
-  b.set(doc(db, 'months', m), sum);
+  b.set(doc(db, 'months', m), { ...sum, ...(month.overrides && { overrides: month.overrides }) });
   await b.commit();
 }
 
@@ -155,7 +172,7 @@ export async function reapplyAllRules(): Promise<{ changed: number }> {
   for (const m of await listMonths()) {
     const rs = nr.filter(r => (r.bundleMonth ?? r.month) === m.month), es = ne.filter(e => (e.bundleMonth ?? e.month) === m.month);
     const s = buildMonthSummary(m.balancete, rs, es, m.sourceHashes, m.importedAt);
-    ops.push(w => w.set(doc(db, 'months', m.month), s));
+    ops.push(w => w.set(doc(db, 'months', m.month), { ...s, ...(m.overrides && { overrides: m.overrides }) }));
   }
   await commit(ops);
   return { changed };

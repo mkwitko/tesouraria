@@ -1,6 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { cardMismatch, fileCards, monthRange, monthStatus, nextToFill } from './coverage';
+import { cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, readableError } from './coverage';
 import type { ParsedFile } from './bundle';
+
+describe('confirmations (substituição em mês gravado)', () => {
+  const brl = (c: number) => `R$ ${c}`;
+  const fin = { sourceHashes: { balancete: 'b0', receitas: 'r0', despesas: 'd0' }, balancete: { month: '2026-10', totalReceitasCents: 100, totalDespesasCents: 50 }, check: { xlsxReceitasCents: 100, xlsxDespesasCents: 50 } } as never;
+  const src = (kind: ParsedFile['kind'], sha: string) => ({ kind, sha256: sha, name: `${kind}.x`, month: '2026-10', buf: new ArrayBuffer(0) }) as ParsedFile;
+  const B = (p: object) => ({ month: '2026-10', attachments: [], problems: [], warnings: [], ...p }) as never;
+  it('mês não gravado ou arquivo recomendado novo não pede confirmação', () => {
+    expect(confirmations(B({ sources: [src('ofx', 'o1')] }), null, {}, brl)).toEqual([]);
+    expect(confirmations(B({ sources: [src('ofx', 'o1')], bank: {} }), fin, {}, brl)).toEqual([]);
+  });
+  it('trocar arquivo já importado pede confirmação; o mesmo arquivo não', () => {
+    const c = confirmations(B({ sources: [src('receitas', 'r1')], receipts: [{ items: [{ cents: 100 }] }] }), fin, { r0: { name: 'Antigo.xlsx' } }, brl);
+    expect(c.map(x => [x.kind, x.reason])).toEqual([['receitas', 'substitui-arquivo']]);
+    expect(c[0].text).toContain('Antigo.xlsx');
+    expect(confirmations(B({ sources: [src('receitas', 'r0')], receipts: [{ items: [{ cents: 100 }] }] }), fin, {}, brl)).toEqual([]);
+  });
+  it('troca parcial que deixa de conferir com o balancete pede confirmação', () => {
+    const c = confirmations(B({ sources: [src('despesas', 'd1')], expenses: [{ cents: 70 }] }), fin, {}, brl);
+    expect(c.map(x => x.reason)).toEqual(['substitui-arquivo', 'nao-confere']);
+    expect(c[1].text).toContain('as despesas (R$ 70) não conferem com o balancete (R$ 50)');
+  });
+  it('balancete prévio sobre final pede confirmação', () => {
+    const c = confirmations(B({ sources: [src('balancete', 'b0')], balancete: { month: '2026-10', preliminary: true, totalReceitasCents: 100, totalDespesasCents: 50 } }), fin, {}, brl);
+    expect(c.map(x => x.reason)).toEqual(['previo-sobre-final']);
+  });
+});
 
 const S = (hashes: Record<string, string>, preliminary = false) => ({ sourceHashes: hashes, importedAt: '2026-11-03T12:00:00Z', balancete: { preliminary } });
 const ALL = { balancete: 'b', receitas: 'r', despesas: 'd', ofx: 'o', pagamentos: 'p' };
@@ -55,5 +81,20 @@ describe('cardMismatch', () => {
     expect(cardMismatch(card, '2026-10', { kind: 'despesas', month: '2026-09' }, lbl)).toMatch(/^É de 2026-09/);
     expect(cardMismatch(card, '2026-10', { kind: 'despesas', month: '2026-10' }, lbl)).toBeNull();
     expect(cardMismatch(card, '2026-10', { kind: 'despesas', month: null }, lbl)).toBeNull();
+  });
+});
+
+describe('missingLine e readableError', () => {
+  it('nomeia o recomendado que falta', () => {
+    expect(missingLine(S({ balancete: 'b', receitas: 'r', despesas: 'd', ofx: 'o' }))).toBe('falta Forma de pag.');
+    expect(missingLine(S({}))).toBe('faltam 2 recomendados');
+    expect(missingLine(S(ALL))).toBeNull();
+    expect(missingLine(null)).toBeNull();
+  });
+  it('traduz mensagens do leitor e sempre diz como resolver', () => {
+    expect(readableError('OFX inválido: transação sem DTPOSTED')).toMatchObject({ text: 'Uma transação do extrato está sem data.' });
+    expect(readableError('Balancete: soma das receitas (1) difere do total (2)').text).toBe('Os totais do arquivo não fecham entre si.');
+    expect(readableError('Data inválida: "x"').text).toMatch(/data ou um valor/);
+    expect(readableError('qualquer coisa').fix).toMatch(/Exporte de novo/);
   });
 });

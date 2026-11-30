@@ -75,15 +75,35 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
   return out;
 }
 
+export interface StoredBase { balancete: Balancete; receipts: Receipt[]; expenses: Expense[] }
+/**
+ * Mês já gravado + arquivos parciais: o que não veio no pacote é tomado do gravado. Forma de pagamento sozinha
+ * (ou sem receitas/despesas novas) é aplicada aos lançamentos gravados; divergências viram avisos.
+ */
+export function completeBundle(b: MonthBundle, base: StoredBase): MonthBundle {
+  const fromR = !b.receipts, fromE = !b.expenses;
+  const out: MonthBundle = { ...b, balancete: b.balancete ?? base.balancete, receipts: b.receipts ?? base.receipts, expenses: b.expenses ?? base.expenses, problems: b.problems.filter(p => !p.startsWith('falta')), warnings: [...b.warnings] };
+  if (b.pagamentos && (fromR || fromE)) {
+    const m = mergePayments(fromR ? out.receipts : undefined, fromE ? out.expenses : undefined, b.pagamentos);
+    if (fromR) out.receipts = m.receipts;
+    if (fromE) out.expenses = m.expenses;
+    out.warnings.push(...m.warnings);
+  }
+  return out;
+}
+
 /** Motivos que impedem gravar o mês (lista vazia = pode importar). `parseErrors` = arquivos que falharam na leitura. */
-/** `finalMonths` = meses já gravados com balancete final (um prévio não pode substituí-los). */
-export function importBlockers(b: MonthBundle, parseErrors: number, finalMonths: ReadonlySet<Month> = new Set()): string[] {
+/** `finalMonths` = meses já gravados com balancete final (um prévio só os substitui com `previoConfirmed`). */
+/** `savedMonths` = meses já gravados: neles um arquivo pode entrar sozinho (o resto vem do gravado, ver completeBundle). */
+export function importBlockers(b: MonthBundle, parseErrors: number, finalMonths: ReadonlySet<Month> = new Set(), savedMonths: ReadonlySet<Month> = new Set(), previoConfirmed = false): string[] {
   const out: string[] = [];
-  if (b.balancete?.preliminary && finalMonths.has(b.month)) out.push('este balancete é prévio e o mês já tem balancete final importado');
+  if (b.balancete?.preliminary && finalMonths.has(b.month) && !previoConfirmed) out.push('este balancete é prévio e o mês já tem balancete final importado');
   if (b.month === 'sem-mes') out.push('escolha o mês dos anexos');
-  if (!b.balancete) out.push('falta o Balancete');
-  if (!b.receipts) out.push('faltam Receitas');
-  if (!b.expenses) out.push('faltam Despesas');
+  if (!savedMonths.has(b.month)) {
+    if (!b.balancete) out.push('falta o Balancete');
+    if (!b.receipts) out.push('faltam Receitas');
+    if (!b.expenses) out.push('faltam Despesas');
+  }
   if (b.problems.some(p => p.startsWith('arquivo duplicado'))) out.push('arquivo duplicado');
   if (parseErrors > 0) out.push('há arquivos com erro de leitura');
   return out;

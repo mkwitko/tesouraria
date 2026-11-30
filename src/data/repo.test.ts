@@ -101,13 +101,19 @@ describe('repo (emulador)', () => {
     expect(r.items.map(i => !!i.manualCashbox)).toEqual([false, true]);
   });
 
-  it('saveMonthBundle recusa pacote sem balancete, receitas ou despesas e não altera o mês', async () => {
+  it('mês não gravado: recusa pacote sem balancete, receitas ou despesas; gravado: completa com o que está gravado', async () => {
+    for (const k of ['balancete', 'receipts', 'expenses'] as const) {
+      const b = bundle(); delete b[k];
+      await expect(saveMonthBundle(b, sum())).rejects.toThrow(/incompleto/);
+    }
+    expect(await getMonth('2026-10')).toBeNull();
     await saveMonthBundle(bundle(), sum());
     for (const k of ['balancete', 'receipts', 'expenses'] as const) {
       const b = bundle(); delete b[k];
-      await expect(saveMonthBundle(b, sum())).rejects.toThrow();
+      await saveMonthBundle(b, sum());
     }
     expect((await getMonth('2026-10'))!.check.xlsxReceitasCents).toBe(30000);
+    expect((await listReceipts({ month: '2026-10' })).map(r => r.number)).toEqual(['R1']);
   });
 
   it('listReceipts filtra por sócio', async () => {
@@ -187,8 +193,60 @@ describe('repo (emulador)', () => {
     await expect(saveMonthBundle(pre, sum())).rejects.toThrow(/prévio/);
     expect((await getMonth('2026-10'))!.balancete.preliminary).toBeUndefined();
     await wipe(); await seedDefaults();
-    await saveMonthBundle(pre, { ...sum(), balancete: pre.balancete });
+    await saveMonthBundle(pre, sum());
     await saveMonthBundle(bundle(), sum());
     expect((await getMonth('2026-10'))!.balancete.preliminary).toBeUndefined();
+  });
+
+  describe('mês já gravado: arquivo sozinho', () => {
+    const only = (p: Partial<MonthBundle>): MonthBundle => ({ month: '2026-10', attachments: [], problems: [], warnings: [], ...p });
+    const meta = (h: Record<string, string>) => ({ sourceHashes: h, importedAt: '2026-11-20T00:00:00Z' });
+
+    it('mês não gravado ainda exige os três obrigatórios', async () => {
+      await expect(saveMonthBundle(only({ bank: { accountId: '1', start: '2026-10-01', end: '2026-10-31', txs: [] } }), meta({ ofx: 'o' }))).rejects.toThrow(/incompleto/);
+    });
+
+    it('OFX sozinho troca as transações do mês e mantém o resto', async () => {
+      await saveMonthBundle(bundle(), sum());
+      await saveMonthBundle(only({ bank: { accountId: '1', start: '2026-10-01', end: '2026-10-31', txs: [{ fitid: 'F9', date: '2026-10-09', month: '2026-10', cents: 700, type: 'CREDIT', memo: 'm' }] } }), meta({ ofx: 'o2' }));
+      expect((await listBankTx('2026-10')).map(t => t.fitid)).toEqual(['F9']);
+      expect((await listReceipts({ month: '2026-10' })).map(r => r.number)).toEqual(['R1']);
+      const m = (await getMonth('2026-10'))!;
+      expect(m.sourceHashes).toEqual({ x: 'h', ofx: 'o2' });
+      expect(m.check).toMatchObject({ xlsxReceitasCents: 30000, xlsxDespesasCents: 5000, receitasMatch: true });
+    });
+
+    it('Forma de pagamento sozinha entra nos lançamentos gravados e nos totais por forma', async () => {
+      await saveMonthBundle(bundle(), sum());
+      await saveMonthBundle(only({ pagamentos: { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 30000 }], despesas: [{ date: '2026-10-03', supplier: 'F', category: 'Água', method: 'Boleto', cents: 5000 }] } }), meta({ pagamentos: 'p' }));
+      expect((await listReceipts({ month: '2026-10' }))[0].payments).toEqual([{ method: 'PIX', cents: 30000 }]);
+      expect((await listExpenses('2026-10'))[0].payments).toEqual([{ method: 'Boleto', cents: 5000 }]);
+      expect(await getMonth('2026-10')).toMatchObject({ receitasByMethod: { PIX: 30000 }, despesasByMethod: { Boleto: 5000 } });
+    });
+
+    it('Receitas sozinhas trocam só as receitas e preservam a caixa manual', async () => {
+      await saveMonthBundle(bundle(), sum());
+      await setManualCashbox('receita', 'R1', 'jovens', 0);
+      await saveMonthBundle(only({ receipts: structuredClone(receipts) }), meta({ receitas: 'r2' }));
+      const [r] = await listReceipts({ month: '2026-10' });
+      expect(r.items[0]).toMatchObject({ cashboxId: 'jovens', manualCashbox: true });
+      expect((await listExpenses('2026-10')).map(e => e.number)).toEqual(['D1']);
+      expect(await listBankTx('2026-10')).toHaveLength(1);
+      expect((await getMonth('2026-10'))!.check).toMatchObject({ xlsxReceitasCents: 30000, receitasMatch: true, despesasMatch: true });
+    });
+
+    it('balancete prévio sobre final só com substituição confirmada, que fica registrada', async () => {
+      await saveMonthBundle(bundle(), sum());
+      const pre = only({ balancete: { ...bal, preliminary: true } });
+      await expect(saveMonthBundle(pre, meta({ balancete: 'b2' }))).rejects.toThrow(/prévio/);
+      const ov = [{ kind: 'balancete', reason: 'previo-sobre-final', at: '2026-11-20T00:00:00Z' }];
+      await saveMonthBundle(pre, meta({ balancete: 'b2' }), ov);
+      const m = (await getMonth('2026-10'))!;
+      expect(m.balancete.preliminary).toBe(true);
+      expect(m.overrides).toEqual(ov);
+      expect((await listReceipts({ month: '2026-10' })).map(r => r.number)).toEqual(['R1']);
+      await reapplyAllRules();
+      expect((await getMonth('2026-10'))!.overrides).toEqual(ov);
+    });
   });
 });

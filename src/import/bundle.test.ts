@@ -1,6 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { groupFilesByMonth, importBlockers, sha256, type ParsedFile } from './bundle';
-import type { Balancete } from '../domain/types';
+import { completeBundle, groupFilesByMonth, importBlockers, sha256, type ParsedFile } from './bundle';
+import type { Balancete, Expense, Receipt } from '../domain/types';
+
+describe('mês já gravado: arquivo sozinho', () => {
+  const sbal = { month: '2026-10', totalReceitasCents: 100, totalDespesasCents: 5 } as Balancete;
+  const rc = { number: 'R1', date: '2026-10-01', month: '2026-10', totalCents: 100, items: [], memberSlugs: [], payer: 'x', payments: [{ method: 'Dinheiro', cents: 100 }] } as Receipt;
+  const ex = { number: 'D1', month: '2026-10', date: '2026-10-02', supplier: 's', category: 'c', cents: 5 } as Expense;
+  const base = { balancete: sbal, receipts: [rc], expenses: [ex] };
+  const one = (p: Partial<ParsedFile> & Pick<ParsedFile, 'kind'>) => groupFilesByMonth([{ name: 'x', sha256: 'h', month: null, buf: new ArrayBuffer(0), ...p }]).get('2026-10')!;
+  it('o que falta vem do gravado e os "falta" somem; sem gravado continua bloqueado', () => {
+    const b = one({ kind: 'ofx', data: { start: '2026-10-01', txs: [] } });
+    expect(importBlockers(b, 0).join()).toMatch(/falta o Balancete/);
+    expect(importBlockers(b, 0, new Set(), new Set(['2026-10']))).toEqual([]);
+    const c = completeBundle(b, base);
+    expect([c.balancete, c.receipts, c.expenses]).toEqual([sbal, [rc], [ex]]);
+    expect(c.problems).toEqual([]);
+    expect(c.bank).toBe(b.bank);
+  });
+  it('forma de pagamento sozinha é aplicada aos lançamentos gravados, com avisos', () => {
+    const b = one({ kind: 'pagamentos', data: { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 90 }], despesas: [{ date: '2026-10-02', supplier: 's', category: 'c', method: 'PIX', cents: 5 }] } });
+    const c = completeBundle(b, base);
+    expect(c.receipts![0].payments).toEqual([{ method: 'PIX', cents: 90 }]);
+    expect(c.expenses![0].payments).toEqual([{ method: 'PIX', cents: 5 }]);
+    expect(c.warnings.join('|')).toMatch(/R1 soma 90/);
+  });
+  it('arquivo novo vence o gravado', () => {
+    const novo = { ...rc, number: 'R9' };
+    const c = completeBundle(one({ kind: 'receitas', data: [novo] }), base);
+    expect(c.receipts).toEqual([novo]);
+    expect(c.expenses).toEqual([ex]);
+  });
+  it('prévio sobre final pode ser liberado por confirmação explícita; erro de leitura nunca', () => {
+    const pre = { month: '2026-10', preliminary: true } as Balancete;
+    const b = { month: '2026-10', balancete: pre, receipts: [], expenses: [], attachments: [], problems: [], warnings: [] };
+    expect(importBlockers(b, 0, new Set(['2026-10']), new Set(), true)).toEqual([]);
+    expect(importBlockers(b, 1, new Set(['2026-10']), new Set(), true)).toEqual(['há arquivos com erro de leitura']);
+  });
+});
 
 const buf = new ArrayBuffer(0);
 const f = (p: Partial<ParsedFile> & Pick<ParsedFile, 'kind'>): ParsedFile => ({ name: 'x', sha256: 'h', month: null, buf, ...p });
