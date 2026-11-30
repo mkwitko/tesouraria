@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { getMonth, listBankTx, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults } from './repo';
+import { getMonth, listBankTx, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults, setManualCashbox } from './repo';
 import { buildMonthSummary } from '../domain/summary';
 import type { Balancete, Expense, Receipt } from '../domain/types';
 import type { MonthBundle } from '../import/bundle';
@@ -115,5 +115,15 @@ describe('repo (emulador)', () => {
     await saveRule({ id: 'r-mens', kind: 'receita', category: 'Mensalidade', cashboxId: 'extra', priority: 1 });
     expect((await reapplyAllRules()).changed).toBe(1);
     expect((await getMonth('2026-10'))!.receitasByCashbox).toEqual({ extra: 10000, brecho: 20000 });
+  });
+
+  it('setManualCashbox move só o item e recalcula o resumo; reimportação preserva', async () => {
+    await saveMonthBundle(bundle(), sum());
+    await setManualCashbox('receita', 'R1', 'jovens', 0);
+    expect((await getMonth('2026-10'))!.receitasByCashbox).toEqual({ jovens: 10000, brecho: 20000 });
+    await setManualCashbox('despesa', 'D1', 'feirinha');
+    expect((await getMonth('2026-10'))!.despesasByCashbox).toEqual({ feirinha: 5000 });
+    await saveMonthBundle(bundle(), sum());
+    expect((await getMonth('2026-10'))!.receitasByCashbox).toEqual({ jovens: 10000, brecho: 20000 });
   });
 });

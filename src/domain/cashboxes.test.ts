@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CASHBOXES, DEFAULT_RULES, applyRules, resolveCashbox } from './cashboxes';
+import { DEFAULT_CASHBOXES, DEFAULT_RULES, applyRules, cashboxBalances, matchRule, resolveCashbox } from './cashboxes';
 import type { Expense, Receipt } from './types';
 
 const r = (cat: string, comp = '') => resolveCashbox('receita', cat, comp, DEFAULT_RULES, 'nucleo');
@@ -39,4 +39,21 @@ describe('applyRules', () => {
     expect(DEFAULT_CASHBOXES.filter(c => c.isDefault).map(c => c.id)).toEqual(['nucleo']);
     expect(DEFAULT_CASHBOXES.map(c => c.id)).toEqual(['nucleo', 'jovens', 'brecho', 'feirinha']);
   });
+});
+
+it('matchRule devolve a regra vencedora por prioridade', () => {
+  const rules = [
+    { id: 'a', kind: 'receita' as const, category: 'Bazar', cashboxId: 'brecho', priority: 1 },
+    { id: 'b', kind: 'receita' as const, category: 'bazar', complementContains: 'feirinha', cashboxId: 'feirinha', priority: 2 },
+  ];
+  expect(matchRule('receita', 'Bazar', 'Feirinha de Natal', rules)?.id).toBe('b');
+  expect(matchRule('receita', 'Bazar', '', rules)?.id).toBe('a');
+  expect(matchRule('despesa', 'Bazar', '', rules)).toBeUndefined();
+});
+
+it('cashboxBalances: abertura + receitas − despesas; caixa sem cadastro aparece à parte', () => {
+  const m = (r: Record<string, number>, d: Record<string, number>) => ({ receitasByCashbox: r, despesasByCashbox: d }) as never;
+  const boxes = [{ ...DEFAULT_CASHBOXES[0], openingCents: 1000 }, DEFAULT_CASHBOXES[1]];
+  const rows = cashboxBalances([m({ nucleo: 500, jovens: 200, 'sem-caixa': 50 }, { nucleo: 300 }), m({ jovens: 100 }, { jovens: 400 })], boxes);
+  expect(rows.map(x => [x.id, x.balanceCents])).toEqual([['nucleo', 1200], ['jovens', -100], ['sem-caixa', 50]]);
 });

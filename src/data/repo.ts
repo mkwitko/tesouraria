@@ -103,6 +103,33 @@ export const listExpenses = (month?: Month) => data<Expense>(month ? query(col('
 export const listBankTx = (month: Month) => data<BankTx>(query(col('bankTx'), where('month', '==', month)));
 export const listMembers = () => getDocs(col('members')).then(s => s.docs.map(d => ({ slug: d.id, name: d.data().name as string })));
 export const mergeMember = (from: string, to: string) => setDoc(doc(db, 'aliases', from), { to });
+export const listAliases = () => getDocs(col('aliases')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data().to as string])) as Record<string, string>);
+
+export interface DocumentRef { sha256: string; name: string; kind?: string; month: Month; key?: string; size?: number }
+export const listDocuments = () => getDocs(col('documents')).then(s => s.docs.map(d => ({ sha256: d.id, ...d.data() }) as DocumentRef));
+
+/** Troca manual de caixa de um item (receita: item `index`; despesa: o lançamento) e recalcula o resumo do mês, atomicamente. */
+export async function setManualCashbox(kind: 'receita' | 'despesa', number: string, cashboxId: string, index = 0): Promise<void> {
+  const ref = doc(db, kind === 'receita' ? 'receipts' : 'expenses', number);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error('Lançamento não encontrado');
+  const cur = snap.data() as Stored<Receipt> & Stored<Expense>;
+  const m = cur.bundleMonth ?? cur.month;
+  const month = await getMonth(m);
+  if (!month) throw new Error('Mês não importado');
+  const next = kind === 'receita'
+    ? { ...cur, items: cur.items.map((i, k) => (k === index ? { ...i, cashboxId, manualCashbox: true } : i)) }
+    : { ...cur, cashboxId, manualCashbox: true };
+  const [rs, es] = await Promise.all([
+    data<Stored<Receipt>>(query(col('receipts'), where('bundleMonth', '==', m))),
+    data<Stored<Expense>>(query(col('expenses'), where('bundleMonth', '==', m))),
+  ]);
+  const sum = buildMonthSummary(month.balancete, rs.map(r => (kind === 'receita' && r.number === number ? (next as Stored<Receipt>) : r)), es.map(e => (kind === 'despesa' && e.number === number ? (next as Stored<Expense>) : e)), month.sourceHashes, month.importedAt);
+  const b = writeBatch(db);
+  b.set(ref, next);
+  b.set(doc(db, 'months', m), sum);
+  await b.commit();
+}
 
 export const listCashboxes = () => all<Cashbox>('cashboxes');
 export const saveCashbox = (c: Cashbox) => setDoc(doc(db, 'cashboxes', c.id), c);
