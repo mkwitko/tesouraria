@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { monthHealth } from './health';
+import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
+
+const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: code, level: code.split('.').length, kind, cents });
+const month = (m: string, lines: BalanceteLine[], accounts: number): MonthSummary => {
+  const sum = (k: string) => lines.filter(l => l.kind === k && l.level === 4).reduce((s, l) => s + l.cents, 0);
+  return { month: m, balancete: { month: m, openingCents: 0, lines, totalReceitasCents: sum('receita'), totalDespesasCents: sum('despesa'), resultCents: 0, accounts: [], totalAccountsCents: accounts }, receitasByCashbox: {}, despesasByCashbox: {}, receiptCount: 0, memberTotals: {}, check: { xlsxReceitasCents: 0, xlsxDespesasCents: 0, receitasMatch: true, despesasMatch: true }, importedAt: '', sourceHashes: {} };
+};
+// despesa 900: repasse 200 + adiantamento 100 + folha fixa 600 (folha nível 5)
+const base = (accounts: number) => month('2026-10', [
+  L('1.1.1.01', 'receita', 80000), L('1.1.1.02', 'receita', 20000),
+  L('2.1.1.02', 'despesa', 20000), L('2.1.1.05', 'despesa', 10000), L('2.1.1.03', 'despesa', 60000), L('2.1.1.03.0001', 'despesa', 60000),
+], accounts);
+
+describe('monthHealth', () => {
+  it('receita/despesa próprias e superávit', () => {
+    const h = monthHealth(base(0), [], DEFAULT_HEALTH);
+    expect(h).toMatchObject({ ownReceitaCents: 80000, ownDespesaCents: 60000, surplusCents: 20000, fixedAvgCents: 60000 });
+  });
+  it('reserva 3 meses e superávit positivo é saudável', () => {
+    const h = monthHealth(base(180000), [], DEFAULT_HEALTH);
+    expect(h.reserveMonths).toBe(3);
+    expect(h.status).toBe('saudavel');
+  });
+  it('superávit negativo com reserva na meta é atenção', () => {
+    const m = month('2026-10', [L('1.1.1.01', 'receita', 10000), L('2.1.1.03', 'despesa', 100000), L('2.1.1.03.0001', 'despesa', 100000)], 300000);
+    const h = monthHealth(m, [], DEFAULT_HEALTH);
+    expect(h.surplusCents).toBeLessThan(0);
+    expect(h.reserveMonths).toBe(3);
+    expect(h.status).toBe('atencao');
+  });
+  it('reserva abaixo de 1 mês é crítico; código excluído não conta como fixo', () => {
+    const m = month('2026-10', [L('2.1.1.03', 'despesa', 100000), L('2.1.1.03.0001', 'despesa', 70000), L('2.1.1.03.0024', 'despesa', 30000)], 10000);
+    const h = monthHealth(m, [], DEFAULT_HEALTH);
+    expect(h.fixedAvgCents).toBe(70000);
+    expect(h.status).toBe('critico');
+  });
+  it('média fixa dos últimos 12 meses até o mês (inclusive)', () => {
+    const hist = Array.from({ length: 14 }, (_, i) => month(`2025-${String(i + 1).padStart(2, '0')}`.replace('2025-13', '2026-01').replace('2025-14', '2026-02'), [L('2.1.1.03', 'despesa', 100), L('2.1.1.03.0001', 'despesa', i < 2 ? 9999 : 100)], 0));
+    const h = monthHealth(hist[13], hist, DEFAULT_HEALTH);
+    expect(h.fixedAvgCents).toBe(100); // os 2 primeiros meses ficam fora da janela
+  });
+  it('média fixa 0 → reserveMonths null sem exceção', () => {
+    const h = monthHealth(month('2026-10', [L('1.1.1.01', 'receita', 100)], 5000), [], DEFAULT_HEALTH);
+    expect(h.reserveMonths).toBeNull();
+    expect(h.status).toBe('saudavel');
+  });
+});
