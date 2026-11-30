@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { getMonth, listBankTx, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults, setManualCashbox } from './repo';
+import { getMonth, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults, setManualCashbox } from './repo';
 import { buildMonthSummary } from '../domain/summary';
 import type { Balancete, Expense, Receipt } from '../domain/types';
 import type { MonthBundle } from '../import/bundle';
@@ -125,5 +125,25 @@ describe('repo (emulador)', () => {
     expect((await getMonth('2026-10'))!.despesasByCashbox).toEqual({ feirinha: 5000 });
     await saveMonthBundle(bundle(), sum());
     expect((await getMonth('2026-10'))!.receitasByCashbox).toEqual({ jovens: 10000, brecho: 20000 });
+  });
+
+  it('reimportação sem relatório de formas preserva as formas de pagamento já gravadas', async () => {
+    const b0 = bundle();
+    b0.receipts![0].payments = [{ method: 'PIX', cents: 30000 }];
+    await saveMonthBundle(b0, sum());
+    await saveMonthBundle(bundle(), sum());
+    expect((await listReceipts({ month: '2026-10' }))[0].payments).toEqual([{ method: 'PIX', cents: 30000 }]);
+  });
+
+  it('saveDues troca só os meses cobertos e grava agregados sem nomes', async () => {
+    const item = (month: string, cents: number, paid: number) => ({ month, charge: 'M', origin: 'Mensalidade', installment: '', cents, paidCents: paid, openCents: cents - paid, status: 'x' });
+    const inc = (items: ReturnType<typeof item>[], months: string[]) => ({ months, members: new Map([['ana-teste', { name: 'ANA TESTE', items }]]), totals: { expectedCents: 0, paidCents: 0, openCents: 0 } });
+    await saveDues(inc([item('2026-09', 100, 100), item('2026-10', 100, 0)], ['2026-09', '2026-10']), 't1');
+    await saveDues(inc([item('2026-10', 100, 100)], ['2026-10']), 't2'); // reimporta só outubro
+    const d = (await listDues())['ana-teste'];
+    expect(d.items.map(i => [i.month, i.paidCents])).toEqual([['2026-09', 100], ['2026-10', 100]]);
+    const agg = await listDuesMonthly();
+    expect(agg.map(a => [a.month, a.openCents, a.membersWithOpen])).toEqual([['2026-09', 0, 0], ['2026-10', 0, 0]]);
+    expect(JSON.stringify(agg)).not.toContain('ana');
   });
 });

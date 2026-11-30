@@ -49,3 +49,20 @@ describe('buildSnapshot', () => {
     expect(s.notes).toBe('Próximos passos');
   });
 });
+
+describe('dues no snapshot', () => {
+  const d = (membersWithOpen: number) => ({ month: '2026-10', expectedCents: 100000, paidCents: 95000, openCents: 5000, membersWithOpen, chargedCount: 50 });
+  const snap = (x?: ReturnType<typeof d> | null) => buildSnapshot('2026-10', months, DEFAULT_HEALTH, proj, 'n', 12, boxes, 'now', x);
+  it('inclui só taxa e total em aberto', () => {
+    const s = snap(d(7));
+    expect(s.dues).toEqual({ month: '2026-10', rate: 95, openCents: 5000 });
+    expect(JSON.stringify(s)).not.toContain('membersWithOpen');
+  });
+  it('suprime com 1 a 4 devedores, mantém com 0 e ≥5', () => {
+    expect(snap(d(1)).dues).toBeUndefined();
+    expect(snap(d(4)).dues).toBeUndefined();
+    expect(snap(d(5)).dues).toBeDefined();
+    expect(snap({ ...d(0), paidCents: 100000, openCents: 0 }).dues).toEqual({ month: '2026-10', rate: 100, openCents: 0 });
+    expect(snap(null).dues).toBeUndefined();
+  });
+});

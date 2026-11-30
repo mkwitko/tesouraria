@@ -1,5 +1,6 @@
+import { duesRate } from './dues';
 import { leafLines, monthHealth } from './health';
-import type { Cashbox, HealthSettings, Month, MonthSummary, PresentationSnapshot } from './types';
+import type { Cashbox, DuesMonthly, HealthSettings, Month, MonthSummary, PresentationSnapshot } from './types';
 
 const MIN_GROUP = 5; // privacidade: contagens de pessoas só a partir de 5
 const TOP = 8;
@@ -11,7 +12,7 @@ const TOP = 8;
  */
 export function buildSnapshot(
   month: Month, months: MonthSummary[], settings: HealthSettings, projection: PresentationSnapshot['projection'],
-  notes: string, contributorsCount: number | null, cashboxes: Cashbox[], now = new Date().toISOString(),
+  notes: string, contributorsCount: number | null, cashboxes: Cashbox[], now = new Date().toISOString(), dues?: DuesMonthly | null,
 ): PresentationSnapshot {
   const sorted = [...months].sort((a, b) => a.month.localeCompare(b.month));
   const cur = sorted.find(m => m.month === month);
@@ -41,5 +42,7 @@ export function buildSnapshot(
     },
     contributorsCount: contributorsCount !== null && contributorsCount >= MIN_GROUP ? contributorsCount : null,
     notes,
+    // mensalidades: só taxa e total em aberto; some se houver 1–4 devedores (reidentificável)
+    ...(dues && dues.expectedCents > 0 && (dues.membersWithOpen === 0 || dues.membersWithOpen >= MIN_GROUP) && { dues: { month: dues.month, rate: duesRate(dues), openCents: dues.openCents } }),
   };
 }

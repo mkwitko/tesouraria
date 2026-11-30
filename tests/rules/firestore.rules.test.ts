@@ -43,4 +43,15 @@ describe('firestore.rules', () => {
   it('snapshot não pode ser sobrescrito nem por não-admin', async () => {
     await assertFails(as('outro@udv.org.br', true).doc('snapshots/s1').set({ a: 3 }));
   });
+  it('dues e duesMonthly: só admin verificado lê e escreve', async () => {
+    const ok = as(ADMIN, true);
+    for (const p of ['dues/ana-teste', 'duesMonthly/2026-11']) {
+      await assertSucceeds(ok.doc(p).set({ a: 1 }));
+      await assertSucceeds(ok.doc(p).get());
+      await assertFails(as('outro@udv.org.br', true).doc(p).get());
+      await assertFails(as('outro@udv.org.br', true).doc(p).set({ a: 2 }));
+      await assertFails(as(ADMIN, false).doc(p).get());
+      await assertFails(env.unauthenticatedContext().firestore().doc(p).get());
+    }
+  });
 });

@@ -4,10 +4,11 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
+import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
 import { buildMonthSummary } from '../domain/summary';
 import { DEFAULT_HEALTH } from '../domain/types';
 import type {
-  BankTx, Cashbox, CashboxRule, Expense, ForecastItem, HealthSettings, Month, MonthSummary, PresentationSnapshot, Receipt,
+  BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthSummary, PresentationSnapshot, Receipt,
 } from '../domain/types';
 import type { MonthBundle } from '../import/bundle';
 
@@ -52,7 +53,7 @@ function keepManual(r: Receipt, old?: Receipt): Receipt {
   return { ...r, items: r.items.map((i, k) => {
     const o = prev.get(keys[k]);
     return o?.manualCashbox ? { ...i, cashboxId: o.cashboxId, manualCashbox: true } : i;
-  }) };
+  }), ...(!r.payments && old.payments && { payments: old.payments }) };
 }
 
 export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Promise<void> {
@@ -62,7 +63,11 @@ export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Pr
   const oldE = new Map((await Promise.all((b.expenses ?? []).map(e => getDoc(doc(db, 'expenses', e.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Expense]));
   const merged = applyRules(
     (b.receipts ?? []).map(r => keepManual(r, oldR.get(r.number))),
-    (b.expenses ?? []).map(e => (oldE.get(e.number)?.manualCashbox && oldE.get(e.number)!.cents === e.cents ? { ...e, cashboxId: oldE.get(e.number)!.cashboxId, manualCashbox: true } : e)),
+    (b.expenses ?? []).map(e => {
+      const o = oldE.get(e.number);
+      const kept = !e.payments && o?.payments && o.cents === e.cents ? { ...e, payments: o.payments } : e; // reimportação sem relatório de formas preserva as formas já gravadas
+      return o?.manualCashbox && o.cents === e.cents ? { ...kept, cashboxId: o.cashboxId, manualCashbox: true } : kept;
+    }),
     rules, defaultId,
   );
   const sum = buildMonthSummary(b.balancete, merged.receipts, merged.expenses, summary.sourceHashes, summary.importedAt);
@@ -177,4 +182,17 @@ export async function seedDefaults(): Promise<void> {
   for (const r of DEFAULT_RULES) if (await missing('rules', r.id)) ops.push(w => w.set(doc(db, 'rules', r.id), r));
   if (await missing('settings', 'health')) ops.push(w => w.set(doc(db, 'settings', 'health'), DEFAULT_HEALTH));
   await commit(ops);
+}
+
+export const listDues = () => getDocs(col('dues')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data() as DuesDoc])) as Record<string, DuesDoc>);
+export const listDuesMonthly = () => all<DuesMonthly>('duesMonthly').then(a => a.sort((x, y) => x.month.localeCompare(y.month)));
+
+/** Grava mensalidades: troca os itens dos sócios do arquivo nos meses cobertos e recalcula os agregados desses meses. */
+export async function saveDues(inc: DuesImport, now = new Date().toISOString()): Promise<void> {
+  const merged = mergeDues(await listDues(), inc, now);
+  const agg = duesMonthly(merged, inc.months);
+  await commit([
+    ...[...inc.members.keys()].map(slug => (w: WriteBatch) => w.set(doc(db, 'dues', slug), merged[slug])),
+    ...agg.map(a => (w: WriteBatch) => w.set(doc(db, 'duesMonthly', a.month), a)),
+  ]);
 }
