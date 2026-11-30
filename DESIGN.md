@@ -149,6 +149,22 @@ components:
     textColor: "{colors.ok}"
     rounded: "{rounded.pill}"
     padding: "4px 12px"
+  month-chip-complete:
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.ok}"
+    rounded: "{rounded.control}"
+    padding: "10px 12px"
+    height: "64px"
+  month-chip-empty:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.muted}"
+    rounded: "{rounded.control}"
+    padding: "10px 12px"
+    height: "64px"
+  file-card:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.card}"
+    padding: "20px"
   tooltip:
     backgroundColor: "{colors.night}"
     textColor: "{colors.surface}"
@@ -287,6 +303,15 @@ Soft, consistent rounding in three steps: 0.75rem on controls, tiles, tables and
 
 ### Empty State
 - **EmptyState**: centred 48px Mint Wash tile with the accent line icon, 16px semibold title naming what is missing, one muted line saying why or where it comes from, and one primary action when there is a next step (e.g. "Importar primeiro mês"). The first-run variant adds the three numbered steps on Night circles. `compact` for empty sections inside a card (Regras, Geradas, Mensalidades nunca importadas).
+
+### Month Timeline (Importar)
+- **Month chip**: one per month from jan/2024 to the current month, grouped under a year heading ("2024 · 11 de 12 completos"); 2 columns on mobile, 4 from `sm`, 6 from `xl`. Each chip is a link (`?month=YYYY-MM`): month name semibold with the state icon at the right, the state word below in 12px medium. States: **Completo** (Mint Wash fill, Pale Mint border, check-circle, green), **Obrigatórios ok** (white, hairline, check, Ink), **Prévio** (warn-soft fill, clock, amber), **Vazio** (white, dashed Hairline Strong border, dashed circle, Slate Muted). Files waiting in the queue add a 2px green ring and "N na fila".
+- **Progress line** above the years: "21 de 35 meses completos" at Stat size, an 8px stacked bar (green completo, Pale Mint obrigatórios, half-amber prévio on canvas), and a legend that repeats each state word with its count.
+
+### File Card (Importar, month view)
+- One white card per expected file, in two labelled groups (Obrigatórios: Balancete, Receitas, Despesas; Recomendados: Extrato, Forma de pagamento), 3-up from `xl`, 2-up from `md`, stacked on mobile. Head: icon tile, title, format line (PDF ou XLSX, XLSX, OFX), requirement tag (Obrigatório / Recomendado).
+- An inset state panel carries icon + state word + one detail line: **Importado** (canvas, green; file name · importado em dd/mm/aaaa), **Prévio** (warn-soft), **Faltando** (canvas, muted; says whether it blocks), **Arquivo selecionado** (Mint Wash panel and green card border; "aguardando confirmação"), **Erro de leitura** / **Arquivo recusado** (bad-soft panel, red border, the message and what happened to the file).
+- Footer: ghost "Escolher arquivo" / "Substituir arquivo" / "Trocar arquivo", plus "Remover" or "Dispensar" when relevant. The whole card is a drop target (accent border + Mint Wash while dragging over).
 
 ### Money
 - Money never wraps (`white-space: nowrap` in the money component). Mobile figures use clamp() sizes instead of wrapping.
