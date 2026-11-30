@@ -21,6 +21,10 @@ describe('receitas', () => {
     const r = parseReceitasSheet([rows[0], ['03/10/2026','0003-2026','Dani Teste','Total',10.1],['','','','Doação',10.1],['','','','','']]);
     expect(r[0].items[0]).toMatchObject({ beneficiary: 'Dani Teste', cents: 1010 });
   });
+  it('ignora linha de descrição sem valor dentro do recibo', () => {
+    const r = parseReceitasSheet([rows[0], ['03/10/2026','0003-2026','Dani Teste','Total',10],['','','','Doação',10],['','','','Referente a setembro',''],['','','','','']]);
+    expect(r[0].items).toHaveLength(1);
+  });
   it('fecha recibo no fim da planilha sem linha vazia', () => {
     expect(parseReceitasSheet([rows[0], ['03/10/2026','0003-2026','Dani Teste','Total',10],['','','','Doação',10]])).toHaveLength(1);
   });

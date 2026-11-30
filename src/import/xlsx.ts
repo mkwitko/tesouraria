@@ -45,6 +45,8 @@ export function parseReceitasSheet(rows: unknown[][]): Receipt[] {
     } else if (blank(desc) && blank(valor)) {
       if (blank(nome)) close();
       else beneficiary = str(nome);
+    } else if (blank(valor)) {
+      continue; // linha de descrição complementar sem valor (layout real do Real Valor)
     } else {
       const { category, complement } = splitDescription(str(desc));
       const item: ReceiptItem = { beneficiary, memberSlug: memberSlug(beneficiary), description: str(desc), category, complement, cents: toCents(valor) };

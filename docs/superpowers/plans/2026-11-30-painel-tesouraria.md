@@ -259,5 +259,5 @@ service cloud.firestore {
 
 - [ ] **Step 1:** E2E no emulador: cria usuário admin verificado via Admin REST do emulador; login; importa mês sintético; painel mostra total; gera apresentação; navega até o último slide. `firebase emulators:exec --only auth,firestore "pnpm playwright test"` → PASS.
 - [ ] **Step 2:** (confirmar com o usuário) Criar conta admin no projeto real e enviar e-mail de verificação; `firebase deploy --only firestore:rules,hosting`; adicionar domínio do Hosting em `ALLOWED_ORIGINS` do Worker e redeploy.
-- [ ] **Step 3:** Runbook: importar mês, adicionar admin (editar allow-list em `firestore.rules` e `ALLOWED_EMAILS`), backup (`gcloud firestore export` manual mensal; arquivos já estão no R2), troca de layout do Real Valor (rodar `scripts/check-real.ts`).
+- [ ] **Step 3:** Runbook: importar mês, adicionar admin (editar allow-list em `firestore.rules` e `ALLOWED_EMAILS`), backup: não há backup do Firestore por decisão do usuário (arquivos originais no R2 permitem reimportar; ajustes manuais podem se perder), troca de layout do Real Valor (rodar `scripts/check-real.ts`).
 - [ ] **Step 4:** Commit `chore: e2e smoke test, deploy and runbook`.
