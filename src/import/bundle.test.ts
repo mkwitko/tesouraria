@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { groupFilesByMonth, sha256, type ParsedFile } from './bundle';
+import type { Balancete } from '../domain/types';
+
+const buf = new ArrayBuffer(0);
+const f = (p: Partial<ParsedFile> & Pick<ParsedFile, 'kind'>): ParsedFile => ({ name: 'x', sha256: 'h', month: null, buf, ...p });
+const bal = { month: '2026-10' } as Balancete;
+const receipt = (date: string) => ({ date, month: date.slice(0, 7) });
+
+describe('groupFilesByMonth', () => {
+  it('balancete sem receitas gera problema', () => {
+    const m = groupFilesByMonth([f({ kind: 'balancete', data: bal })]);
+    const b = m.get('2026-10')!;
+    expect(b.balancete).toBe(bal);
+    expect(b.problems.join('|')).toMatch(/faltam Receitas/);
+    expect(b.problems.join('|')).toMatch(/faltam Despesas/);
+  });
+  it('agrupa por mês predominante, OFX por início e anexo pelo nome', () => {
+    const m = groupFilesByMonth([
+      f({ kind: 'balancete', data: bal }),
+      f({ kind: 'receitas', data: [receipt('2026-10-01'), receipt('2026-10-02'), receipt('2026-09-30')] }),
+      f({ kind: 'despesas', data: [{ month: '2026-10' }] }),
+      f({ kind: 'ofx', data: { start: '2026-10-01', txs: [] } }),
+      f({ kind: 'anexo', name: 'A3 - Extrato Outubro 2026.pdf' }),
+      f({ kind: 'anexo', name: 'misterio.pdf' }),
+    ]);
+    const b = m.get('2026-10')!;
+    expect(b.receipts).toHaveLength(3);
+    expect(b.bank).toBeDefined();
+    expect(b.attachments).toHaveLength(1);
+    expect(b.problems).toEqual([]);
+    expect([...m.keys()]).toEqual(['2026-10', 'sem-mes']);
+    expect(m.get('sem-mes')!.problems[0]).toMatch(/escolha o mês/);
+  });
+});
+
+it('sha256 hex', async () => {
+  expect(await sha256(new TextEncoder().encode('abc').buffer as ArrayBuffer)).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});

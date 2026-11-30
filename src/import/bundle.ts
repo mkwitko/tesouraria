@@ -1,0 +1,57 @@
+import type { Balancete, BankTx, Expense, Month, Receipt } from '../domain/types';
+
+export interface ParsedFile { name: string; sha256: string; kind: 'balancete' | 'receitas' | 'despesas' | 'ofx' | 'anexo'; month: Month | null; data?: unknown; buf: ArrayBuffer }
+export interface MonthBundle {
+  month: Month; balancete?: Balancete; receipts?: Receipt[]; expenses?: Expense[];
+  bank?: { accountId: string; start: string; end: string; txs: BankTx[] }; attachments: ParsedFile[]; problems: string[];
+}
+
+export async function sha256(buf: ArrayBuffer): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+const MONTHS = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function predominant(items: { month: Month }[]): Month | null {
+  const n = new Map<Month, number>();
+  for (const i of items) n.set(i.month, (n.get(i.month) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+function detectMonth(f: ParsedFile): Month | null {
+  if (f.month) return f.month;
+  switch (f.kind) {
+    case 'balancete': return (f.data as Balancete | undefined)?.month ?? null;
+    case 'receitas': case 'despesas': return predominant((f.data as { month: Month }[] | undefined) ?? []);
+    case 'ofx': return (f.data as { start?: string } | undefined)?.start?.slice(0, 7) ?? null;
+    case 'anexo': {
+      const m = new RegExp(`(${MONTHS.join('|')})\\s+(?:de\\s+)?(\\d{4})`).exec(plain(f.name));
+      return m ? `${m[2]}-${String(MONTHS.indexOf(m[1]) + 1).padStart(2, '0')}` : null;
+    }
+  }
+}
+
+export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> {
+  const out = new Map<Month, MonthBundle>();
+  const get = (m: Month) => out.get(m) ?? out.set(m, { month: m, attachments: [], problems: [] }).get(m)!;
+  const orphans: ParsedFile[] = [];
+  for (const f of files) {
+    const m = detectMonth(f);
+    if (!m) { orphans.push(f); continue; }
+    const b = get(m);
+    if (f.kind === 'balancete') b.balancete = f.data as Balancete;
+    else if (f.kind === 'receitas') b.receipts = f.data as Receipt[];
+    else if (f.kind === 'despesas') b.expenses = f.data as Expense[];
+    else if (f.kind === 'ofx') b.bank = f.data as MonthBundle['bank'];
+    else b.attachments.push(f);
+  }
+  for (const b of out.values()) {
+    if (!b.balancete) b.problems.push('falta o Balancete');
+    if (!b.receipts) b.problems.push('faltam Receitas');
+    if (!b.expenses) b.problems.push('faltam Despesas');
+  }
+  if (orphans.length) out.set('sem-mes', { month: 'sem-mes', attachments: orphans, problems: orphans.map(o => `escolha o mês: ${o.name}`) });
+  return out;
+}
