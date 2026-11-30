@@ -17,3 +17,11 @@ export const num = (n: number, d = 1) => n.toLocaleString('pt-BR', { maximumFrac
 const compact = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 });
 /** Rótulo de eixo (só exibição): R$ 12 mil */
 export const tickBRL = (c: Cents) => compact.format(c / 100).replace(/\s/g, ' ');
+
+/** Marcas de eixo redondas a partir de zero (só exibição): niceTicks(17_690_000) → 0, 5 mil… 20 mil em centavos. */
+export function niceTicks(maxCents: number, n = 4): number[] {
+  if (maxCents <= 0) return [0];
+  const raw = maxCents / n, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= raw)!;
+  return Array.from({ length: Math.ceil(maxCents / step) + 1 }, (_, i) => i * step);
+}

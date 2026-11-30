@@ -13,12 +13,18 @@
   --color-accent-strong: #0a5034;
   --color-accent-soft: #e4f2ea;
   --color-accent-pale: #cfe5d9;
+  --color-accent-mist: #e6f1eb;
+  --color-accent-bright: #13804f;
+  --color-accent-glow: #1b8a5c;
   --color-ok: #0f6b45;
   --color-ok-soft: #e4f2ea;
   --color-warn: #92400e;
   --color-warn-soft: #fef3c7;
   --color-bad: #b42318;
   --color-bad-soft: #fee4e2;
+  --color-bad-pale: #f6d3cf;
+  --color-blue: #1d4ed8;
+  --color-ink-soft: #374151;
   --color-expense: #374151;
   --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05);
   --shadow-pop: 0 8px 24px -6px rgb(17 24 39 / 0.25);
@@ -50,6 +56,22 @@ dialog.drawer[open] { animation: drawer-in 0.28s cubic-bezier(0.16, 1, 0.3, 1); 
 /* Barra do mês selecionado: sobe para o verde profundo */
 @keyframes lift { from { opacity: 0.4; } to { opacity: 1; } }
 .bar-lift { animation: lift 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* Tabela responsiva: abaixo de 640px cada linha vira um cartão (rótulo do cabeçalho à esquerda, valor à direita). */
+@media (max-width: 639px) {
+  .rtable { min-width: 0 !important; }
+  .rtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rtable tbody, .rtable tr, .rtable td { display: block; width: 100%; }
+  .rtable tbody > tr { padding: 0.75rem 0.875rem; }
+  .rtable td { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.25rem 0 !important; text-align: right; }
+  .rtable td > * { min-width: 0; }
+  .rtable td::before { content: attr(data-label); flex-shrink: 0; text-align: left; font-size: 0.75rem; color: var(--color-muted); }
+  .rtable td:not([data-label])::before, .rtable td[data-label=""]::before { content: none; }
+  .rtable td:first-child { font-weight: 600; }
+  .rtable td.m-hide { display: none; }
+  .rtable td.m-stack { display: block; text-align: left; }
+  .rtable td.m-stack::before { display: block; margin-bottom: 0.25rem; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .slide-in, .bar-lift, dialog.drawer[open] { animation: none; }

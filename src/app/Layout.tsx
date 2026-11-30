@@ -45,11 +45,9 @@ function Wordmark() {
   );
 }
 
-function TopMonth({ pathname }: { pathname: string }) {
+function TopMonth({ pathname, months }: { pathname: string; months: MonthSummary[] }) {
   const [sp, setSp] = useSearchParams();
   const go = useNavigate();
-  const [months, setMonths] = useState<MonthSummary[]>([]);
-  useEffect(() => { let live = true; listMonths().then(m => { if (live) setMonths(m); }, () => undefined); return () => { live = false; }; }, [pathname]);
   if (!months.length) return null;
   const list = months.map(m => m.month);
   const fromPath = pathname.startsWith('/meses/') ? pathname.slice(7) : null;
@@ -63,6 +61,10 @@ export function Layout() {
   const page = ALL.filter(([to]) => (to === '/' ? pathname === '/' : pathname.startsWith(to))).at(-1);
   const sub = pathname.startsWith('/socios/') ? 'Sócio' : pathname.startsWith('/meses/') ? 'Detalhe' : null;
   const monthly = MONTHLY.some(r => (r === '/' ? pathname === '/' : pathname.startsWith(r)));
+  const [months, setMonths] = useState<MonthSummary[] | null>(null);
+  useEffect(() => { let live = true; listMonths().then(m => { if (live) setMonths(m); }, () => undefined); return () => { live = false; }; }, [pathname]);
+  // sem mês importado não há o que apresentar; na própria tela de apresentações o botão da página basta
+  const cta = !!months?.length && !pathname.startsWith('/apresentacoes');
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
@@ -85,15 +87,15 @@ export function Layout() {
           <div className="flex min-h-16 items-center gap-3 px-4 sm:px-8">
             <button onClick={() => drawer.current?.showModal()} className="grid size-10 shrink-0 place-items-center rounded-xl border border-line lg:hidden" aria-label="Abrir menu"><Menu aria-hidden className="size-5" /></button>
             <nav aria-label="Trilha" className="min-w-0 flex-1">
-              <ol className="flex items-center gap-1.5 truncate text-sm">
+              <ol className="flex min-w-0 items-center gap-1.5 text-sm">
                 <li className="hidden text-muted sm:block">Tesouraria</li>
                 {page && <li className="hidden sm:block" aria-hidden><ChevronRight className="size-4 text-muted" /></li>}
-                {page && <li className={sub ? 'text-muted' : 'font-medium'}>{sub ? <Link to={page[0]} className="hover:underline">{page[1]}</Link> : <span aria-current="page">{page[1]}</span>}</li>}
-                {sub && <><li aria-hidden><ChevronRight className="size-4 text-muted" /></li><li className="font-medium" aria-current="page">{sub}</li></>}
+                {page && <li className={`min-w-0 truncate ${sub ? 'hidden text-muted sm:block' : 'font-medium'}`}>{sub ? <Link to={page[0]} className="hover:underline">{page[1]}</Link> : <span aria-current="page">{page[1]}</span>}</li>}
+                {sub && <><li aria-hidden className="hidden sm:block"><ChevronRight className="size-4 text-muted" /></li><li className="min-w-0 truncate font-medium" aria-current="page">{sub}</li></>}
               </ol>
             </nav>
-            {monthly && <TopMonth pathname={pathname} />}
-            <Link to="/apresentacoes" className={`${btnPrimary} shrink-0`} aria-label="Gerar apresentação"><Presentation aria-hidden className="size-4" /><span className="hidden md:inline">Gerar apresentação</span></Link>
+            {monthly && months && <TopMonth pathname={pathname} months={months} />}
+            {cta && <Link to="/apresentacoes" className={`${btnPrimary} shrink-0`} aria-label="Gerar apresentação"><Presentation aria-hidden className="size-4" /><span className="hidden md:inline">Gerar apresentação</span></Link>}
           </div>
         </header>
         <main className="mx-auto max-w-[90rem] px-4 pb-16 pt-6 sm:px-8 sm:pt-8"><Outlet /></main>
