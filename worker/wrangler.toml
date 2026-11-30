@@ -3,9 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
 [vars]
-FIREBASE_PROJECT_ID = "tesouraria-udv" # PREENCHER NO DEPLOY (id real do projeto Firebase; o Worker recusa o placeholder)
-ALLOWED_EMAILS = "tes.mestrejosecarvalho@udv.org.br" # PREENCHER NO DEPLOY
-ALLOWED_ORIGINS = "http://localhost:5173" # PREENCHER NO DEPLOY (origem do Hosting)
+FIREBASE_PROJECT_ID = "central-tesouraria-mjc"
+ALLOWED_EMAILS = "tes.mestrejosecarvalho@udv.org.br"
+ALLOWED_ORIGINS = "https://central-tesouraria-mjc.web.app,https://central-tesouraria-mjc.firebaseapp.com"
 
 [[r2_buckets]]
 binding = "FILES"
