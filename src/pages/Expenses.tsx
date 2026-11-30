@@ -3,12 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import { CashboxSelect } from '../components/CashboxSelect';
 import { dateBR } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Empty, Loading, MonthSelect, PageHeader, Table, field } from '../components/ui';
+import { Alert, Card, Empty, Loading, PageHeader, Table, field } from '../components/ui';
 import { listCashboxes, listExpenses, listMonths, setManualCashbox } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 
 export default function Expenses() {
-  const [sp, setSp] = useSearchParams();
+  const [sp] = useSearchParams();
   const months = useAsync(listMonths);
   const list = months.data?.map(m => m.month) ?? [];
   const month = sp.get('month') ?? list[list.length - 1];
@@ -30,7 +30,7 @@ export default function Expenses() {
   }
   return (
     <>
-      <PageHeader title="Despesas" sub="Lançamentos do mês e fornecedores agregados. Nomes de fornecedores aparecem só nesta tela." actions={<MonthSelect months={list} value={month} onChange={m => setSp({ month: m })} />} />
+      <PageHeader title="Despesas" sub="Lançamentos do mês e fornecedores agregados. Nomes de fornecedores aparecem só nesta tela." />
       <div className="space-y-4">
         <Card>
           <div className="mb-3 flex flex-wrap items-end gap-3">

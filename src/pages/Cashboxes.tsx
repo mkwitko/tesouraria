@@ -23,7 +23,7 @@ function BoxRow({ box, others, onSaved }: { box: Cashbox; others: Cashbox[]; onS
   return (
     <li className="flex flex-wrap items-end gap-3 py-3">
       <label className="text-xs font-medium">Nome<input className={`${field} mt-1 w-40`} value={d.name} onChange={e => setD({ ...d, name: e.target.value })} /></label>
-      <label className="text-xs font-medium">Cor<input type="color" className="mt-1 block h-9 w-12 rounded border border-slate-300 bg-white" value={d.color} onChange={e => setD({ ...d, color: e.target.value })} /></label>
+      <label className="text-xs font-medium">Cor<input type="color" className="mt-1 block h-9 w-12 rounded-lg border border-line-strong bg-white" value={d.color} onChange={e => setD({ ...d, color: e.target.value })} /></label>
       <label className="text-xs font-medium">Saldo inicial (jan/2024)<input className={`${field} mt-1 w-36`} inputMode="decimal" value={opening} onChange={e => setOpening(e.target.value)} /></label>
       <label className="flex items-center gap-1.5 pb-2 text-sm"><input type="checkbox" className="size-4" checked={d.active} onChange={e => setD({ ...d, active: e.target.checked })} />Ativo</label>
       <label className="flex items-center gap-1.5 pb-2 text-sm"><input type="radio" name="padrao" className="size-4" checked={d.isDefault} onChange={() => setD({ ...d, isDefault: true })} />Padrão</label>

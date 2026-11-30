@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
 import { addMonths, monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, Loading, PageHeader, Table, btnGhost, btnPrimary, field } from '../components/ui';
@@ -56,20 +57,20 @@ export default function Members() {
     <>
       <PageHeader title="Sócios" sub="Acesso restrito. Total dos últimos 12 meses importados." />
       <Card>
-        <div className="mb-3 flex flex-wrap items-end gap-3">
-          <label className="text-sm font-medium">Buscar<input className={`${field} mt-1`} value={q} onChange={e => setQ(e.target.value)} placeholder="Nome" /></label>
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <label className="text-sm font-medium">Buscar<span className="relative mt-1 block"><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} w-64 pl-9`} value={q} onChange={e => setQ(e.target.value)} placeholder="Nome" /></span></label>
           <p className="ml-auto text-sm text-muted">{shown.length} sócios · marque 2 para mesclar duplicados</p>
         </div>
         {msg && <div className="mb-3"><Alert tone="info">{msg}</Alert></div>}
         {pair && (
-          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-accent-soft p-3 text-sm">
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-accent-soft p-3 text-sm">
             <span>Manter:</span>
             <button className={btnPrimary} onClick={() => void merge(pair[0].slug, pair[1].slug)}>{pair[0].name}</button>
             <button className={btnPrimary} onClick={() => void merge(pair[1].slug, pair[0].slug)}>{pair[1].name}</button>
             <button className={btnGhost} onClick={() => setSel([])}>Cancelar</button>
           </div>
         )}
-        <Table caption="Lista de sócios" head={['', 'Nome', 'Total 12 meses', 'Última contribuição', 'Meses sem contribuição', <button key="o" className="font-medium uppercase tracking-wide" aria-label={`Em aberto, ordenar ${sortOpen === 'desc' ? 'crescente' : 'decrescente'}`} onClick={() => setSortOpen(s => (s === 'desc' ? 'asc' : 'desc'))}>Em aberto {sortOpen === 'desc' ? '▼' : sortOpen === 'asc' ? '▲' : '↕'}</button>]}>
+        <Table caption="Lista de sócios" head={['', 'Nome', 'Total 12 meses', 'Última contribuição', 'Meses sem contribuição', <button key="o" className="inline-flex items-center gap-1 rounded font-medium hover:text-ink" aria-label={`Em aberto, ordenar ${sortOpen === 'desc' ? 'crescente' : 'decrescente'}`} onClick={() => setSortOpen(s => (s === 'desc' ? 'asc' : 'desc'))}>Em aberto {sortOpen === 'desc' ? <ArrowDown aria-hidden className="size-3.5" /> : sortOpen === 'asc' ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowUpDown aria-hidden className="size-3.5" />}</button>]}>
           {shown.map(r => (
             <tr key={r.slug}>
               <td className="px-2 py-1.5"><input type="checkbox" className="size-5" aria-label={`Selecionar ${r.name} para mesclar`} checked={sel.includes(r.slug)} disabled={!sel.includes(r.slug) && sel.length >= 2} onChange={e => setSel(s => (e.target.checked ? [...s, r.slug] : s.filter(x => x !== r.slug)))} /></td>

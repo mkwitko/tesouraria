@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 import { getSnapshot } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import Categorias from '../presentation/slides/Categorias';
@@ -13,7 +14,7 @@ import Saude from '../presentation/slides/Saude';
 
 const SLIDES = [Resumo, ReceitasDespesas, PorCaixa, Categorias, Evolucao, Saude, Projecao, Proximos];
 const NAMES = ['Resumo', 'Receitas × despesas', 'Por caixa', 'Principais categorias', 'Evolução', 'Saúde financeira', 'Projeção', 'Próximos passos'];
-const nav = 'grid size-12 place-items-center rounded-full border border-white/15 bg-white/5 text-2xl text-white transition-colors hover:bg-white/15 disabled:opacity-30 sm:size-14';
+const nav = 'grid size-12 place-items-center rounded-full border-2 border-line-strong bg-white text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-35 sm:size-14';
 
 export default function Presentation() {
   const { id = '' } = useParams();
@@ -45,25 +46,25 @@ export default function Presentation() {
   };
 
   if (!s) {
-    return <div className="grid min-h-screen place-items-center bg-[#0b1220] p-6 text-center text-slate-300">
+    return <div className="grid min-h-screen place-items-center bg-white p-6 text-center text-xl text-ink">
       {loading ? <p role="status">Carregando…</p> : <p role="alert">{error ? `Erro: ${error}` : 'Apresentação não encontrada.'} <Link to="/apresentacoes" className="underline">Voltar</Link></p>}
     </div>;
   }
   const Cur = SLIDES[i];
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#13233a,#0b1220_60%)] text-slate-100" onTouchStart={e => { touch.current = e.touches[0].clientX; }} onTouchEnd={onEnd}>
-      <div className="h-1.5 w-full bg-white/10" role="progressbar" aria-label="Progresso da apresentação" aria-valuemin={1} aria-valuemax={SLIDES.length} aria-valuenow={i + 1}>
-        <div className="h-full bg-teal-400 transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${((i + 1) / SLIDES.length) * 100}%` }} />
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-white text-ink" onTouchStart={e => { touch.current = e.touches[0].clientX; }} onTouchEnd={onEnd}>
+      <div className="h-2 w-full bg-line" role="progressbar" aria-label="Progresso da apresentação" aria-valuemin={1} aria-valuemax={SLIDES.length} aria-valuenow={i + 1}>
+        <div className="h-full bg-accent transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${((i + 1) / SLIDES.length) * 100}%` }} />
       </div>
       <main className="min-h-0 flex-1 overflow-y-auto" aria-live="polite" aria-label={NAMES[i]}><Cur key={i} s={s} /></main>
-      <footer className="flex items-center justify-between gap-3 px-4 pb-4 sm:px-10">
-        <Link to="/apresentacoes" className="text-sm text-slate-400 underline">Sair</Link>
+      <footer className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-10">
+        <Link to="/apresentacoes" className="rounded text-base font-medium text-ink underline">Sair</Link>
         <div className="flex items-center gap-3 sm:gap-5">
-          <button className={nav} onClick={() => step(-1)} disabled={i === 0} aria-label="Slide anterior">‹</button>
-          <span className="min-w-24 text-center text-sm tabular-nums text-slate-300 sm:text-base">{i + 1} / {SLIDES.length}<span className="hidden sm:inline"> · {NAMES[i]}</span></span>
-          <button className={nav} onClick={() => step(1)} disabled={i === last} aria-label="Próximo slide">›</button>
+          <button className={nav} onClick={() => step(-1)} disabled={i === 0} aria-label="Slide anterior"><ChevronLeft aria-hidden className="size-7" /></button>
+          <span className="min-w-24 text-center text-base font-semibold tabular-nums text-ink sm:text-xl">{i + 1} / {SLIDES.length}<span className="hidden sm:inline"> · {NAMES[i]}</span></span>
+          <button className={nav} onClick={() => step(1)} disabled={i === last} aria-label="Próximo slide"><ChevronRight aria-hidden className="size-7" /></button>
         </div>
-        <button className="text-sm text-slate-400 underline" onClick={fullscreen}>Tela cheia</button>
+        <button className="inline-flex items-center gap-2 rounded text-base font-medium text-ink underline" onClick={fullscreen}><Maximize2 aria-hidden className="size-4" />Tela cheia</button>
       </footer>
     </div>
   );

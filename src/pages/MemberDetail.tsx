@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { addMonths, dateBR, monthLong, monthShort, tickBRL } from '../components/format';
-import { Alert, BRLTooltip, Card, Empty, Loading, PageHeader, Stat, Table } from '../components/ui';
+import { Alert, BRLTooltip, CHART, Card, Empty, Loading, PageHeader, Stat, Table } from '../components/ui';
 import { listAliases, listDues, listMembers, listMonths, listReceipts } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { canonicalSlug, memberStats } from '../domain/memberStats';
@@ -33,10 +33,10 @@ export default function MemberDetail() {
   return (
     <>
       <PageHeader title={data.name} sub={<><Link className="text-accent underline" to="/socios">Sócios</Link> · últimos {window.length} meses importados</>} />
-      <div className="mb-4 grid grid-cols-2 gap-4 rounded-xl border border-line bg-white p-4 shadow-card sm:grid-cols-3">
+      <div className="mb-5 grid grid-cols-2 gap-5 rounded-[var(--radius-card)] border border-line bg-white p-5 shadow-card sm:p-6 sm:grid-cols-3">
         <Stat label="Total no período" cents={s.totalCents} />
-        <div><p className="text-xs font-medium uppercase tracking-wide text-muted">Última contribuição</p><p className="mt-1 text-2xl font-semibold">{s.lastDate ? dateBR(s.lastDate) : '—'}</p></div>
-        <div><p className="text-xs font-medium uppercase tracking-wide text-muted">Meses sem contribuição</p><p className="mt-1 text-2xl font-semibold">{s.monthsWithout.length} de {window.length}</p></div>
+        <div><p className="text-sm text-muted">Última contribuição</p><p className="mt-1 text-2xl font-semibold tracking-tight">{s.lastDate ? dateBR(s.lastDate) : '—'}</p></div>
+        <div><p className="text-sm text-muted">Meses sem contribuição</p><p className="mt-1 text-2xl font-semibold tracking-tight">{s.monthsWithout.length} de {window.length}</p></div>
       </div>
       <div className="space-y-4">
         {data.duesItems.length > 0 && (
@@ -54,11 +54,11 @@ export default function MemberDetail() {
           <div role="img" aria-label="Gráfico de barras da contribuição mensal" className="h-64 w-full">
             <ResponsiveContainer>
               <BarChart data={monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: '#475569' }} interval="preserveStartEnd" minTickGap={16} />
-                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: '#475569' }} width={80} />
-                <Tooltip content={<BRLTooltip labelFmt={monthLong} />} cursor={{ fill: '#f1f5f9' }} />
-                <Bar dataKey="Contribuição" fill="#0f766e" radius={[3, 3, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} interval="preserveStartEnd" minTickGap={16} />
+                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} width={80} />
+                <Tooltip content={<BRLTooltip labelFmt={monthLong} />} cursor={{ fill: CHART.cursor }} />
+                <Bar dataKey="Contribuição" fill={CHART.accent} radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -68,11 +68,11 @@ export default function MemberDetail() {
             <div role="img" aria-label="Gráfico de barras por categoria" style={{ height: 48 + cats.length * 36 }} className="w-full">
               <ResponsiveContainer>
                 <BarChart data={cats} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
-                  <XAxis type="number" tickFormatter={tickBRL} tick={{ fontSize: 12, fill: '#475569' }} />
-                  <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 12, fill: '#475569' }} />
-                  <Tooltip content={<BRLTooltip />} cursor={{ fill: '#f1f5f9' }} />
-                  <Bar dataKey="Total" fill="#0f766e" radius={[0, 3, 3, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={CHART.grid} />
+                  <XAxis type="number" tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} />
+                  <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 12, fill: CHART.tick }} />
+                  <Tooltip content={<BRLTooltip />} cursor={{ fill: CHART.cursor }} />
+                  <Bar dataKey="Total" fill={CHART.accent} radius={[0, 3, 3, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

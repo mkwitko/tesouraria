@@ -3,12 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import { CashboxSelect } from '../components/CashboxSelect';
 import { dateBR } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Empty, Loading, MonthSelect, PageHeader, Table, field } from '../components/ui';
+import { Alert, Card, Empty, Loading, PageHeader, Table, field } from '../components/ui';
 import { listCashboxes, listMonths, listReceipts, setManualCashbox } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 
 export default function Receipts() {
-  const [sp, setSp] = useSearchParams();
+  const [sp] = useSearchParams();
   const months = useAsync(listMonths);
   const list = months.data?.map(m => m.month) ?? [];
   const month = sp.get('month') ?? list[list.length - 1];
@@ -29,7 +29,7 @@ export default function Receipts() {
   }
   return (
     <>
-      <PageHeader title="Receitas" sub="Itens dos recibos do mês. A troca de caixa é manual e preservada nas reimportações." actions={<MonthSelect months={list} value={month} onChange={m => setSp({ month: m })} />} />
+      <PageHeader title="Receitas" sub="Itens dos recibos do mês. A troca de caixa é manual e preservada nas reimportações." />
       <Card>
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <label className="text-sm font-medium">Categoria<select className={`${field} mt-1 w-auto`} value={cat} onChange={e => setCat(e.target.value)}><option value="">Todas</option>{cats.map(c => <option key={c}>{c}</option>)}</select></label>

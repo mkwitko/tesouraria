@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dateBR, monthLong, monthShort, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, BRLTooltip, Card, Empty, Loading, PageHeader, Table, btnGhost, btnPrimary, field } from '../components/ui';
+import { Alert, BRLTooltip, CHART, Card, Empty, Loading, PageHeader, Table, btnGhost, btnPrimary, field, pill } from '../components/ui';
 import { deleteForecastItem, getHealthSettings, listForecastItems, listMonths, saveForecastItem } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { monthHealth } from '../domain/health';
@@ -13,7 +13,7 @@ import type { ForecastItem } from '../domain/types';
 const HORIZON = 12;
 const SC = ['conservador', 'base', 'otimista'] as const;
 const LABEL = { conservador: 'Conservador', base: 'Base', otimista: 'Otimista' };
-const COLOR = { conservador: '#b91c1c', base: '#0f766e', otimista: '#1d4ed8' };
+const COLOR = { conservador: CHART.red, base: CHART.accent, otimista: CHART.blue };
 
 export default function Projection() {
   const { data, error, loading, reload } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), listForecastItems()]));
@@ -43,7 +43,7 @@ export default function Projection() {
       <div className="space-y-4">
         <Card title="Saldo projetado" note="Soma de contas (custódia). A linha tracejada é a meta de reserva.">
           <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Cenário em destaque">
-            {SC.map(n => <button key={n} aria-pressed={sel === n} onClick={() => setSel(n)} className={`${btnGhost} ${sel === n ? 'border-accent bg-accent-soft text-accent-strong' : ''}`}>{LABEL[n]}</button>)}
+            {SC.map(n => <button key={n} aria-pressed={sel === n} onClick={() => setSel(n)} className={pill(sel === n)}>{LABEL[n]}</button>)}
           </div>
           {fixedAvg <= 0 ? <Alert tone="warn">Sem despesa fixa média no histórico: a meta de reserva não pode ser calculada.</Alert> : (
             <p className="mb-3 text-sm">
@@ -54,12 +54,12 @@ export default function Projection() {
           <div role="img" aria-label="Gráfico de linhas do saldo projetado por cenário" className="h-72 w-full">
             <ResponsiveContainer>
               <LineChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: '#475569' }} interval="preserveStartEnd" />
-                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: '#475569' }} width={80} domain={[(min: number) => Math.min(min, goal), (max: number) => Math.max(max, goal)]} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} interval="preserveStartEnd" />
+                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} width={80} domain={[(min: number) => Math.min(min, goal), (max: number) => Math.max(max, goal)]} />
                 <Tooltip content={<BRLTooltip labelFmt={monthLong} />} />
                 <Legend />
-                {fixedAvg > 0 && <ReferenceLine y={goal} stroke="#0f172a" strokeDasharray="6 4" label={{ value: 'Meta', position: 'insideTopRight', fontSize: 12, fill: '#0f172a' }} />}
+                {fixedAvg > 0 && <ReferenceLine y={goal} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: 'Meta', position: 'insideTopRight', fontSize: 12, fill: CHART.ink }} />}
                 {SC.map(n => <Line key={n} type="monotone" dataKey={LABEL[n]} stroke={COLOR[n]} strokeWidth={sel === n ? 3 : 1.5} strokeOpacity={sel === n ? 1 : 0.55} dot={false} isAnimationActive={false} />)}
               </LineChart>
             </ResponsiveContainer>
