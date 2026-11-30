@@ -20,3 +20,6 @@ Sem portal individual de membros. Contribuições individuais restritas e export
 Preferência inicial React/TypeScript, Node/Fastify, PostgreSQL, condicionada à inspeção. RBAC deny-by-default; validação na fronteira; testes unitários, integração, contrato e E2E. Sem dependência paga sem justificar custo. Mobile-first, acessível, pt-BR. Definition of Done: critérios cobertos, lint/typecheck/build/testes passando, segurança/auditoria revisadas, docs atualizados e evidências no relatório.
 
 Não executar pagamentos, transferências bancárias, mensagens em massa, operações em produção ou exclusões irreversíveis. Perguntar se faltar decisão que altere regras financeiras, privacidade ou permissões.
+
+## Rumo atual
+O MVP é um painel somente leitura sobre exportações do Real Valor (ADR-007: `docs/architecture/adr/007-painel-somente-leitura-firebase.md`; design: `docs/superpowers/specs/2026-11-30-painel-tesouraria-design.md`). Os invariantes acima valem, exceto os de workflows de aprovação, transferência interna/Feirinha→Núcleo e ledger próprio com estorno, que não se aplicam ao MVP (o sistema não movimenta nem escritura).
