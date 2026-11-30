@@ -80,7 +80,7 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
   const fromR = !input.receipts, fromE = !input.expenses;
   let b = input;
   if (cur) {
-    const unconfirmed = replacedSources(input.sources, cur.sourceHashes).filter(f => !overrides.some(o => o.kind === f.kind && o.reason === 'substitui-arquivo'));
+    const unconfirmed = replacedSources(input.sources, cur.sourceHashes).filter(f => !overrides.some(o => o.kind === f.kind && (o.reason === 'substitui-arquivo' || (f.kind === 'balancete' && o.reason === 'previo-sobre-final')))); // prévio sobre final já confirma a troca do balancete
     if (unconfirmed.length) throw new Error(`O mês já tem ${unconfirmed.map(f => f.kind).join(', ')} importado; confirme a substituição para trocar o arquivo`);
   }
   if (!b.balancete || !b.receipts || !b.expenses) {

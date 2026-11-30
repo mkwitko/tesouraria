@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, readableError } from './coverage';
+import { cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, readableError, readableLoadError, readableWarning } from './coverage';
 import type { ParsedFile } from './bundle';
 
 describe('confirmations (substituição em mês gravado)', () => {
@@ -23,8 +23,8 @@ describe('confirmations (substituição em mês gravado)', () => {
     expect(c[1].text).toContain('as despesas (R$ 70) não conferem com o balancete (R$ 50)');
   });
   it('balancete prévio sobre final pede confirmação', () => {
-    const c = confirmations(B({ sources: [src('balancete', 'b0')], balancete: { month: '2026-10', preliminary: true, totalReceitasCents: 100, totalDespesasCents: 50 } }), fin, {}, brl);
-    expect(c.map(x => x.reason)).toEqual(['previo-sobre-final']);
+    const c = confirmations(B({ sources: [src('balancete', 'b9')], balancete: { month: '2026-10', preliminary: true, totalReceitasCents: 100, totalDespesasCents: 50 } }), fin, {}, brl);
+    expect(c.map(x => [x.kind, x.reason])).toEqual([['balancete', 'previo-sobre-final']]); // um aviso só: o de prévio já diz que o final será substituído
   });
 });
 
@@ -107,5 +107,18 @@ describe('missingLine e readableError', () => {
     expect(readableError('Balancete: soma das receitas (1) difere do total (2)').text).toBe('Os totais do arquivo não fecham entre si.');
     expect(readableError('Data inválida: "x"').text).toMatch(/data ou um valor/);
     expect(readableError('qualquer coisa').fix).toMatch(/Exporte de novo/);
+  });
+});
+
+describe('readableWarning e readableLoadError', () => {
+  const brl = (c: number) => `R$ ${c / 100}`;
+  it('converte centavos em reais e tira o jargão', () => {
+    expect(readableWarning('forma de pagamento: recibo R1 soma 30000 ≠ total 35000 (centavos)', brl)).toBe('Recibo R1: as formas somam R$ 300, mas o total é R$ 350.');
+    expect(readableWarning('forma de pagamento: despesa D1 soma 5 ≠ valor 7 (centavos)', brl)).toBe('Despesa D1: as formas somam R$ 0.05, mas o valor é R$ 0.07.');
+    expect(readableWarning('forma de pagamento: recibo R2 ausente no relatório', brl)).toBe('Recibo R2 ausente no relatório.');
+  });
+  it('falha de permissão vs. conexão', () => {
+    expect(readableLoadError('Missing or insufficient permissions.')).toMatch(/permissão/);
+    expect(readableLoadError('Failed to get documents')).toMatch(/conexão/);
   });
 });

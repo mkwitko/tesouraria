@@ -138,3 +138,14 @@ export function readableError(message: string): { text: string; fix: string } {
   if (/não reconhecida|sem aba/.test(message)) return { text: 'Esta planilha não parece um relatório do Real Valor.', fix: 'Confira se escolheu o arquivo certo.' };
   return { text: 'Não foi possível ler o arquivo.', fix: AGAIN };
 }
+
+/** Aviso da forma de pagamento em linguagem do tesoureiro, com valores em reais (os avisos do leitor vêm em centavos). */
+export function readableWarning(w: string, brl: (cents: number) => string): string {
+  const t = w.replace(/^forma de pagamento: /, '');
+  const sum = /^(recibo|despesa) (\S+) soma (-?\d+) ≠ (?:total|valor) (-?\d+) \(centavos\)$/.exec(t);
+  if (sum) return `${sum[1] === 'recibo' ? 'Recibo' : 'Despesa'} ${sum[2]}: as formas somam ${brl(Number(sum[3]))}, mas o ${sum[1] === 'recibo' ? 'total' : 'valor'} é ${brl(Number(sum[4]))}.`;
+  return t.charAt(0).toUpperCase() + t.slice(1) + '.';
+}
+
+/** Motivo de falha de leitura do Firestore sem jargão (a mensagem técnica não vai para a tela). */
+export const readableLoadError = (message: string) => (/permission|insufficient/i.test(message) ? 'esta conta não tem permissão de leitura' : 'verifique a conexão e tente de novo');

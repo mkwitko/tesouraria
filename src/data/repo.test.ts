@@ -274,13 +274,16 @@ describe('repo (emulador)', () => {
 
     it('balancete prévio sobre final só com substituição confirmada, que fica registrada', async () => {
       await saveMonthBundle(bundle(), sum());
-      const pre = only({ balancete: { ...bal, preliminary: true } });
-      await expect(saveMonthBundle(pre, meta({ balancete: 'b2' }))).rejects.toThrow(/prévio/);
+      // o prévio é sempre outro arquivo (hash diferente do final gravado)
+      const pre = only({ balancete: { ...bal, preliminary: true }, sources: [{ name: 'Balancete prévio.pdf', sha256: 'b2', kind: 'balancete', month: null, buf: new ArrayBuffer(0) }] });
+      await expect(saveMonthBundle(pre, meta({ balancete: 'b2' }))).rejects.toThrow(/confirme a substituição|prévio/);
+      await expect(saveMonthBundle({ ...pre, sources: [] }, meta({ balancete: 'b2' }))).rejects.toThrow(/prévio/);
       const ov = [{ kind: 'balancete', reason: 'previo-sobre-final', at: '2026-11-20T00:00:00Z' }];
       await saveMonthBundle(pre, meta({ balancete: 'b2' }), ov);
       const m = (await getMonth('2026-10'))!;
       expect(m.balancete.preliminary).toBe(true);
       expect(m.overrides).toEqual(ov);
+      expect(m.sourceHashes.balancete).toBe('b2');
       expect((await listReceipts({ month: '2026-10' })).map(r => r.number)).toEqual(['R1']);
       await reapplyAllRules();
       expect((await getMonth('2026-10'))!.overrides).toEqual(ov);
