@@ -74,3 +74,13 @@ describe('pagamentos e mensalidades', () => {
     expect(m.size).toBe(1);
   });
 });
+
+describe('balancete prévio sobre final', () => {
+  const pre = { month: '2026-11', preliminary: true } as Balancete;
+  const b = (bal_: Balancete) => ({ month: bal_.month, balancete: bal_, receipts: [], expenses: [], attachments: [], problems: [], warnings: [] });
+  it('bloqueia prévio quando o mês já é final; final sobre prévio e prévio sobre prévio passam', () => {
+    expect(importBlockers(b(pre), 0, new Set(['2026-11'])).join()).toMatch(/prévio/);
+    expect(importBlockers(b(pre), 0, new Set())).toEqual([]);
+    expect(importBlockers(b({ month: '2026-11' } as Balancete), 0, new Set(['2026-11']))).toEqual([]);
+  });
+});

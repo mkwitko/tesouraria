@@ -46,26 +46,27 @@ const itemKeys = (items: Receipt['items']) => {
 };
 
 // preserva a caixa manual de itens já gravados, casando pela chave estável (não pela posição)
-function keepManual(r: Receipt, old?: Receipt): Receipt {
+function keepManual(r: Receipt, old: Receipt | undefined, keepPay: boolean): Receipt {
   if (!old) return r;
   const prev = new Map(itemKeys(old.items).map((k, j) => [k, old.items[j]]));
   const keys = itemKeys(r.items);
   return { ...r, items: r.items.map((i, k) => {
     const o = prev.get(keys[k]);
     return o?.manualCashbox ? { ...i, cashboxId: o.cashboxId, manualCashbox: true } : i;
-  }), ...(!r.payments && old.payments && { payments: old.payments }) };
+  }), ...(keepPay && !r.payments && old.payments && old.totalCents === r.totalCents && { payments: old.payments }) };
 }
 
 export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Promise<void> {
   if (!b.balancete || !b.receipts || !b.expenses) throw new Error('Pacote incompleto (balancete, receitas e despesas são obrigatórios): não é possível gravar o mês');
+  if (b.balancete.preliminary && (await getMonth(b.month)) && !(await getMonth(b.month))!.balancete.preliminary) throw new Error('O mês já tem balancete final; um balancete prévio não pode substituí-lo');
   const { rules, defaultId } = await cashboxConfig();
   const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
   const oldE = new Map((await Promise.all((b.expenses ?? []).map(e => getDoc(doc(db, 'expenses', e.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Expense]));
   const merged = applyRules(
-    (b.receipts ?? []).map(r => keepManual(r, oldR.get(r.number))),
+    (b.receipts ?? []).map(r => keepManual(r, oldR.get(r.number), !b.pagamentos)),
     (b.expenses ?? []).map(e => {
       const o = oldE.get(e.number);
-      const kept = !e.payments && o?.payments && o.cents === e.cents ? { ...e, payments: o.payments } : e; // reimportação sem relatório de formas preserva as formas já gravadas
+      const kept = !b.pagamentos && !e.payments && o?.payments && o.cents === e.cents ? { ...e, payments: o.payments } : e; // reimportação sem relatório de formas preserva as formas já gravadas
       return o?.manualCashbox && o.cents === e.cents ? { ...kept, cashboxId: o.cashboxId, manualCashbox: true } : kept;
     }),
     rules, defaultId,
@@ -189,10 +190,13 @@ export const listDuesMonthly = () => all<DuesMonthly>('duesMonthly').then(a => a
 
 /** Grava mensalidades: troca os itens dos sócios do arquivo nos meses cobertos e recalcula os agregados desses meses. */
 export async function saveDues(inc: DuesImport, now = new Date().toISOString()): Promise<void> {
-  const merged = mergeDues(await listDues(), inc, now);
+  const before = await listDues();
+  const merged = mergeDues(before, inc, now);
   const agg = duesMonthly(merged, inc.months);
+  const same = (a?: DuesDoc, b?: DuesDoc) => !!a && !!b && JSON.stringify(a.items) === JSON.stringify(b.items) && a.name === b.name;
   await commit([
-    ...[...inc.members.keys()].map(slug => (w: WriteBatch) => w.set(doc(db, 'dues', slug), merged[slug])),
+    ...Object.keys(before).filter(s => !merged[s]).map(slug => (w: WriteBatch) => w.delete(doc(db, 'dues', slug))), // arquivo é a fonte completa dos meses cobertos
+    ...Object.keys(merged).filter(s => inc.members.has(s) || !same(before[s], merged[s])).map(slug => (w: WriteBatch) => w.set(doc(db, 'dues', slug), merged[slug])),
     ...agg.map(a => (w: WriteBatch) => w.set(doc(db, 'duesMonthly', a.month), a)),
   ]);
 }

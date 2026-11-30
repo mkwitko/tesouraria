@@ -2,10 +2,15 @@ import type { Cents, DuesDoc, DuesItem, DuesMonthly, Month } from './types';
 
 export interface DuesImport { months: Month[]; members: Map<string, { name: string; items: DuesItem[] }>; totals: { expectedCents: Cents; paidCents: Cents; openCents: Cents } }
 
-/** Troca os itens de cada sócio do arquivo só nos meses cobertos; demais sócios e meses ficam intactos. */
+/** O arquivo é a fonte completa dos meses cobertos: troca os itens de todos os sócios nesses meses (ausentes do arquivo perdem os itens; doc sem itens some). Meses fora do período ficam intactos. */
 export function mergeDues(existing: Record<string, DuesDoc>, inc: DuesImport, now: string): Record<string, DuesDoc> {
   const covered = new Set(inc.months);
-  const out: Record<string, DuesDoc> = { ...existing };
+  const out: Record<string, DuesDoc> = {};
+  for (const [slug, d] of Object.entries(existing)) {
+    if (inc.members.has(slug)) { out[slug] = d; continue; }
+    const items = d.items.filter(i => !covered.has(i.month));
+    if (items.length) out[slug] = items.length === d.items.length ? d : { ...d, items, updatedAt: now };
+  }
   for (const [slug, m] of inc.members) {
     const keep = (existing[slug]?.items ?? []).filter(i => !covered.has(i.month));
     out[slug] = { name: m.name, items: [...keep, ...m.items].sort((a, b) => a.month.localeCompare(b.month)), updatedAt: now };

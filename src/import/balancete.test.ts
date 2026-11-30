@@ -34,6 +34,8 @@ describe('parseBalanceteText', () => {
   it('lê cabeçalho, linhas, totais e contas', () => {
     const b = parseBalanceteText(lines);
     expect(b.month).toBe('2026-10');
+    expect(b.preliminary).toBe(true);
+    expect(parseBalanceteText(['BALANCETE', ...lines.slice(1)]).preliminary).toBeUndefined();
     expect(b.openingCents).toBe(100000);
     expect(b.lines).toHaveLength(5);
     expect(b.lines[0]).toEqual({ code: '1.1.1.01', name: 'Receitas de Associados', level: 4, kind: 'receita', cents: 30000 });

@@ -24,6 +24,7 @@ export function parseBalanceteText(input: string[]): Balancete {
   const mm = hi >= 0 ? /^(\S+)\s+de\s+(\d{4})$/i.exec(lines[hi + 1] ?? '') : null;
   const mi = mm ? MONTHS.indexOf(plain(mm[1])) : -1;
   if (!mm || mi < 0) throw new Error('Balancete: mês não encontrado no título');
+  const preliminary = /PR[ÉE]VIO/i.test(lines[hi]);
   const month = `${mm[2]}-${String(mi + 1).padStart(2, '0')}`;
 
   let opening: Cents | null = null, totalR: Cents | null = null, totalD: Cents | null = null, result: Cents | null = null, total: Cents | null = null;
@@ -64,5 +65,5 @@ export function parseBalanceteText(input: string[]): Balancete {
   const accSum = accounts.reduce((s, a) => s + a.cents, 0);
   if (accSum !== total) throw new Error(`Balancete: soma das contas (${accSum}) difere do total (${total})`);
 
-  return { month, openingCents: opening, lines: bal, totalReceitasCents: totalR, totalDespesasCents: totalD, resultCents: result, accounts, totalAccountsCents: total };
+  return { month, openingCents: opening, lines: bal, totalReceitasCents: totalR, totalDespesasCents: totalD, resultCents: result, accounts, totalAccountsCents: total, ...(preliminary && { preliminary }) };
 }

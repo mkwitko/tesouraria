@@ -55,3 +55,14 @@ it('readWorkbook detecta tipo pela aba', () => {
   expect(w.kind).toBe('receitas');
   expect(w.rows).toHaveLength(rows.length);
 });
+
+describe('sniffFile', () => {
+  it('forma de pagamento com nome de receitas: conteúdo vence e mês vem do título', async () => {
+    const { sniffFile } = await import('./parseFile');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['ENT'], ['RELATÓRIO POR FORMA DE PAGAMENTO'], ['Novembro/2026']]), 'Rel');
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    expect(await sniffFile(new File([buf], 'Receitas.xlsx'))).toEqual({ kind: 'pagamentos', month: '2026-11' });
+    expect(await sniffFile(new File([new ArrayBuffer(3)], 'Despesas Outubro 2026.xlsx'))).toEqual({ kind: 'despesas', month: '2026-10' });
+  });
+});

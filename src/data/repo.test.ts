@@ -146,4 +146,41 @@ describe('repo (emulador)', () => {
     expect(agg.map(a => [a.month, a.openCents, a.membersWithOpen])).toEqual([['2026-09', 0, 0], ['2026-10', 0, 0]]);
     expect(JSON.stringify(agg)).not.toContain('ana');
   });
+
+  it('reimportação com total do recibo alterado ou com relatório de formas descarta formas antigas', async () => {
+    const b0 = bundle();
+    b0.receipts![0].payments = [{ method: 'PIX', cents: 30000 }];
+    await saveMonthBundle(b0, sum());
+    const b1 = bundle();
+    b1.receipts![0].totalCents = 31000; b1.receipts![0].items[0].cents = 11000;
+    await saveMonthBundle(b1, sum());
+    expect((await listReceipts({ month: '2026-10' }))[0].payments).toBeUndefined();
+    const b2 = bundle();
+    b2.receipts![0].payments = [{ method: 'PIX', cents: 30000 }];
+    await saveMonthBundle(b2, sum());
+    const b3 = bundle(); // com pagamentos no pacote, recibo sem formas não herda as antigas
+    b3.pagamentos = { month: '2026-10', receitas: [], despesas: [] };
+    await saveMonthBundle(b3, sum());
+    expect((await listReceipts({ month: '2026-10' }))[0].payments).toBeUndefined();
+  });
+
+  it('saveDues remove sócio ausente do arquivo nos meses cobertos e apaga doc vazio', async () => {
+    const item = (month: string) => ({ month, charge: 'M', origin: 'Mensalidade', installment: '', cents: 100, paidCents: 0, openCents: 100, status: 'x' });
+    const inc = (slugs: string[], months: string[]) => ({ months, members: new Map(slugs.map(s => [s, { name: s, items: months.map(item) }])), totals: { expectedCents: 0, paidCents: 0, openCents: 0 } });
+    await saveDues(inc(['a', 'b'], ['2026-10']), 't1');
+    await saveDues(inc(['a'], ['2026-10']), 't2');
+    expect(Object.keys(await listDues())).toEqual(['a']);
+    expect((await listDuesMonthly())[0]).toMatchObject({ month: '2026-10', openCents: 100, membersWithOpen: 1 });
+  });
+
+  it('balancete prévio não substitui mês final; final substitui prévio', async () => {
+    await saveMonthBundle(bundle(), sum());
+    const pre = bundle(); pre.balancete = { ...bal, preliminary: true };
+    await expect(saveMonthBundle(pre, sum())).rejects.toThrow(/prévio/);
+    expect((await getMonth('2026-10'))!.balancete.preliminary).toBeUndefined();
+    await wipe(); await seedDefaults();
+    await saveMonthBundle(pre, { ...sum(), balancete: pre.balancete });
+    await saveMonthBundle(bundle(), sum());
+    expect((await getMonth('2026-10'))!.balancete.preliminary).toBeUndefined();
+  });
 });

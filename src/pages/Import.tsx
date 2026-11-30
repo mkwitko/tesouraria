@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { filesEnabled, uploadFile } from '../data/files';
-import { listDuesMonthly, listMembers, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
+import { listAliases, listDuesMonthly, listMembers, listMonths, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
 import type { DuesImport } from '../domain/dues';
 import { buildMonthSummary } from '../domain/summary';
 import { groupFilesByMonth, importBlockers, type MonthBundle, type ParsedFile } from '../import/bundle';
-import { bundleChecklist, STATE_TEXT } from '../import/checklist';
-import { mimeOf, parseFile } from '../import/parseFile';
+import { bundleChecklist, splitErrors, STATE_TEXT, type ReadError } from '../import/checklist';
+import { mimeOf, parseFile, sniffFile } from '../import/parseFile';
 
 const monthOptions = () => {
   const now = new Date();
@@ -21,7 +21,7 @@ type Result = { ok: boolean; text: string };
 
 export default function Import() {
   const [files, setFiles] = useState<ParsedFile[]>([]);
-  const [errors, setErrors] = useState<{ name: string; message: string }[]>([]); // erros de leitura (removíveis)
+  const [errors, setErrors] = useState<ReadError[]>([]); // erros de leitura (removíveis)
   const [override, setOverride] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Record<string, boolean | undefined>>({});
   const [reading, setReading] = useState(false);
@@ -35,18 +35,21 @@ export default function Import() {
   const loadLastDues = () => listDuesMonthly().then(a => setLastDues(a.length ? { from: a[0].month, to: a[a.length - 1].month } : null)).catch(() => setLastDues(null));
   useEffect(() => { void loadLastDues(); }, []);
   const duesFiles = files.filter(f => f.kind === 'mensalidades');
-  useEffect(() => { if (duesFiles.length && !knownMembers) listMembers().then(m => setKnownMembers(new Set(m.map(x => x.slug)))).catch(() => setKnownMembers(new Set())); }, [duesFiles.length, knownMembers]);
+  useEffect(() => { if (duesFiles.length && !knownMembers) Promise.all([listMembers(), listAliases()]).then(([m, al]) => setKnownMembers(new Set([...m.map(x => x.slug), ...Object.keys(al)]))).catch(() => setKnownMembers(new Set())); }, [duesFiles.length, knownMembers]);
 
   const bundles = useMemo(() => [...groupFilesByMonth(files.map(f => (override[f.sha256] ? { ...f, month: override[f.sha256] } : f))).values()].sort((a, b) => a.month.localeCompare(b.month)), [files, override]);
-  const blocked = (b: MonthBundle) => importBlockers(b, errors.length).length > 0;
+  const [finals, setFinals] = useState<Set<string>>(new Set()); // meses já gravados com balancete final
+  const loadFinals = () => listMonths().then(ms => setFinals(new Set(ms.filter(m => !m.balancete.preliminary).map(m => m.month)))).catch(() => undefined);
+  useEffect(() => { void loadFinals(); }, []);
+  const blocked = (b: MonthBundle) => importBlockers(b, errors.length, finals).length > 0;
   const isOn = (b: MonthBundle) => !blocked(b) && (selected[b.month] ?? b.problems.length === 0);
   const chosen = bundles.filter(isOn);
 
   async function add(list: FileList | File[]) {
     setReading(true);
-    const ok: ParsedFile[] = [], bad: { name: string; message: string }[] = [];
+    const ok: ParsedFile[] = [], bad: ReadError[] = [];
     for (const f of Array.from(list)) {
-      try { ok.push(await parseFile(f)); } catch (e) { bad.push({ name: f.name, message: (e as Error).message.slice(0, 120) }); }
+      try { ok.push(await parseFile(f)); } catch (e) { bad.push({ name: f.name, message: (e as Error).message.slice(0, 120), ...(await sniffFile(f)) }); }
     }
     setFiles(prev => { const seen = new Set(prev.map(p => p.sha256)); return [...prev, ...ok.filter(o => !seen.has(o.sha256) && seen.add(o.sha256))]; });
     setErrors(prev => [...prev, ...bad]);
@@ -74,6 +77,7 @@ export default function Import() {
           if (fail) text += ` ${fail} arquivo(s) não foram enviados ao armazenamento.`;
         } else text += ' Arquivos não enviados: armazenamento de documentos não configurado.';
         setResults(r => ({ ...r, [b.month]: { ok: true, text } }));
+        void loadFinals();
       } catch (e) {
         setResults(r => ({ ...r, [b.month]: { ok: false, text: `Falha: ${(e as Error).message.slice(0, 120)}` } }));
       }
@@ -107,7 +111,12 @@ export default function Import() {
       {errors.length > 0 && (
         <div role="alert" className="rounded border border-red-500 bg-red-50 p-2 text-sm">
           <p className="font-medium">Remova ou corrija os arquivos com erro para continuar</p>
-          <ul className="mt-1 space-y-1">{errors.map((e, i) => <li key={i} className="flex items-center justify-between gap-2"><span>{e.name}: {e.message}</span><button className="shrink-0 rounded border border-slate-500 px-2" onClick={() => setErrors(x => x.filter((_, j) => j !== i))}>Remover</button></li>)}</ul>
+          {([['Arquivos com erro de leitura (mês identificado)', splitErrors(errors).withMonth], ['Arquivos não reconhecidos (sem mês identificado)', splitErrors(errors).unplaced]] as const).map(([title, list]) => list.length > 0 && (
+            <div key={title} className="mt-1">
+              <p className="font-medium">{title}</p>
+              <ul className="space-y-1">{list.map(e => <li key={e.name + e.message} className="flex items-center justify-between gap-2"><span>{e.name}{e.month ? ` (${e.month})` : ''}: {e.message}</span><button className="shrink-0 rounded border border-slate-500 px-2" onClick={() => setErrors(x => x.filter(y => y !== e))}>Remover</button></li>)}</ul>
+            </div>
+          ))}
         </div>
       )}
       {files.length > 0 && (
@@ -148,7 +157,7 @@ export default function Import() {
                     </td>
                     <td className="p-2">{xr === undefined ? '—' : <><Money cents={xr} /> / {b.balancete ? <Money cents={b.balancete.totalReceitasCents} /> : '—'} {b.balancete && (xr === b.balancete.totalReceitasCents ? <span aria-label="confere">✓</span> : <span role="img" aria-label="não confere">⚠</span>)}</>}</td>
                     <td className="p-2">{xd === undefined ? '—' : <><Money cents={xd} /> / {b.balancete ? <Money cents={b.balancete.totalDespesasCents} /> : '—'} {b.balancete && (xd === b.balancete.totalDespesasCents ? <span aria-label="confere">✓</span> : <span role="img" aria-label="não confere">⚠</span>)}</>}</td>
-                    <td className="p-2">{b.problems.length ? <ul className="list-disc pl-4">{b.problems.map(p => <li key={p}>{p}</li>)}</ul> : 'Nenhum'}{b.warnings.length > 0 && <details className="mt-1 text-amber-900"><summary>Avisos ({b.warnings.length})</summary><ul className="list-disc pl-4">{b.warnings.slice(0, 20).map(w => <li key={w}>{w}</li>)}{b.warnings.length > 20 && <li>… e mais {b.warnings.length - 20}</li>}</ul></details>}{b.balancete?.preliminary && <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">prévio</span> mês aberto: a reimportação do balancete final substitui.</p>}{r && <p role="status" className={r.ok ? 'text-green-800' : 'text-red-800'}>{r.text}</p>}</td>
+                    <td className="p-2">{b.problems.length ? <ul className="list-disc pl-4">{b.problems.map(p => <li key={p}>{p}</li>)}</ul> : 'Nenhum'}{importBlockers(b, 0, finals).filter(x => /prévio/.test(x)).map(x => <p key={x} role="alert" className="mt-1 font-semibold text-red-800">Bloqueado: {x}.</p>)}{b.warnings.length > 0 && <details className="mt-1 text-amber-900"><summary>Avisos ({b.warnings.length})</summary><ul className="list-disc pl-4">{b.warnings.slice(0, 20).map(w => <li key={w}>{w}</li>)}{b.warnings.length > 20 && <li>… e mais {b.warnings.length - 20}</li>}</ul></details>}{b.balancete?.preliminary && <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">prévio</span> mês aberto: a reimportação do balancete final substitui.</p>}{r && <p role="status" className={r.ok ? 'text-green-800' : 'text-red-800'}>{r.text}</p>}</td>
                   </tr>
                 );
               })}

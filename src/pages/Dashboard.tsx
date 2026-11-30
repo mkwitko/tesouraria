@@ -25,7 +25,7 @@ export default function Dashboard() {
       return { month: m.month, Receitas: h.ownReceitaCents, Despesas: h.ownDespesaCents };
     });
     const mismatches = months.filter(m => !m.check.receitasMatch || !m.check.despesasMatch);
-    return { last, health, series, mismatches, goal: settings.reserveMonths, cashboxes: cashboxBalances(months, boxes), dues: dues.at(-1) };
+    return { last, health, series, mismatches, goal: settings.reserveMonths, cashboxes: cashboxBalances(months, boxes), dues: dues.find(d => d.month === last.month) ?? dues.at(-1) };
   }, [data]);
 
   if (!data || !view) return <><PageHeader title="Painel" /><Loading loading={loading} error={error} />{data && <Empty />}</>;

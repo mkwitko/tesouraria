@@ -21,6 +21,15 @@ function predominant(items: { month: Month }[]): Month | null {
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+/** Mês no nome do arquivo: "Outubro 2026", "outubro de 2026" ou "2026-10". */
+export function monthFromName(name: string): Month | null {
+  const p = plain(name);
+  const m = new RegExp(`(${MONTHS.join('|')})\\s+(?:de\\s+)?(\\d{4})`).exec(p);
+  if (m) return `${m[2]}-${String(MONTHS.indexOf(m[1]) + 1).padStart(2, '0')}`;
+  const iso = /(?:^|\D)(20\d{2})-(0[1-9]|1[0-2])(?:\D|$)/.exec(p);
+  return iso ? `${iso[1]}-${iso[2]}` : null;
+}
+
 function detectMonth(f: ParsedFile): Month | null {
   if (f.month) return f.month;
   switch (f.kind) {
@@ -29,10 +38,7 @@ function detectMonth(f: ParsedFile): Month | null {
     case 'mensalidades': return null;
     case 'receitas': case 'despesas': return predominant((f.data as { month: Month }[] | undefined) ?? []);
     case 'ofx': return (f.data as { start?: string } | undefined)?.start?.slice(0, 7) ?? null;
-    case 'anexo': {
-      const m = new RegExp(`(${MONTHS.join('|')})\\s+(?:de\\s+)?(\\d{4})`).exec(plain(f.name));
-      return m ? `${m[2]}-${String(MONTHS.indexOf(m[1]) + 1).padStart(2, '0')}` : null;
-    }
+    case 'anexo': return monthFromName(f.name);
   }
 }
 
@@ -70,8 +76,10 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
 }
 
 /** Motivos que impedem gravar o mês (lista vazia = pode importar). `parseErrors` = arquivos que falharam na leitura. */
-export function importBlockers(b: MonthBundle, parseErrors: number): string[] {
+/** `finalMonths` = meses já gravados com balancete final (um prévio não pode substituí-los). */
+export function importBlockers(b: MonthBundle, parseErrors: number, finalMonths: ReadonlySet<Month> = new Set()): string[] {
   const out: string[] = [];
+  if (b.balancete?.preliminary && finalMonths.has(b.month)) out.push('este balancete é prévio e o mês já tem balancete final importado');
   if (b.month === 'sem-mes') out.push('escolha o mês dos anexos');
   if (!b.balancete) out.push('falta o Balancete');
   if (!b.receipts) out.push('faltam Receitas');

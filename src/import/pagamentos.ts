@@ -22,7 +22,7 @@ export function parsePagamentosSheet(rows: unknown[][]): Pagamentos {
     if (a === 'RECEITAS') { section = 'receitas'; method = ''; continue; }
     if (a === 'DESPESAS') { section = 'despesas'; method = ''; continue; }
     if (!section || !a || a === 'Data' || /^(Subtotal|TOTAL)/i.test(a)) continue;
-    if (!isoDate(a)) { if (text(r[1]) === '' && text(r[4]) === '') method = a; continue; } // cabeçalho de forma
+    if (!isoDate(a)) { if (text(r[1]) === '' && text(r[4]) === '') { method = a; continue; } throw new Error(`Forma de pagamento: data inválida "${a}"`); } // cabeçalho de forma
     if (!method) throw new Error('Forma de pagamento: linha sem forma de pagamento');
     if (typeof r[4] !== 'number') throw new Error(`Forma de pagamento: valor inválido "${text(r[4])}"`);
     const cents = fromNumber(r[4]);
