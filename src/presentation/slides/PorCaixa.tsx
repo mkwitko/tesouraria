@@ -24,7 +24,7 @@ export default function PorCaixa({ s }: { s: S }) {
           </div>
           <ul className="grid gap-3 text-[clamp(1.1rem,1.6vw,2rem)] sm:grid-cols-2">
             {s.byCashbox.map(c => (
-              <li key={c.name} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 rounded-2xl border-2 border-line bg-canvas px-5 py-3">
+              <li key={c.name} className="flex flex-col gap-1 rounded-2xl border-2 border-line bg-canvas px-5 py-3">
                 <p className="flex items-center gap-3 font-bold text-ink"><span aria-hidden className="size-4 rounded-full" style={{ background: c.color }} />{c.name}</p>
                 <p className="font-semibold tabular-nums"><span style={{ color: C.receita }}>Receitas {brl(c.receitaCents)}</span> · <span style={{ color: C.despesa }}>Despesas {brl(c.despesaCents)}</span></p>
               </li>

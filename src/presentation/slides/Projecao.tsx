@@ -17,10 +17,10 @@ export default function Projecao({ s }: { s: S }) {
       </p>
       <div className={chartBox} role="img" aria-label={`Gráfico de área do saldo projetado no cenário base${goal !== undefined ? ', com a meta de reserva' : ''}`}>
         <ResponsiveContainer>
-          <AreaChart data={pts} margin={{ top: 16, right: 24, left: 8, bottom: 0 }}>
+          <AreaChart data={pts} margin={{ top: 22, right: 64, left: 8, bottom: 0 }}>
             <defs><linearGradient id="proj" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.accent} stopOpacity={0.28} /><stop offset="100%" stopColor={C.accent} stopOpacity={0} /></linearGradient></defs>
             <CartesianGrid stroke={C.grid} vertical={false} />
-            <XAxis dataKey="month" tickFormatter={monthShort} {...xAxis} interval="preserveStartEnd" minTickGap={24} />
+            <XAxis dataKey="month" tickFormatter={monthShort} {...xAxis} interval={0} ticks={pts.filter((_, i) => (pts.length - 1 - i) % 2 === 0).map(p => p.month)} />
             <YAxis {...yAxis(Math.max(goal ?? 0, ...pts.map(p => p.saldoCents)))} />
             <Tooltip {...tooltipStyle} labelFormatter={l => monthLong(String(l))} />
             {goal !== undefined && <ReferenceLine y={goal} stroke={C.text} strokeWidth={4} strokeDasharray="14 10" />}

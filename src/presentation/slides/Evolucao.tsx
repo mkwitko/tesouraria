@@ -13,10 +13,10 @@ export default function Evolucao({ s }: { s: S }) {
       <p className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 text-[clamp(1.25rem,1.9vw,2.25rem)] font-bold text-ink">{title}<span className="font-semibold text-ink-soft">{note}</span></p>
       <div className={h} role="img" aria-label={`Gráfico de linhas: ${title.toLowerCase()}`}>
         <ResponsiveContainer>
-          <LineChart data={d} margin={{ top: 8, right: 24, left: 8, bottom: 0 }}>
+          <LineChart data={d} margin={{ top: 22, right: 64, left: 8, bottom: 0 }}>
             <CartesianGrid stroke={C.grid} vertical={false} />
-            <XAxis dataKey="month" tickFormatter={monthShort} {...xAxis} interval="preserveStartEnd" minTickGap={24} />
-            <YAxis {...yAxis(Math.max(0, ...d.flatMap(p => lines.map(([k]) => Number(p[k as keyof typeof p]) || 0))))} />
+            <XAxis dataKey="month" tickFormatter={monthShort} {...xAxis} interval={0} ticks={d.filter((_, i) => (d.length - 1 - i) % 2 === 0).map(p => p.month)} />
+            <YAxis {...yAxis(Math.max(0, ...d.flatMap(p => lines.map(([k]) => Number(p[k as keyof typeof p]) || 0))), 2)} />
             <Tooltip {...tooltipStyle} labelFormatter={l => monthLong(String(l))} />
             {showLegend && <Legend {...legend} />}
             {lines.map(([k, color, dash]) => <Line key={k} dataKey={k} stroke={color} strokeWidth={5} strokeDasharray={dash} dot={false} isAnimationActive={anim} animationDuration={1200} />)}

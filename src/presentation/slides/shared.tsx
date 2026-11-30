@@ -11,9 +11,12 @@ export const axis = { tick: { fontSize: 28, fill: C.muted, fontWeight: 500 }, st
 /** Eixo X dos slides: altura para o texto de 28px não ser cortado. */
 export const xAxis = { ...axis, height: 52, tickMargin: 12 };
 /** Eixo Y com marcas redondas a partir de zero. */
-export const yAxis = (max: number) => { const t = niceTicks(max); return { ...axis, width: 170, tickFormatter: tickBRL, domain: [0, t[t.length - 1]] as [number, number], ticks: t }; };
+export const yAxis = (max: number, n = 4) => { const t = niceTicks(max, n); return { ...axis, width: 170, tickFormatter: tickBRL, domain: [0, t[t.length - 1]] as [number, number], ticks: t, interval: 0 as const }; };
 /** Valor escrito sobre a barra (ninguém lê valor pela grade). */
-export const valueLabel = { fontSize: 28, fontWeight: 700, fill: C.text, formatter: (v: unknown) => tickBRL(Number(v)) };
+const whole = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+/** Um só formato nos rótulos de valor: reais inteiros abaixo de R$ 1 mil ("R$ 90"), compacto acima ("R$ 1,8 mil"). */
+export const labelBRL = (c: number) => (Math.abs(c) < 100_000 ? whole.format(c / 100) : tickBRL(c)).replace(/\s/g, ' ');
+export const valueLabel = { fontSize: 28, fontWeight: 700, fill: C.text, offset: 12, formatter: (v: unknown) => labelBRL(Number(v)) };
 
 export function useReducedMotion() {
   const [r, set] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);

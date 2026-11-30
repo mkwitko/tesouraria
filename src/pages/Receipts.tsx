@@ -43,7 +43,7 @@ export default function Receipts() {
       <div className="space-y-5">
         <Kpis items={[
           { label: filtered ? 'Total dos recibos (filtro)' : 'Total dos recibos', icon: ReceiptText, cents: total, hint: `Soma dos itens de recibo de ${month ? monthShort(month) : ''}` },
-          { label: 'Itens', icon: ListChecks, value: shown.length, hint: `de ${new Set(shown.map(x => x.r.number)).size} recibo(s)` },
+          { label: 'Itens de recibo', icon: ListChecks, value: shown.length, hint: (() => { const n = new Set(shown.map(x => x.r.number)).size; return `${shown.length} ${shown.length === 1 ? 'item' : 'itens'} em ${n} ${n === 1 ? 'recibo' : 'recibos'}`; })() },
           ...(summary ? [{ label: 'Receitas no balancete', icon: Scale, cents: summary.balancete.totalReceitasCents, hint: summary.check.receitasMatch ? 'Confere com a soma dos recibos' : 'Difere da soma dos recibos: veja o mês' }] : []),
         ]} />
         <Card icon={FileText} title={`Itens de ${month ? monthShort(month) : ''}`} note="Ordene por data ou valor no cabeçalho da tabela." actions={

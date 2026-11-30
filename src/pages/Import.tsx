@@ -165,7 +165,7 @@ export default function Import() {
                         {bundleChecklist(b, errors).map(d => (
                           <li key={d.key} className="text-left">
                             <span className="flex items-center justify-between gap-3">
-                              <span className="min-w-0"><span className="font-medium">{d.label}</span>{d.level === 'recomendado' && <span className="text-xs text-muted"> · recomendado, não bloqueia</span>}</span>
+                              <span className="min-w-0"><span className="font-medium">{d.label}</span>{d.level === 'recomendado' && <span className="text-xs text-muted"> · recomendado{d.state === 'faltando' ? ', não bloqueia' : ''}</span>}</span>
                               <Tag dot tone={d.state === 'recebido' ? 'ok' : d.state === 'erro' || d.level === 'obrigatório' ? 'bad' : 'warn'}>{STATE_TEXT[d.state]}</Tag>
                             </span>
                             {d.detail && <span className={`block break-all text-xs ${d.state === 'erro' ? 'text-bad' : 'text-muted'}`}>{d.detail}</span>}

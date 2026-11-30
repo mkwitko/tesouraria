@@ -61,9 +61,9 @@ export default function Members() {
       <PageHeader title="Sócios" sub={`Acesso restrito. Contribuições somam os recibos dos últimos ${winSize} meses importados; em aberto vem da planilha de Mensalidades.`} />
       <div className="space-y-5">
         <Kpis items={[
-          { label: 'Total em aberto', icon: AlertCircle, cents: openTotal, hint: 'Planilha de Mensalidades' },
-          { label: 'Sócios com pendência', icon: CalendarClock, value: withOpen, hint: `de ${rows.length} cadastrados` },
           { label: `Recibos em ${winSize} meses`, icon: ReceiptText, cents: rows.reduce((s, r) => s + r.total12, 0), hint: 'Soma dos itens de recibo' },
+          { label: 'Total em aberto', icon: AlertCircle, value: <span className={openTotal > 0 ? 'text-bad' : ''}><Money cents={openTotal} /></span>, hint: 'Planilha de Mensalidades' },
+          { label: 'Sócios com pendência', icon: CalendarClock, value: withOpen, hint: `de ${rows.length} cadastrados` },
         ]} />
         <Card icon={Users} title="Cadastro" note="Toque no cabeçalho para ordenar. Marque dois cadastros para mesclar duplicados." actions={
           <label className="relative w-full sm:w-64"><span className="sr-only">Buscar sócio</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} w-full pl-9`} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nome" /></label>

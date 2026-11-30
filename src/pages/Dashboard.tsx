@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowRight, HeartPulse, Landmark, ReceiptText, Scale, Search, TrendingDown, TrendingUp, Wallet, BarChart3, Users } from 'lucide-react';
-import { dateBR, monthLong, monthShort, num, tickBRL } from '../components/format';
+import { dateBR, deltaText, monthLong, monthShort, num, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, CHART, Card, CardLink, Empty, IconTile, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, StatusBadge, Table, Tag, field, pill } from '../components/ui';
 import { getHealthSettings, listCashboxes, listDuesMonthly, listExpenses, listMonths, listReceipts } from '../data/repo';
@@ -144,9 +144,8 @@ export default function Dashboard() {
   const end = series.findIndex(p => p.month === last.month) + 1;
   const shown = series.slice(Math.max(0, end - range), end);
   const selIdx = shown.length - 1;
-  const delta = prev && prev.surplusCents !== 0 ? ((health.surplusCents - prev.surplusCents) / Math.abs(prev.surplusCents)) * 100 : null;
-  const up = delta !== null && delta >= 0;
-  const accDelta = prevAccounts ? ((last.balancete.totalAccountsCents - prevAccounts) / Math.abs(prevAccounts)) * 100 : null;
+  const delta = prev ? deltaText(health.surplusCents, prev.surplusCents) : null;
+  const accDelta = prevAccounts !== null ? deltaText(last.balancete.totalAccountsCents, prevAccounts) : null;
   const accounts = last.balancete.accounts;
 
   return (
@@ -169,7 +168,7 @@ export default function Dashboard() {
             <div>
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-[2.25rem] font-semibold leading-none tracking-tight"><Money cents={last.balancete.totalAccountsCents} /></p>
-              {accDelta !== null && prevMonth && <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">{accDelta >= 0 ? <TrendingUp aria-hidden className="size-3.5" /> : <TrendingDown aria-hidden className="size-3.5" />}{accDelta >= 0 ? '+' : '−'}{num(Math.abs(accDelta))}% vs {monthShort(prevMonth)}</span>}
+              {accDelta && prevMonth && <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">{accDelta.up ? <TrendingUp aria-hidden className="size-3.5" /> : <TrendingDown aria-hidden className="size-3.5" />}{accDelta.text} vs {monthShort(prevMonth)}</span>}
             </div>
             {accounts.length === 1 ? <p className="mt-3 text-sm text-white/85">Tudo em {accounts[0].name}</p> : (
             <ul className="mt-4 space-y-1.5 text-sm">
@@ -185,7 +184,7 @@ export default function Dashboard() {
             <div className="flex items-center gap-3"><IconTile icon={Scale} /><div><h2 className="text-[1.0625rem] font-semibold">Resultado do mês</h2><p className="text-sm text-muted">Receita própria − despesa própria</p></div></div>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <p className={`text-[2.25rem] font-semibold leading-none tracking-tight ${health.surplusCents < 0 ? 'text-bad' : ''}`}><Money cents={health.surplusCents} /></p>
-              {delta !== null && prevMonth && <Tag tone={up ? 'ok' : 'bad'}>{up ? <TrendingUp aria-hidden className="size-3.5" /> : <TrendingDown aria-hidden className="size-3.5" />}{up ? '+' : '−'}{num(Math.abs(delta))}% vs {monthShort(prevMonth)}</Tag>}
+              {delta && prevMonth && <Tag tone={delta.up ? 'ok' : 'bad'}>{delta.up ? <TrendingUp aria-hidden className="size-3.5" /> : <TrendingDown aria-hidden className="size-3.5" />}{delta.text} vs {monthShort(prevMonth)}</Tag>}
             </div>
             <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-muted">Receita própria</dt><dd className="font-medium"><Money cents={health.ownReceitaCents} /></dd></div>
@@ -214,8 +213,8 @@ export default function Dashboard() {
                 <p className="flex items-center gap-2 text-sm font-medium"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: c.color }} /><span className="truncate">{c.name}</span></p>
                 <p className={`mt-3 whitespace-nowrap text-lg font-semibold tracking-tight sm:text-xl ${c.balanceCents < 0 ? 'text-bad' : ''}`}><Money cents={c.balanceCents} /></p>
                 <dl className="mt-3 space-y-1 border-t border-line-strong/60 pt-3 text-xs">
-                  <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted">Receitas</dt><dd className="whitespace-nowrap"><Money cents={last.receitasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
-                  <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted">Despesas</dt><dd className="whitespace-nowrap"><Money cents={last.despesasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:gap-x-2"><dt className="text-muted">Receitas</dt><dd className="whitespace-nowrap"><Money cents={last.receitasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:gap-x-2"><dt className="text-muted">Despesas</dt><dd className="whitespace-nowrap"><Money cents={last.despesasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
                 </dl>
                 <p className={`mt-3 text-xs font-medium ${c.active ? 'text-ok' : 'text-muted'}`}>{c.active ? 'Ativa' : 'Inativa'}</p>
               </li>
