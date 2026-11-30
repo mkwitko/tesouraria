@@ -57,6 +57,14 @@ describe('repo (emulador)', () => {
     expect(await count()).toBe(n);
   });
 
+  it('registra os arquivos de origem em documents com nome, tipo, mês e data da importação', async () => {
+    const b = bundle();
+    b.sources = [{ name: 'Despesas Out.xlsx', sha256: 'sha-d', kind: 'despesas', month: null, buf: new ArrayBuffer(0) }];
+    await saveMonthBundle(b, sum());
+    const d = (await getDocs(collection(db, 'documents'))).docs.find(x => x.id === 'sha-d')!.data();
+    expect(d).toEqual({ name: 'Despesas Out.xlsx', kind: 'despesas', month: '2026-10', importedAt: '2026-11-01T00:00:00Z' });
+  });
+
   it('reimportação preserva caixa manual alterada entre importações', async () => {
     await saveMonthBundle(bundle(), sum());
     const b = bundle();

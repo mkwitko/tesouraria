@@ -38,3 +38,21 @@ test('importar: extrato ilegível vira erro do mês e a planilha de Mensalidades
   await expect(dues.getByText('ago/26 a out/26')).toBeVisible();
   await expect(dues.getByRole('button', { name: 'Importar mensalidades' })).toBeEnabled();
 });
+
+test('importar: cartão do mês recusa arquivo de outro tipo e aceita o certo', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  await page.goto('/importar');
+  await page.getByRole('link', { name: /^outubro de 2026:/ }).click();
+  await expect(page.getByRole('heading', { name: 'Outubro de 2026' })).toBeVisible();
+  await page.getByLabel(/arquivo\s*: Despesas/).setInputFiles(`${OUT}/receitas-2026-10.xlsx`);
+  await expect(page.getByRole('article', { name: 'Despesas: Arquivo recusado' })).toContainText('planilha de Receitas de out/26');
+  await page.getByLabel(/arquivo\s*: Despesas/).setInputFiles(`${OUT}/despesas-2026-10.xlsx`);
+  await expect(page.getByRole('article', { name: 'Despesas: Arquivo selecionado' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mês anterior' }).click();
+  await expect(page).toHaveURL(/month=2026-09/);
+});

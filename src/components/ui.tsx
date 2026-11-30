@@ -208,10 +208,12 @@ export function MethodBreakdown({ title, byMethod, walletCents }: { title: strin
   );
 }
 
-export function MonthSelect({ months, value, onChange, label = 'Mês', preliminary = [], inline = false }: { months: string[]; value: string; onChange: (m: string) => void; label?: string; preliminary?: string[]; inline?: boolean }) {
+/** `placeholder`: primeira opção de valor vazio (ex.: "Todos os meses"). */
+export function MonthSelect({ months, value, onChange, label = 'Mês', preliminary = [], inline = false, placeholder }: { months: string[]; value: string; onChange: (m: string) => void; label?: string; preliminary?: string[]; inline?: boolean; placeholder?: string }) {
   return (
     <label className={`text-sm font-medium ${inline ? 'flex items-center gap-2' : 'block'}`}><span className={inline ? 'sr-only' : ''}>{label}</span>
       <select className={`${field} w-auto ${inline ? 'min-h-10' : 'mt-1 block'}`} value={value} onChange={e => onChange(e.target.value)}>
+        {placeholder && <option value="">{placeholder}</option>}
         {[...months].reverse().map(m => <option key={m} value={m}>{preliminary.includes(m) ? `${monthLong(m)} (prévio)` : monthLong(m)}</option>)}
       </select>
     </label>

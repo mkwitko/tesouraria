@@ -6,6 +6,7 @@ import { auth } from '../data/firebase';
 import { listMonths } from '../data/repo';
 import { MonthSelect, btnPrimary } from '../components/ui';
 import type { MonthSummary } from '../domain/types';
+import { isMonth, monthRange } from '../import/coverage';
 
 const GROUPS: [string, [string, string, LucideIcon][]][] = [
   ['Principal', [['/', 'Painel', LayoutGrid], ['/meses', 'Meses', CalendarDays], ['/receitas', 'Receitas', ArrowDownToLine], ['/despesas', 'Despesas', ArrowUpFromLine]]],
@@ -16,7 +17,7 @@ const GROUPS: [string, [string, string, LucideIcon][]][] = [
 const ALL = GROUPS.flatMap(([, l]) => l);
 const item = 'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors';
 /** Rotas cuja tela lê o mês do cabeçalho. */
-const MONTHLY = ['/', '/receitas', '/despesas', '/meses'];
+const MONTHLY = ['/', '/receitas', '/despesas', '/meses', '/importar'];
 
 function Nav({ onGo }: { onGo?: () => void }) {
   return (
@@ -48,11 +49,16 @@ function Wordmark() {
 function TopMonth({ pathname, months }: { pathname: string; months: MonthSummary[] }) {
   const [sp, setSp] = useSearchParams();
   const go = useNavigate();
+  const pre = months.filter(m => m.balancete.preliminary).map(m => m.month);
+  if (pathname.startsWith('/importar')) { // linha do tempo da importação: todos os meses desde jan/2024, inclusive os vazios
+    const m = sp.get('month'), all = monthRange();
+    return <MonthSelect inline label="Mês da importação" months={all} preliminary={pre} placeholder="Todos os meses" value={isMonth(m) && all.includes(m) ? m : ''} onChange={v => setSp(v ? { month: v } : {})} />;
+  }
   if (!months.length) return null;
   const list = months.map(m => m.month);
   const fromPath = pathname.startsWith('/meses/') ? pathname.slice(7) : null;
   const value = [fromPath, sp.get('month')].find(v => v && list.includes(v)) ?? list[list.length - 1];
-  return <MonthSelect inline label="Mês exibido" months={list} preliminary={months.filter(m => m.balancete.preliminary).map(m => m.month)} value={value} onChange={m => (pathname.startsWith('/meses') ? go(`/meses/${m}`) : setSp({ month: m }))} />;
+  return <MonthSelect inline label="Mês exibido" months={list} preliminary={pre} value={value} onChange={m => (pathname.startsWith('/meses') ? go(`/meses/${m}`) : setSp({ month: m }))} />;
 }
 
 export function Layout() {

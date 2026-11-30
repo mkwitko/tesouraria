@@ -30,7 +30,7 @@ export function monthFromName(name: string): Month | null {
   return iso ? `${iso[1]}-${iso[2]}` : null;
 }
 
-function detectMonth(f: ParsedFile): Month | null {
+export function detectMonth(f: ParsedFile): Month | null {
   if (f.month) return f.month;
   switch (f.kind) {
     case 'balancete': return (f.data as Balancete | undefined)?.month ?? null;

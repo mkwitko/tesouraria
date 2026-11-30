@@ -91,7 +91,7 @@ export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Pr
     ...merged.receipts.map(r => (w: WriteBatch) => w.set(doc(db, 'receipts', r.number), { ...r, bundleMonth: b.month })),
     ...merged.expenses.map(e => (w: WriteBatch) => w.set(doc(db, 'expenses', e.number), { ...e, bundleMonth: b.month })),
     ...(b.bank?.txs ?? []).map(t => (w: WriteBatch) => w.set(doc(db, 'bankTx', t.fitid), { ...t, bundleMonth: b.month })),
-    ...b.attachments.map(a => (w: WriteBatch) => w.set(doc(db, 'documents', a.sha256), { name: a.name, kind: a.kind, month: b.month })),
+    ...[...(b.sources ?? []), ...b.attachments].map(a => (w: WriteBatch) => w.set(doc(db, 'documents', a.sha256), { name: a.name, kind: a.kind, month: b.month, importedAt: sum.importedAt }, { merge: true })),
     ...[...members].map(([slug, name]) => (w: WriteBatch) => w.set(doc(db, 'members', slug), { name }, { merge: true })),
     w => w.set(doc(db, 'months', b.month), sum), // por último: meio-import não aparece como completo
   ];
@@ -111,7 +111,7 @@ export const listMembers = () => getDocs(col('members')).then(s => s.docs.map(d 
 export const mergeMember = (from: string, to: string) => setDoc(doc(db, 'aliases', from), { to });
 export const listAliases = () => getDocs(col('aliases')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data().to as string])) as Record<string, string>);
 
-export interface DocumentRef { sha256: string; name: string; kind?: string; month: Month; key?: string; size?: number }
+export interface DocumentRef { sha256: string; name: string; kind?: string; month: Month; key?: string; size?: number; importedAt?: string }
 export const listDocuments = () => getDocs(col('documents')).then(s => s.docs.map(d => ({ sha256: d.id, ...d.data() }) as DocumentRef));
 
 /** Troca manual de caixa de um item (receita: item `index`; despesa: o lançamento) e recalcula o resumo do mês, atomicamente. */

@@ -6,12 +6,12 @@ export interface DocStatus { key: DocKey; label: string; level: 'obrigatório' |
 /** Arquivo que falhou na leitura; `kind`/`month` vêm do conteúdo (ou do nome, como reserva) quando dá para determinar. */
 export interface ReadError { name: string; message: string; kind?: DocKey | 'mensalidades' | null; month?: Month | null }
 
-const DOCS: { key: DocKey; label: string; level: DocStatus['level'] }[] = [
-  { key: 'balancete', label: 'Balancete (PDF ou XLSX)', level: 'obrigatório' },
-  { key: 'receitas', label: 'Receitas (XLSX)', level: 'obrigatório' },
-  { key: 'despesas', label: 'Despesas (XLSX)', level: 'obrigatório' },
-  { key: 'ofx', label: 'Extrato (OFX)', level: 'recomendado' },
-  { key: 'pagamentos', label: 'Forma de pagamento (XLSX)', level: 'recomendado' },
+export const DOCS: { key: DocKey; label: string; title: string; format: string; accept: string; level: DocStatus['level'] }[] = [
+  { key: 'balancete', label: 'Balancete (PDF ou XLSX)', title: 'Balancete', format: 'PDF ou XLSX', accept: '.pdf,.xlsx', level: 'obrigatório' },
+  { key: 'receitas', label: 'Receitas (XLSX)', title: 'Receitas', format: 'XLSX', accept: '.xlsx', level: 'obrigatório' },
+  { key: 'despesas', label: 'Despesas (XLSX)', title: 'Despesas', format: 'XLSX', accept: '.xlsx', level: 'obrigatório' },
+  { key: 'ofx', label: 'Extrato (OFX)', title: 'Extrato', format: 'OFX', accept: '.ofx', level: 'recomendado' },
+  { key: 'pagamentos', label: 'Forma de pagamento (XLSX)', title: 'Forma de pagamento', format: 'XLSX', accept: '.xlsx', level: 'recomendado' },
 ];
 
 /** Tipo pelo nome do arquivo (reserva): "forma de pagamento" vence "receitas". */
