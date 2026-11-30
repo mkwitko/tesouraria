@@ -207,13 +207,17 @@ export default function Dashboard() {
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-5" title="Caixas" note="Destinação gerencial — não somar às contas." actions={<Link to="/caixas" className={`${btnGhost} min-h-9 py-1.5`}><Plus aria-hidden className="size-4" />Nova caixa</Link>}>
+        <Card className="lg:col-span-5" title="Caixas" note={`Destinação gerencial — não somar às contas. Movimento de ${monthShort(last.month)} em cada caixa.`} actions={<Link to="/caixas" className={`${btnGhost} min-h-9 py-1.5`}><Plus aria-hidden className="size-4" />Nova caixa</Link>}>
           <ul className="grid grid-cols-2 gap-3">
             {cashboxes.map(c => (
-              <li key={c.id} className="rounded-xl bg-canvas p-4">
+              <li key={c.id} className="flex flex-col justify-between rounded-xl bg-canvas p-4">
                 <p className="flex items-center gap-2 text-sm font-medium"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: c.color }} /><span className="truncate">{c.name}</span></p>
                 <p className={`mt-3 whitespace-nowrap text-lg font-semibold tracking-tight sm:text-xl ${c.balanceCents < 0 ? 'text-bad' : ''}`}><Money cents={c.balanceCents} /></p>
-                <p className={`mt-2 text-xs font-medium ${c.active ? 'text-ok' : 'text-muted'}`}>{c.active ? 'Ativo' : 'Inativo'}</p>
+                <dl className="mt-3 space-y-1 border-t border-line-strong/60 pt-3 text-xs">
+                  <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted">Receitas</dt><dd className="whitespace-nowrap"><Money cents={last.receitasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
+                  <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted">Despesas</dt><dd className="whitespace-nowrap"><Money cents={last.despesasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
+                </dl>
+                <p className={`mt-3 text-xs font-medium ${c.active ? 'text-ok' : 'text-muted'}`}>{c.active ? 'Ativo' : 'Inativo'}</p>
               </li>
             ))}
           </ul>
