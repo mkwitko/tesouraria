@@ -1,13 +1,14 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { filesEnabled, uploadFile } from '../data/files';
-import { saveMonthBundle, seedDefaults } from '../data/repo';
+import { listDuesMonthly, listMembers, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
+import type { DuesImport } from '../domain/dues';
 import { buildMonthSummary } from '../domain/summary';
 import { groupFilesByMonth, importBlockers, type MonthBundle, type ParsedFile } from '../import/bundle';
+import { bundleChecklist, STATE_TEXT } from '../import/checklist';
 import { mimeOf, parseFile } from '../import/parseFile';
 
-const SLOTS = ['balancete', 'receitas', 'despesas', 'ofx'] as const;
-const SLOT_KEY = { balancete: 'balancete', receitas: 'receipts', despesas: 'expenses', ofx: 'bank' } as const;
 const monthOptions = () => {
   const now = new Date();
   return Array.from({ length: 36 }, (_, i) => {
@@ -20,12 +21,21 @@ type Result = { ok: boolean; text: string };
 
 export default function Import() {
   const [files, setFiles] = useState<ParsedFile[]>([]);
-  const [errors, setErrors] = useState<string[]>([]); // erros de leitura (removíveis)
+  const [errors, setErrors] = useState<{ name: string; message: string }[]>([]); // erros de leitura (removíveis)
   const [override, setOverride] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Record<string, boolean | undefined>>({});
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [results, setResults] = useState<Record<string, Result>>({});
+
+  const [lastDues, setLastDues] = useState<{ from: string; to: string } | null | undefined>(undefined); // undefined = carregando
+  const [knownMembers, setKnownMembers] = useState<Set<string> | null>(null);
+  const [duesResult, setDuesResult] = useState<Result | null>(null);
+  const [duesBusy, setDuesBusy] = useState(false);
+  const loadLastDues = () => listDuesMonthly().then(a => setLastDues(a.length ? { from: a[0].month, to: a[a.length - 1].month } : null)).catch(() => setLastDues(null));
+  useEffect(() => { void loadLastDues(); }, []);
+  const duesFiles = files.filter(f => f.kind === 'mensalidades');
+  useEffect(() => { if (duesFiles.length && !knownMembers) listMembers().then(m => setKnownMembers(new Set(m.map(x => x.slug)))).catch(() => setKnownMembers(new Set())); }, [duesFiles.length, knownMembers]);
 
   const bundles = useMemo(() => [...groupFilesByMonth(files.map(f => (override[f.sha256] ? { ...f, month: override[f.sha256] } : f))).values()].sort((a, b) => a.month.localeCompare(b.month)), [files, override]);
   const blocked = (b: MonthBundle) => importBlockers(b, errors.length).length > 0;
@@ -34,9 +44,9 @@ export default function Import() {
 
   async function add(list: FileList | File[]) {
     setReading(true);
-    const ok: ParsedFile[] = [], bad: string[] = [];
+    const ok: ParsedFile[] = [], bad: { name: string; message: string }[] = [];
     for (const f of Array.from(list)) {
-      try { ok.push(await parseFile(f)); } catch (e) { bad.push(`${f.name}: ${(e as Error).message.slice(0, 120)}`); }
+      try { ok.push(await parseFile(f)); } catch (e) { bad.push({ name: f.name, message: (e as Error).message.slice(0, 120) }); }
     }
     setFiles(prev => { const seen = new Set(prev.map(p => p.sha256)); return [...prev, ...ok.filter(o => !seen.has(o.sha256) && seen.add(o.sha256))]; });
     setErrors(prev => [...prev, ...bad]);
@@ -71,7 +81,13 @@ export default function Import() {
     }
   }
   // arquivos de um pacote: tipos únicos pelo dado carregado, anexos pela lista do pacote
-  const belongs = (f: ParsedFile, b: MonthBundle) => f.kind === 'anexo' ? b.attachments.some(a => a.sha256 === f.sha256) : SLOTS.includes(f.kind) && b[SLOT_KEY[f.kind]] === f.data;
+  const belongs = (f: ParsedFile, b: MonthBundle) => f.kind === 'anexo' ? b.attachments.some(a => a.sha256 === f.sha256) : !!b.sources?.some(s => s.sha256 === f.sha256);
+
+  async function runDues(d: DuesImport) {
+    setDuesBusy(true); setDuesResult(null);
+    try { await saveDues(d); setDuesResult({ ok: true, text: 'Mensalidades importadas.' }); await loadLastDues(); } catch (e) { setDuesResult({ ok: false, text: `Falha: ${(e as Error).message.slice(0, 120)}` }); }
+    setDuesBusy(false);
+  }
 
   const running = progress !== null && progress.done < progress.total;
   return (
@@ -80,7 +96,7 @@ export default function Import() {
       {!filesEnabled() && <p role="note" className="rounded border border-amber-500 bg-amber-50 p-2 text-sm">Armazenamento de documentos não configurado (VITE_FILES_URL): os dados são importados, mas os arquivos originais e anexos não serão enviados.</p>}
 
       <div onDragOver={e => e.preventDefault()} onDrop={onDrop} className="rounded border-2 border-dashed border-slate-400 bg-white p-6 text-center">
-        <p className="mb-2">Solte aqui o Balancete (PDF), Receitas e Despesas (XLSX), extrato (OFX) e anexos.</p>
+        <p className="mb-2">Solte aqui o Balancete (PDF ou XLSX), Receitas, Despesas e Forma de pagamento (XLSX), extrato (OFX), Mensalidades (XLSX) e anexos.</p>
         <label className="inline-block cursor-pointer rounded bg-slate-800 px-4 py-2 text-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-slate-900">
           Escolher arquivos
           <input type="file" multiple className="sr-only" onChange={e => { if (e.target.files) void add(e.target.files); e.target.value = ''; }} />
@@ -91,7 +107,7 @@ export default function Import() {
       {errors.length > 0 && (
         <div role="alert" className="rounded border border-red-500 bg-red-50 p-2 text-sm">
           <p className="font-medium">Remova ou corrija os arquivos com erro para continuar</p>
-          <ul className="mt-1 space-y-1">{errors.map((e, i) => <li key={i} className="flex items-center justify-between gap-2"><span>{e}</span><button className="shrink-0 rounded border border-slate-500 px-2" onClick={() => setErrors(x => x.filter((_, j) => j !== i))}>Remover</button></li>)}</ul>
+          <ul className="mt-1 space-y-1">{errors.map((e, i) => <li key={i} className="flex items-center justify-between gap-2"><span>{e.name}: {e.message}</span><button className="shrink-0 rounded border border-slate-500 px-2" onClick={() => setErrors(x => x.filter((_, j) => j !== i))}>Remover</button></li>)}</ul>
         </div>
       )}
       {files.length > 0 && (
@@ -114,7 +130,15 @@ export default function Import() {
                   <tr key={b.month} className="border-b border-slate-200 align-top">
                     <td className="p-2"><input type="checkbox" aria-label={`Importar ${b.month}`} disabled={blocked(b) || running} checked={isOn(b)} onChange={e => setSelected(s => ({ ...s, [b.month]: e.target.checked }))} className="size-5" /></td>
                     <td className="p-2 font-medium">{b.month === 'sem-mes' ? 'Sem mês' : b.month}</td>
-                    <td className="p-2">{SLOTS.filter(k => b[SLOT_KEY[k]]).join(', ') || '—'}{b.attachments.length > 0 && ` + ${b.attachments.length} anexo(s)`}
+                    <td className="p-2">
+                      {b.month !== 'sem-mes' && (
+                        <ul className="space-y-0.5" aria-label={`Documentos de ${b.month}`}>
+                          {bundleChecklist(b, errors).map(d => (
+                            <li key={d.key}><span className="font-medium">{d.label}</span> <span className="text-xs">({d.level})</span>: <span className="font-semibold">{STATE_TEXT[d.state]}</span>{d.detail && <span className="block break-all text-xs">{d.detail}</span>}{d.state === 'faltando' && d.level === 'recomendado' && <span className="block text-xs">aviso: recomendado, não bloqueia</span>}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {b.attachments.length > 0 && <p className="mt-1">{b.attachments.length} anexo(s)</p>}
                       {b.month === 'sem-mes' && b.attachments.map(a => (
                         <label key={a.sha256} className="mt-1 block text-xs">Mês de um anexo
                           <select className="ml-1 rounded border border-slate-400" value="" onChange={e => e.target.value && setOverride(o => ({ ...o, [a.sha256]: e.target.value }))}>
@@ -124,7 +148,7 @@ export default function Import() {
                     </td>
                     <td className="p-2">{xr === undefined ? '—' : <><Money cents={xr} /> / {b.balancete ? <Money cents={b.balancete.totalReceitasCents} /> : '—'} {b.balancete && (xr === b.balancete.totalReceitasCents ? <span aria-label="confere">✓</span> : <span role="img" aria-label="não confere">⚠</span>)}</>}</td>
                     <td className="p-2">{xd === undefined ? '—' : <><Money cents={xd} /> / {b.balancete ? <Money cents={b.balancete.totalDespesasCents} /> : '—'} {b.balancete && (xd === b.balancete.totalDespesasCents ? <span aria-label="confere">✓</span> : <span role="img" aria-label="não confere">⚠</span>)}</>}</td>
-                    <td className="p-2">{b.problems.length ? <ul className="list-disc pl-4">{b.problems.map(p => <li key={p}>{p}</li>)}</ul> : 'Nenhum'}{r && <p role="status" className={r.ok ? 'text-green-800' : 'text-red-800'}>{r.text}</p>}</td>
+                    <td className="p-2">{b.problems.length ? <ul className="list-disc pl-4">{b.problems.map(p => <li key={p}>{p}</li>)}</ul> : 'Nenhum'}{b.warnings.length > 0 && <details className="mt-1 text-amber-900"><summary>Avisos ({b.warnings.length})</summary><ul className="list-disc pl-4">{b.warnings.slice(0, 20).map(w => <li key={w}>{w}</li>)}{b.warnings.length > 20 && <li>… e mais {b.warnings.length - 20}</li>}</ul></details>}{b.balancete?.preliminary && <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">prévio</span> mês aberto: a reimportação do balancete final substitui.</p>}{r && <p role="status" className={r.ok ? 'text-green-800' : 'text-red-800'}>{r.text}</p>}</td>
                   </tr>
                 );
               })}
@@ -132,6 +156,24 @@ export default function Import() {
           </table>
         </div>
       )}
+
+      <section aria-label="Mensalidades" className="space-y-2 rounded bg-white p-3 text-sm">
+        <h2 className="font-semibold">Mensalidades (XLSX, vários meses)</h2>
+        <p role="status">{lastDues === undefined ? 'Verificando último período importado…' : lastDues ? `Último período importado: ${monthShort(lastDues.from)} a ${monthShort(lastDues.to)}.` : '✗ Nunca importado.'}</p>
+        {duesFiles.map(f => {
+          const d = f.data as DuesImport;
+          const unknown = knownMembers ? [...d.members.keys()].filter(s => !knownMembers.has(s)) : [];
+          return (
+            <div key={f.sha256} className="space-y-1 border-t border-slate-200 pt-2">
+              <p className="font-medium">{f.name}</p>
+              <p>Período: {monthShort(d.months[0])} a {monthShort(d.months[d.months.length - 1])} · {d.members.size} sócios · Previsto <Money cents={d.totals.expectedCents} /> · Recebido <Money cents={d.totals.paidCents} /> · Em aberto <Money cents={d.totals.openCents} /> <span aria-label="RESUMO confere com a Composição">✓ RESUMO confere</span></p>
+              {unknown.length > 0 && <details className="text-amber-900"><summary>Aviso: {unknown.length} sócio(s) sem cadastro entre os já importados (serão gravados mesmo assim)</summary><ul className="list-disc pl-4">{unknown.map(s => <li key={s}>{d.members.get(s)!.name}</li>)}</ul></details>}
+              <button disabled={duesBusy} onClick={() => void runDues(d)} className="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50">Importar mensalidades</button>
+              {duesResult && <p role="status" className={duesResult.ok ? 'text-green-800' : 'text-red-800'}>{duesResult.text}</p>}
+            </div>
+          );
+        })}
+      </section>
 
       {bundles.length > 0 && (
         <div className="space-y-2">

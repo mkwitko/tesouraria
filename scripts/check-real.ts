@@ -1,6 +1,10 @@
 // Uso: pnpm tsx scripts/check-real.ts <pasta|arquivo>...  (imprime contagens e totais; só nomes do plano de contas em topCategories)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
+import type { DuesImport } from '../src/domain/dues';
+import type { Balancete } from '../src/domain/types';
+import { parseFile } from '../src/import/parseFile';
+import type { Pagamentos } from '../src/import/pagamentos';
 import { leafLines } from '../src/domain/health';
 import { DEFAULT_HEALTH } from '../src/domain/types';
 import { formatBRL } from '../src/domain/money';
@@ -18,6 +22,30 @@ for (const f of files) {
   n++;
   try {
     if (ext === '.xlsx') {
+      const pf = await parseFile(new File([ab(f)], basename(f)));
+      if (pf.kind === 'balancete') {
+        const b = pf.data as Balancete;
+        const sum = (k: 'receita' | 'despesa') => b.lines.filter(l => l.level === 4 && l.kind === k).reduce((s, l) => s + l.cents, 0);
+        console.log(`XLSX balancete ${b.month}${b.preliminary ? ' (PRÉVIO)' : ''}: ${b.lines.length} linhas, ${b.accounts.length} contas [${b.accounts.map(a => a.name.split(' ')[0]).join(', ')}]`);
+        console.log(`  receitas total ${formatBRL(b.totalReceitasCents)} vs linhas ${formatBRL(sum('receita'))} ${sum('receita') === b.totalReceitasCents ? 'OK' : 'DIVERGE'}; despesas total ${formatBRL(b.totalDespesasCents)} vs linhas ${formatBRL(sum('despesa'))} ${sum('despesa') === b.totalDespesasCents ? 'OK' : 'DIVERGE'}`);
+        console.log(`  saldo anterior ${formatBRL(b.openingCents)} + resultado ${formatBRL(b.resultCents)} = ${formatBRL(b.openingCents + b.resultCents)}; total contas ${formatBRL(b.totalAccountsCents)} ${b.openingCents + b.resultCents === b.totalAccountsCents ? 'OK' : 'DIVERGE'}`);
+        continue;
+      }
+      if (pf.kind === 'pagamentos') {
+        const p = pf.data as Pagamentos;
+        const by: Record<string, number> = {}, nums = new Map<string, number>();
+        for (const r of p.receitas) { by[r.method] = (by[r.method] ?? 0) + r.cents; nums.set(r.number, (nums.get(r.number) ?? 0) + r.cents); }
+        const total = p.receitas.reduce((s, r) => s + r.cents, 0), dtot = p.despesas.reduce((s, r) => s + r.cents, 0);
+        console.log(`XLSX forma de pagamento ${p.month}: ${nums.size} recibos, ${p.receitas.length} linhas; receitas ${formatBRL(total)} (${Object.entries(by).map(([k, v]) => `${k} ${formatBRL(v)}`).join(', ')}); despesas ${p.despesas.length} linhas ${formatBRL(dtot)}`);
+        continue;
+      }
+      if (pf.kind === 'mensalidades') {
+        const d = pf.data as DuesImport;
+        const items = [...d.members.values()].flatMap(m => m.items);
+        const bad = items.filter(i => i.cents - i.paidCents !== i.openCents && i.status === 'Em aberto').length;
+        console.log(`XLSX mensalidades ${d.months[0]}..${d.months.at(-1)}: ${d.members.size} sócios, ${items.length} itens; Previsto ${formatBRL(d.totals.expectedCents)} / Recebido ${formatBRL(d.totals.paidCents)} / Em aberto ${formatBRL(d.totals.openCents)} (RESUMO confere com Composição: o parser bloqueia se divergir); itens com falta≠valor-pago: ${bad}`);
+        continue;
+      }
       const { kind, rows } = readWorkbook(ab(f));
       if (kind === 'receitas') {
         const r = parseReceitasSheet(rows);
