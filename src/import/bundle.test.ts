@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupFilesByMonth, sha256, type ParsedFile } from './bundle';
+import { groupFilesByMonth, importBlockers, sha256, type ParsedFile } from './bundle';
 import type { Balancete } from '../domain/types';
 
 const buf = new ArrayBuffer(0);
@@ -40,4 +40,21 @@ describe('groupFilesByMonth', () => {
 
 it('sha256 hex', async () => {
   expect(await sha256(new TextEncoder().encode('abc').buffer as ArrayBuffer)).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});
+
+describe('importBlockers', () => {
+  const full = () => groupFilesByMonth([f({ kind: 'balancete', data: bal }), f({ kind: 'receitas', sha256: 'r', data: [receipt('2026-10-02')] }), f({ kind: 'despesas', sha256: 'd', data: [receipt('2026-10-03')] })]).get('2026-10')!;
+  it('pacote completo não tem bloqueios', () => expect(importBlockers(full(), 0)).toEqual([]));
+  it('sem balancete, receitas ou despesas bloqueia', () => {
+    for (const k of ['balancete', 'receipts', 'expenses'] as const) {
+      const b = full(); delete b[k];
+      expect(importBlockers(b, 0).length).toBeGreaterThan(0);
+    }
+  });
+  it('arquivo duplicado bloqueia', () => {
+    const b = full(); b.problems.push('arquivo duplicado: receitas');
+    expect(importBlockers(b, 0)).toHaveLength(1);
+  });
+  it('erro de leitura em qualquer arquivo bloqueia', () => expect(importBlockers(full(), 1)).toHaveLength(1));
+  it('sem-mes bloqueia', () => expect(importBlockers({ month: 'sem-mes', attachments: [], problems: [] }, 0)).toContain('escolha o mês dos anexos'));
 });

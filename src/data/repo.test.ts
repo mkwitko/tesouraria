@@ -93,6 +93,15 @@ describe('repo (emulador)', () => {
     expect(r.items.map(i => !!i.manualCashbox)).toEqual([false, true]);
   });
 
+  it('saveMonthBundle recusa pacote sem balancete, receitas ou despesas e não altera o mês', async () => {
+    await saveMonthBundle(bundle(), sum());
+    for (const k of ['balancete', 'receipts', 'expenses'] as const) {
+      const b = bundle(); delete b[k];
+      await expect(saveMonthBundle(b, sum())).rejects.toThrow();
+    }
+    expect((await getMonth('2026-10'))!.check.xlsxReceitasCents).toBe(30000);
+  });
+
   it('listReceipts filtra por sócio', async () => {
     await saveMonthBundle(bundle(), sum());
     expect(await listReceipts({ memberSlug: 'ana' })).toHaveLength(1);

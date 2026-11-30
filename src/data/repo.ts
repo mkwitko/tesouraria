@@ -56,7 +56,7 @@ function keepManual(r: Receipt, old?: Receipt): Receipt {
 }
 
 export async function saveMonthBundle(b: MonthBundle, summary: MonthSummary): Promise<void> {
-  if (!b.balancete) throw new Error('Balancete ausente: não é possível gravar o mês');
+  if (!b.balancete || !b.receipts || !b.expenses) throw new Error('Pacote incompleto (balancete, receitas e despesas são obrigatórios): não é possível gravar o mês');
   const { rules, defaultId } = await cashboxConfig();
   const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
   const oldE = new Map((await Promise.all((b.expenses ?? []).map(e => getDoc(doc(db, 'expenses', e.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Expense]));

@@ -58,3 +58,15 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
   if (orphans.length) out.set('sem-mes', { month: 'sem-mes', attachments: orphans, problems: orphans.map(o => `escolha o mês: ${o.name}`) });
   return out;
 }
+
+/** Motivos que impedem gravar o mês (lista vazia = pode importar). `parseErrors` = arquivos que falharam na leitura. */
+export function importBlockers(b: MonthBundle, parseErrors: number): string[] {
+  const out: string[] = [];
+  if (b.month === 'sem-mes') out.push('escolha o mês dos anexos');
+  if (!b.balancete) out.push('falta o Balancete');
+  if (!b.receipts) out.push('faltam Receitas');
+  if (!b.expenses) out.push('faltam Despesas');
+  if (b.problems.some(p => p.startsWith('arquivo duplicado'))) out.push('arquivo duplicado');
+  if (parseErrors > 0) out.push('há arquivos com erro de leitura');
+  return out;
+}

@@ -3,7 +3,7 @@ import { Money } from '../components/Money';
 import { filesEnabled, uploadFile } from '../data/files';
 import { saveMonthBundle, seedDefaults } from '../data/repo';
 import { buildMonthSummary } from '../domain/summary';
-import { groupFilesByMonth, type MonthBundle, type ParsedFile } from '../import/bundle';
+import { groupFilesByMonth, importBlockers, type MonthBundle, type ParsedFile } from '../import/bundle';
 import { mimeOf, parseFile } from '../import/parseFile';
 
 const SLOTS = ['balancete', 'receitas', 'despesas', 'ofx'] as const;
@@ -20,7 +20,7 @@ type Result = { ok: boolean; text: string };
 
 export default function Import() {
   const [files, setFiles] = useState<ParsedFile[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<string[]>([]); // erros de leitura (removíveis)
   const [override, setOverride] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Record<string, boolean | undefined>>({});
   const [reading, setReading] = useState(false);
@@ -28,7 +28,7 @@ export default function Import() {
   const [results, setResults] = useState<Record<string, Result>>({});
 
   const bundles = useMemo(() => [...groupFilesByMonth(files.map(f => (override[f.sha256] ? { ...f, month: override[f.sha256] } : f))).values()].sort((a, b) => a.month.localeCompare(b.month)), [files, override]);
-  const blocked = (b: MonthBundle) => b.month === 'sem-mes' || !b.balancete || b.problems.some(p => p.startsWith('arquivo duplicado'));
+  const blocked = (b: MonthBundle) => importBlockers(b, errors.length).length > 0;
   const isOn = (b: MonthBundle) => !blocked(b) && (selected[b.month] ?? b.problems.length === 0);
   const chosen = bundles.filter(isOn);
 
@@ -88,7 +88,18 @@ export default function Import() {
         {reading && <p role="status" className="mt-2 text-sm">Lendo arquivos…</p>}
       </div>
 
-      {errors.length > 0 && <ul role="alert" className="list-disc rounded border border-red-500 bg-red-50 p-2 pl-6 text-sm">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+      {errors.length > 0 && (
+        <div role="alert" className="rounded border border-red-500 bg-red-50 p-2 text-sm">
+          <p className="font-medium">Remova ou corrija os arquivos com erro para continuar</p>
+          <ul className="mt-1 space-y-1">{errors.map((e, i) => <li key={i} className="flex items-center justify-between gap-2"><span>{e}</span><button className="shrink-0 rounded border border-slate-500 px-2" onClick={() => setErrors(x => x.filter((_, j) => j !== i))}>Remover</button></li>)}</ul>
+        </div>
+      )}
+      {files.length > 0 && (
+        <details className="rounded bg-white p-2 text-sm">
+          <summary className="cursor-pointer">{files.length} arquivo(s) carregados</summary>
+          <ul className="mt-1 space-y-1">{files.map(f => <li key={f.sha256} className="flex items-center justify-between gap-2"><span>{f.name} ({f.kind})</span><button className="shrink-0 rounded border border-slate-500 px-2" aria-label={`Remover ${f.name}`} onClick={() => setFiles(x => x.filter(y => y.sha256 !== f.sha256))}>Remover</button></li>)}</ul>
+        </details>
+      )}
 
       {bundles.length > 0 && (
         <div className="overflow-x-auto rounded bg-white">
@@ -124,7 +135,7 @@ export default function Import() {
 
       {bundles.length > 0 && (
         <div className="space-y-2">
-          <button disabled={!chosen.length || running} onClick={() => void run()} className="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50">Importar {chosen.length} {chosen.length === 1 ? 'mês' : 'meses'}</button>
+          <button disabled={!chosen.length || running || errors.length > 0} onClick={() => void run()} className="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50">Importar {chosen.length} {chosen.length === 1 ? 'mês' : 'meses'}</button>
           {progress && <progress className="block w-full" max={progress.total} value={progress.done} aria-label="Progresso da importação" />}
           {progress && <p role="status" className="text-sm">{progress.done} de {progress.total} meses processados.</p>}
         </div>
