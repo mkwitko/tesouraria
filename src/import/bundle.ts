@@ -1,9 +1,10 @@
 import type { Balancete, BankTx, Expense, Month, Receipt } from '../domain/types';
+import { mergePayments, type Pagamentos } from './pagamentos';
 
-export interface ParsedFile { name: string; sha256: string; kind: 'balancete' | 'receitas' | 'despesas' | 'ofx' | 'anexo'; month: Month | null; data?: unknown; buf: ArrayBuffer }
+export interface ParsedFile { name: string; sha256: string; kind: 'balancete' | 'receitas' | 'despesas' | 'pagamentos' | 'mensalidades' | 'ofx' | 'anexo'; month: Month | null; data?: unknown; buf: ArrayBuffer }
 export interface MonthBundle {
   month: Month; balancete?: Balancete; receipts?: Receipt[]; expenses?: Expense[];
-  bank?: { accountId: string; start: string; end: string; txs: BankTx[] }; attachments: ParsedFile[]; problems: string[];
+  bank?: { accountId: string; start: string; end: string; txs: BankTx[] }; attachments: ParsedFile[]; problems: string[]; warnings: string[]; pagamentos?: Pagamentos; sources?: ParsedFile[];
 }
 
 export async function sha256(buf: ArrayBuffer): Promise<string> {
@@ -24,6 +25,8 @@ function detectMonth(f: ParsedFile): Month | null {
   if (f.month) return f.month;
   switch (f.kind) {
     case 'balancete': return (f.data as Balancete | undefined)?.month ?? null;
+    case 'pagamentos': return (f.data as Pagamentos | undefined)?.month ?? null;
+    case 'mensalidades': return null;
     case 'receitas': case 'despesas': return predominant((f.data as { month: Month }[] | undefined) ?? []);
     case 'ofx': return (f.data as { start?: string } | undefined)?.start?.slice(0, 7) ?? null;
     case 'anexo': {
@@ -33,20 +36,23 @@ function detectMonth(f: ParsedFile): Month | null {
   }
 }
 
-const SLOT = { balancete: 'balancete', receitas: 'receipts', despesas: 'expenses', ofx: 'bank' } as const;
+const SLOT = { balancete: 'balancete', receitas: 'receipts', despesas: 'expenses', pagamentos: 'pagamentos', ofx: 'bank' } as const;
 
 export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> {
   const out = new Map<Month, MonthBundle>();
-  const get = (m: Month) => out.get(m) ?? out.set(m, { month: m, attachments: [], problems: [] }).get(m)!;
+  const get = (m: Month) => out.get(m) ?? out.set(m, { month: m, attachments: [], problems: [], warnings: [] }).get(m)!;
   const orphans: ParsedFile[] = [];
   for (const f of files) {
+    if (f.kind === 'mensalidades') continue; // fluxo próprio (não é pacote mensal)
     const m = detectMonth(f);
     if (!m) { orphans.push(f); continue; }
     const b = get(m);
     if (f.kind !== 'anexo' && b[SLOT[f.kind]]) b.problems.push(`arquivo duplicado: ${f.kind}`);
+    if (f.kind !== 'anexo') (b.sources ??= []).push(f);
     if (f.kind === 'balancete') b.balancete = f.data as Balancete;
     else if (f.kind === 'receitas') b.receipts = f.data as Receipt[];
     else if (f.kind === 'despesas') b.expenses = f.data as Expense[];
+    else if (f.kind === 'pagamentos') b.pagamentos = f.data as Pagamentos;
     else if (f.kind === 'ofx') b.bank = f.data as MonthBundle['bank'];
     else b.attachments.push(f);
   }
@@ -54,8 +60,12 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
     if (!b.balancete) b.problems.push('falta o Balancete');
     if (!b.receipts) b.problems.push('faltam Receitas');
     if (!b.expenses) b.problems.push('faltam Despesas');
+    if (b.pagamentos) {
+      const m = mergePayments(b.receipts, b.expenses, b.pagamentos);
+      b.receipts = m.receipts; b.expenses = m.expenses; b.warnings.push(...m.warnings);
+    }
   }
-  if (orphans.length) out.set('sem-mes', { month: 'sem-mes', attachments: orphans, problems: orphans.map(o => `escolha o mês: ${o.name}`) });
+  if (orphans.length) out.set('sem-mes', { month: 'sem-mes', attachments: orphans, problems: orphans.map(o => `escolha o mês: ${o.name}`), warnings: [] });
   return out;
 }
 

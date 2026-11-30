@@ -16,7 +16,7 @@ const bal = { month: '2026-10', openingCents: 0, lines: [], totalReceitasCents: 
 const receipts: Receipt[] = [{ number: 'R1', date: '2026-10-02', month: '2026-10', payer: 'A', totalCents: 30000, memberSlugs: ['ana'],
   items: [{ beneficiary: 'Ana', memberSlug: 'ana', description: 'd', category: 'Mensalidade', complement: '', cents: 10000 }, { beneficiary: 'Ana', memberSlug: 'ana', description: 'd', category: 'Bazar', complement: '', cents: 20000 }] }];
 const expenses: Expense[] = [{ number: 'D1', date: '2026-10-03', month: '2026-10', category: 'Água', docType: '', docNumber: '', supplier: 'F', cents: 5000, notes: '' }];
-const bundle = (): MonthBundle => ({ month: '2026-10', balancete: bal, receipts: structuredClone(receipts), expenses: structuredClone(expenses), bank: { accountId: '1', start: '2026-10-01', end: '2026-10-31', txs: [{ fitid: 'F1', date: '2026-10-02', month: '2026-10', cents: 100, type: 'CREDIT', memo: 'm' }] }, attachments: [], problems: [] });
+const bundle = (): MonthBundle => ({ month: '2026-10', balancete: bal, receipts: structuredClone(receipts), expenses: structuredClone(expenses), bank: { accountId: '1', start: '2026-10-01', end: '2026-10-31', txs: [{ fitid: 'F1', date: '2026-10-02', month: '2026-10', cents: 100, type: 'CREDIT', memo: 'm' }] }, attachments: [], problems: [], warnings: [] });
 const sum = () => buildMonthSummary(bal, receipts, expenses, { x: 'h' }, '2026-11-01T00:00:00Z');
 const count = async () => (await Promise.all(['months', 'receipts', 'expenses', 'bankTx', 'members'].map(c => getDocs(collection(db, c))))).reduce((n, s) => n + s.size, 0);
 const wipe = () => fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-tesouraria/databases/(default)/documents', { method: 'DELETE' });

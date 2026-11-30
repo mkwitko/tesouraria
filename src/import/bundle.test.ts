@@ -56,5 +56,21 @@ describe('importBlockers', () => {
     expect(importBlockers(b, 0)).toHaveLength(1);
   });
   it('erro de leitura em qualquer arquivo bloqueia', () => expect(importBlockers(full(), 1)).toHaveLength(1));
-  it('sem-mes bloqueia', () => expect(importBlockers({ month: 'sem-mes', attachments: [], problems: [] }, 0)).toContain('escolha o mês dos anexos'));
+  it('sem-mes bloqueia', () => expect(importBlockers({ month: 'sem-mes', attachments: [], problems: [], warnings: [] }, 0)).toContain('escolha o mês dos anexos'));
+});
+
+describe('pagamentos e mensalidades', () => {
+  it('mescla formas de pagamento nos recibos e avisa sem bloquear; mensalidades fica fora', () => {
+    const rc = { number: 'R1', date: '2026-10-01', month: '2026-10', totalCents: 100, items: [], memberSlugs: [], payer: 'x' };
+    const m = groupFilesByMonth([
+      f({ kind: 'balancete', data: bal }), f({ kind: 'receitas', data: [rc] }), f({ kind: 'despesas', data: [{ month: '2026-10', date: '2026-10-02', number: 'D1', supplier: 's', category: 'c', cents: 5 }] }),
+      f({ kind: 'pagamentos', data: { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 90 }], despesas: [{ date: '2026-10-02', supplier: 's', category: 'c', method: 'PIX', cents: 5 }] } }),
+      f({ kind: 'mensalidades', data: {} }),
+    ]);
+    const b = m.get('2026-10')!;
+    expect(b.receipts![0].payments).toEqual([{ method: 'PIX', cents: 90 }]);
+    expect(b.warnings.join('|')).toMatch(/R1 soma 90/);
+    expect(importBlockers(b, 0)).toEqual([]);
+    expect(m.size).toBe(1);
+  });
 });

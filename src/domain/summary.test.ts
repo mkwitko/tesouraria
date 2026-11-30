@@ -24,4 +24,12 @@ describe('buildMonthSummary', () => {
     const s = buildMonthSummary(bal(371, 91), receipts, expenses, {}, 'x');
     expect(s.check).toMatchObject({ receitasMatch: false, despesasMatch: false });
   });
+  it('soma por forma de pagamento quando há pagamentos', () => {
+    const rs = [{ ...receipts[0], payments: [{ method: 'PIX', cents: 200 }, { method: 'Dinheiro', cents: 100 }] }, receipts[1]];
+    const es = [{ ...expenses[0], payments: [{ method: 'PIX', cents: 90 }] }];
+    const s = buildMonthSummary(bal(370, 90), rs, es, {}, 'x');
+    expect(s.receitasByMethod).toEqual({ PIX: 200, Dinheiro: 100 });
+    expect(s.despesasByMethod).toEqual({ PIX: 90 });
+    expect(buildMonthSummary(bal(370, 90), receipts, expenses, {}, 'x').receitasByMethod).toBeUndefined();
+  });
 });
