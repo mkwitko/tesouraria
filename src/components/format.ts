@@ -1,4 +1,5 @@
 import type { Cents, Month } from '../domain/types';
+import { formatBRL } from '../domain/money';
 
 const ABBR = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const FULL = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -24,4 +25,18 @@ export function niceTicks(maxCents: number, n = 4): number[] {
   const raw = maxCents / n, p = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= raw)!;
   return Array.from({ length: Math.ceil(maxCents / step) + 1 }, (_, i) => i * step);
+}
+
+/** Cor da variação conforme a natureza da conta: receita subir é bom; despesa subir é ruim. */
+export const deltaTone = (kind: 'receita' | 'despesa', d: number): 'ok' | 'bad' | null =>
+  d === 0 ? null : (d > 0) === (kind === 'receita') ? 'ok' : 'bad';
+
+/** Variação contra o mês anterior: em reais quando |anterior| < R$ 1.000 ou |Δ%| > 100% (percentual enganaria); senão em %. */
+export function deltaText(cur: Cents, prev: Cents): { up: boolean; text: string } | null {
+  const d = cur - prev;
+  if (d === 0) return null;
+  const sign = d > 0 ? '+' : '−';
+  const pct = prev !== 0 ? (d / Math.abs(prev)) * 100 : Infinity;
+  if (Math.abs(prev) < 100_000 || Math.abs(pct) > 100) return { up: d > 0, text: `${sign}${formatBRL(Math.abs(d))}` };
+  return { up: d > 0, text: `${sign}${num(Math.abs(pct))}%` };
 }

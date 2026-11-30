@@ -82,7 +82,7 @@ export function Kpis({ items }: { items: Kpi[] }) {
         const lead = i === 0;
         const neg = (k.cents ?? 0) < 0;
         return (
-          <div key={k.label} className={`flex min-w-0 flex-col gap-4 rounded-[var(--radius-card)] p-4 shadow-card sm:p-5 ${lead ? 'col-span-2 bg-[linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] text-white lg:col-span-1' : 'border border-line bg-white'}`}>
+          <div key={k.label} className={`flex min-w-0 flex-col gap-4 rounded-[var(--radius-card)] p-4 shadow-card sm:p-5 max-lg:last:even:col-span-2 ${lead ? 'col-span-2 bg-[linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] text-white lg:col-span-1' : 'border border-line bg-white'}`}>
             <div className="flex items-center gap-3"><IconTile icon={k.icon} tone={lead ? 'onAccent' : 'plain'} /><p className={`text-sm font-medium ${lead ? 'text-white/90' : 'text-muted'}`}>{k.label}</p></div>
             <div>
               <p className={`text-[clamp(1.375rem,6vw,1.875rem)] font-semibold leading-none tracking-tight ${neg ? (lead ? 'rounded bg-white px-1.5 text-bad' : 'text-bad') : ''}`}>{k.value ?? <Money cents={k.cents ?? 0} />}</p>
@@ -210,7 +210,7 @@ export function MethodBreakdown({ title, byMethod, walletCents }: { title: strin
 
 export function MonthSelect({ months, value, onChange, label = 'Mês', preliminary = [], inline = false }: { months: string[]; value: string; onChange: (m: string) => void; label?: string; preliminary?: string[]; inline?: boolean }) {
   return (
-    <label className={`text-sm font-medium ${inline ? 'flex items-center gap-2' : ''}`}><span className={inline ? 'sr-only' : ''}>{label}</span>
+    <label className={`text-sm font-medium ${inline ? 'flex items-center gap-2' : 'block'}`}><span className={inline ? 'sr-only' : ''}>{label}</span>
       <select className={`${field} w-auto ${inline ? 'min-h-10' : 'mt-1 block'}`} value={value} onChange={e => onChange(e.target.value)}>
         {[...months].reverse().map(m => <option key={m} value={m}>{preliminary.includes(m) ? `${monthLong(m)} (prévio)` : monthLong(m)}</option>)}
       </select>

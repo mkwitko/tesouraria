@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { ArrowDownToLine, ArrowUpFromLine, Landmark, Scale, Wallet } from 'lucide-react';
-import { monthLong, monthShort, addMonths } from '../components/format';
+import { deltaTone, monthLong, monthShort, addMonths } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, Kpis, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, Table } from '../components/ui';
 import { listCashboxes, listMonths } from '../data/repo';
@@ -9,14 +9,20 @@ import type { BalanceteLine, MonthSummary } from '../domain/types';
 
 const byCode = (m?: MonthSummary) => new Map((m?.balancete.lines ?? []).map(l => [l.code, l.cents]));
 
-/** Valor do mês de comparação; a variação só aparece quando existe, com sinal e cor. */
-function Delta({ cur, base }: { cur: number; base?: number }) {
+/** Variação com sinal; a cor segue a natureza da conta (despesa subir = vermelho). */
+function Change({ kind, d }: { kind: BalanceteLine['kind']; d: number }) {
+  const tone = deltaTone(kind, d);
+  if (!tone) return null;
+  return <span className={`whitespace-nowrap text-xs font-semibold ${tone === 'ok' ? 'text-ok' : 'text-bad'}`}>{d > 0 ? '+' : '−'}<Money cents={Math.abs(d)} /></span>;
+}
+
+/** Valor do mês de comparação; a variação só aparece quando existe. */
+function Delta({ cur, base, kind }: { cur: number; base?: number; kind: BalanceteLine['kind'] }) {
   if (base === undefined) return <span className="text-muted">—</span>;
-  const d = cur - base;
   return (
     <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2 sm:justify-start">
       <Money cents={base} className="text-muted" />
-      {d !== 0 && <span className={`whitespace-nowrap text-xs font-semibold ${d > 0 ? 'text-ok' : 'text-bad'}`}>{d > 0 ? '+' : '−'}<Money cents={Math.abs(d)} /></span>}
+      <Change kind={kind} d={cur - base} />
     </span>
   );
 }
@@ -39,15 +45,34 @@ export default function MonthDetail() {
   const section = (kind: BalanceteLine['kind'], title: string) => {
     const ls = lines(kind), top = Math.min(...ls.map(l => l.level));
     return (
-    <Card icon={kind === 'receita' ? ArrowDownToLine : ArrowUpFromLine} title={title}>
-      <Table caption={`Balancete de ${title.toLowerCase()} por código`} head={['Código', 'Conta', 'Valor', prev ? `${monthShort(prev.month)} (Δ)` : 'Mês anterior', yoy ? `${monthShort(yoy.month)} (Δ)` : 'Ano anterior']}>
+    <Card icon={kind === 'receita' ? ArrowDownToLine : ArrowUpFromLine} title={title} note={kind === 'despesa' ? 'Despesa que sobe aparece em vermelho; que cai, em verde.' : undefined}>
+      {/* celular: linhas compactas que mantêm a árvore; contas de topo viram cabeçalhos de seção */}
+      <ul className="-mx-1 divide-y divide-line sm:hidden" aria-label={`Balancete de ${title.toLowerCase()}`}>
+        {ls.map(l => {
+          const isTop = l.level === top;
+          return (
+            <li key={l.code} className={`flex items-start justify-between gap-3 px-1 py-2.5 ${isTop ? 'mt-2 rounded-lg bg-canvas px-2 first:mt-0' : ''}`}>
+              <div className="min-w-0" style={isTop ? undefined : { paddingLeft: `${(l.level - top - 1) * 0.75}rem` }}>
+                <p className={isTop ? 'text-sm font-semibold' : 'border-l border-line-strong pl-2.5 text-sm'}>{l.name}</p>
+                <p className={`text-xs tabular-nums text-muted ${isTop ? '' : 'pl-2.5'}`}>{l.code}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className={`text-sm ${isTop ? 'font-semibold' : 'font-medium'}`}><Money cents={l.cents} /></p>
+                {prev && <p className="text-xs"><Change kind={kind} d={l.cents - (pc.get(l.code) ?? 0)} />{l.cents === (pc.get(l.code) ?? 0) && <span className="text-muted">= {monthShort(prev.month)}</span>}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {prev && <p className="mt-2 text-xs text-muted sm:hidden">Variação contra {monthShort(prev.month)}. A comparação com o ano anterior está na tela larga.</p>}
+      <Table className="hidden sm:block" caption={`Balancete de ${title.toLowerCase()} por código`} head={['Código', 'Conta', 'Valor', prev ? `${monthShort(prev.month)} (Δ)` : 'Mês anterior', yoy ? `${monthShort(yoy.month)} (Δ)` : 'Ano anterior']}>
         {ls.map(l => (
           <tr key={l.code} className={l.level === top ? 'bg-canvas/70 font-semibold' : ''}>
             <td className="tabular-nums text-muted">{l.code}</td>
             <td>{l.level === top ? l.name : <span className="inline-block border-l border-line-strong pl-3" style={{ marginLeft: `${(l.level - top - 1) * 1}rem` }}>{l.name}</span>}</td>
             <td className="font-medium"><Money cents={l.cents} /></td>
-            <td><Delta cur={l.cents} base={prev ? (pc.get(l.code) ?? 0) : undefined} /></td>
-            <td><Delta cur={l.cents} base={yoy ? (yc.get(l.code) ?? 0) : undefined} /></td>
+            <td><Delta kind={kind} cur={l.cents} base={prev ? (pc.get(l.code) ?? 0) : undefined} /></td>
+            <td><Delta kind={kind} cur={l.cents} base={yoy ? (yc.get(l.code) ?? 0) : undefined} /></td>
           </tr>
         ))}
       </Table>
