@@ -61,3 +61,12 @@ export function monthsToGoal(points: ProjectionPoint[], fixedAvgCents: Cents, re
   if (fixedAvgCents <= 0) return null;
   return points.find(p => p.saldoCents >= fixedAvgCents * reserveMonths)?.month ?? null;
 }
+
+export type GoalStatus = { kind: 'met' } | { kind: 'hit'; month: Month } | { kind: 'miss' } | { kind: 'na' };
+/** Situação da meta de reserva para o texto da tela: já atingida pelo saldo atual, mês em que a projeção chega lá, ou não atingida. */
+export function goalStatus(startCents: Cents, points: ProjectionPoint[], fixedAvgCents: Cents, reserveMonths: number): GoalStatus {
+  if (fixedAvgCents <= 0) return { kind: 'na' };
+  if (startCents >= fixedAvgCents * reserveMonths) return { kind: 'met' };
+  const month = monthsToGoal(points, fixedAvgCents, reserveMonths);
+  return month ? { kind: 'hit', month } : { kind: 'miss' };
+}

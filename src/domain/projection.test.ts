@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SCENARIOS, monthsToGoal, project } from './projection';
+import { DEFAULT_SCENARIOS, goalStatus, monthsToGoal, project } from './projection';
 import type { BalanceteLine, ForecastItem, MonthSummary } from './types';
 
 const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: code, level: code.split('.').length, kind, cents });
@@ -50,5 +50,21 @@ describe('monthsToGoal', () => {
   it('null se não atinge ou sem média fixa', () => {
     expect(monthsToGoal(pts, 1000, 3)).toBeNull();
     expect(monthsToGoal(pts, 0, 3)).toBeNull();
+  });
+});
+
+describe('goalStatus', () => {
+  const pts = [{ month: '2026-11', receitaCents: 0, despesaCents: 0, saldoCents: 50_000 }, { month: '2026-12', receitaCents: 0, despesaCents: 0, saldoCents: 90_000 }];
+  it('meta já atingida quando o saldo atual cobre a meta (não aponta mês futuro)', () => {
+    expect(goalStatus(100_000, pts, 10_000, 3)).toEqual({ kind: 'met' });
+  });
+  it('mês em que a projeção alcança a meta quando o saldo atual não cobre', () => {
+    expect(goalStatus(10_000, pts, 20_000, 3)).toEqual({ kind: 'hit', month: '2026-12' });
+  });
+  it('não atingida no horizonte', () => {
+    expect(goalStatus(10_000, pts, 50_000, 3)).toEqual({ kind: 'miss' });
+  });
+  it('sem despesa fixa não há meta', () => {
+    expect(goalStatus(10_000, pts, 0, 3)).toEqual({ kind: 'na' });
   });
 });
