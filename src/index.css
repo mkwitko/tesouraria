@@ -1,29 +1,56 @@
 @import "tailwindcss";
 
-/* Sistema visual: fundo neutro, um acento (verde-azulado) e cores semânticas. Contraste AA sobre branco. */
+/* Fundo cinza frio, cartões brancos, um verde profundo comprometido; estados só onde têm significado. */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-canvas: #f4f5f7;
-  --color-ink: #0f172a;
-  --color-muted: #475569;
-  --color-line: #e2e8f0;
-  --color-accent: #0f766e;
-  --color-accent-strong: #115e59;
-  --color-accent-soft: #ccfbf1;
-  --color-ok: #166534;
-  --color-ok-soft: #dcfce7;
+  --color-canvas: #f3f4f6;
+  --color-ink: #111827;
+  --color-muted: #4b5563;
+  --color-line: #e5e7eb;
+  --color-line-strong: #d1d5db;
+  --color-night: #111827;
+  --color-accent: #0f6b45;
+  --color-accent-strong: #0a5034;
+  --color-accent-soft: #e4f2ea;
+  --color-accent-pale: #cfe5d9;
+  --color-ok: #0f6b45;
+  --color-ok-soft: #e4f2ea;
   --color-warn: #92400e;
   --color-warn-soft: #fef3c7;
-  --color-bad: #b91c1c;
-  --color-bad-soft: #fee2e2;
+  --color-bad: #b42318;
+  --color-bad-soft: #fee4e2;
   --color-expense: #c2410c;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04), 0 2px 6px -2px rgb(17 24 39 / 0.05);
+  --shadow-pop: 0 8px 24px -6px rgb(17 24 39 / 0.25);
+  --radius-card: 1rem;
 }
 
-body { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+html { color-scheme: light; scrollbar-color: var(--color-line-strong) transparent; }
+body {
+  background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased;
+  accent-color: var(--color-accent); caret-color: var(--color-accent);
+}
+::selection { background: var(--color-accent-pale); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 0.5rem; }
+a { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+table, .tabular-nums { font-variant-numeric: tabular-nums; }
+h1, h2 { text-wrap: balance; }
 
-/* Apresentação: tema escuro, entrada suave dos slides */
-@keyframes slide-in { from { opacity: 0; transform: translateY(1.25rem); } to { opacity: 1; transform: none; } }
-.slide-in { animation: slide-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
-@media (prefers-reduced-motion: reduce) { .slide-in { animation: none; } }
+/* Gaveta de navegação no celular (dialog nativo) */
+dialog.drawer { margin: 0; max-height: none; height: 100dvh; width: min(20rem, 86vw); padding: 0; border: 0; }
+dialog.drawer::backdrop { background: rgb(17 24 39 / 0.45); }
+dialog.drawer[open] { animation: drawer-in 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+
+/* Apresentação: entrada suave do slide */
+@keyframes slide-in { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
+.slide-in { animation: slide-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* Barra do mês selecionado: sobe para o verde profundo */
+@keyframes lift { from { opacity: 0.4; } to { opacity: 1; } }
+.bar-lift { animation: lift 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-in, .bar-lift, dialog.drawer[open] { animation: none; }
+}

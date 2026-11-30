@@ -1,27 +1,103 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
+import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, ChevronRight, FolderOpen, Landmark, LayoutGrid, LogOut, Menu, Presentation, Settings, TrendingUp, Upload, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import { auth } from '../data/firebase';
-import { btnGhost } from '../components/ui';
+import { listMonths } from '../data/repo';
+import { MonthSelect, btnPrimary } from '../components/ui';
+import type { MonthSummary } from '../domain/types';
 
-const links: [string, string][] = [['/', 'Painel'], ['/meses', 'Meses'], ['/receitas', 'Receitas'], ['/despesas', 'Despesas'], ['/socios', 'Sócios'], ['/caixas', 'Caixas'], ['/projecao', 'Projeção'], ['/importar', 'Importar'], ['/documentos', 'Documentos'], ['/apresentacoes', 'Apresentações'], ['/configuracoes', 'Configurações']];
+const GROUPS: [string, [string, string, LucideIcon][]][] = [
+  ['Principal', [['/', 'Painel', LayoutGrid], ['/meses', 'Meses', CalendarDays], ['/receitas', 'Receitas', ArrowDownToLine], ['/despesas', 'Despesas', ArrowUpFromLine]]],
+  ['Gestão', [['/socios', 'Sócios', Users], ['/caixas', 'Caixas', Wallet], ['/projecao', 'Projeção', TrendingUp]]],
+  ['Dados', [['/importar', 'Importar', Upload], ['/documentos', 'Documentos', FolderOpen], ['/apresentacoes', 'Apresentações', Presentation]]],
+  ['Geral', [['/configuracoes', 'Configurações', Settings]]],
+];
+const ALL = GROUPS.flatMap(([, l]) => l);
+const item = 'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors';
+/** Rotas cuja tela lê o mês do cabeçalho. */
+const MONTHLY = ['/', '/receitas', '/despesas', '/meses'];
+
+function Nav({ onGo }: { onGo?: () => void }) {
+  return (
+    <nav aria-label="Principal" className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
+      {GROUPS.map(([g, links]) => (
+        <div key={g}>
+          <p className="px-3 pb-1.5 text-xs font-medium text-muted">{g}</p>
+          <ul className="space-y-0.5">
+            {links.map(([to, label, Icon]) => (
+              <li key={to}><NavLink to={to} end={to === '/'} onClick={onGo} className={({ isActive }) => `${item} ${isActive ? 'bg-night text-white shadow-card' : 'text-ink hover:bg-canvas'}`}><Icon aria-hidden className="size-[1.125rem]" strokeWidth={1.75} />{label}</NavLink></li>
+            ))}
+            {g === 'Geral' && <li><button onClick={() => signOut(auth)} className={`${item} w-full text-ink hover:bg-canvas`}><LogOut aria-hidden className="size-[1.125rem]" strokeWidth={1.75} />Sair</button></li>}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function Wordmark() {
+  return (
+    <Link to="/" className="flex items-center gap-3 rounded-xl">
+      <span aria-hidden className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-accent to-accent-strong text-white shadow-card"><Landmark className="size-5" strokeWidth={1.75} /></span>
+      <span className="leading-tight"><span className="block text-lg font-semibold tracking-tight">Tesouraria</span><span className="block text-xs text-muted">Núcleo Mestre José Carvalho</span></span>
+    </Link>
+  );
+}
+
+function TopMonth({ pathname }: { pathname: string }) {
+  const [sp, setSp] = useSearchParams();
+  const go = useNavigate();
+  const [months, setMonths] = useState<MonthSummary[]>([]);
+  useEffect(() => { let live = true; listMonths().then(m => { if (live) setMonths(m); }, () => undefined); return () => { live = false; }; }, [pathname]);
+  if (!months.length) return null;
+  const list = months.map(m => m.month);
+  const fromPath = pathname.startsWith('/meses/') ? pathname.slice(7) : null;
+  const value = [fromPath, sp.get('month')].find(v => v && list.includes(v)) ?? list[list.length - 1];
+  return <MonthSelect inline label="Mês exibido" months={list} preliminary={months.filter(m => m.balancete.preliminary).map(m => m.month)} value={value} onChange={m => (pathname.startsWith('/meses') ? go(`/meses/${m}`) : setSp({ month: m }))} />;
+}
 
 export function Layout() {
+  const { pathname } = useLocation();
+  const drawer = useRef<HTMLDialogElement>(null);
+  const page = ALL.filter(([to]) => (to === '/' ? pathname === '/' : pathname.startsWith(to))).at(-1);
+  const sub = pathname.startsWith('/socios/') ? 'Sócio' : pathname.startsWith('/meses/') ? 'Detalhe' : null;
+  const monthly = MONTHLY.some(r => (r === '/' ? pathname === '/' : pathname.startsWith(r)));
+
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-line bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5">
-          <span className="flex items-center gap-2 font-semibold tracking-tight"><span aria-hidden className="grid size-7 place-items-center rounded-lg bg-accent text-sm text-white">T</span>Tesouraria</span>
-          <button onClick={() => signOut(auth)} className={`${btnGhost} py-1`}>Sair</button>
+    <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
+      <aside className="hidden border-r border-line bg-white lg:block">
+        <div className="sticky top-0 flex h-screen flex-col gap-6 pt-6">
+          <div className="px-6"><Wordmark /></div>
+          <Nav />
         </div>
-        <nav aria-label="Principal" className="mx-auto max-w-6xl overflow-x-auto px-4">
-          <ul className="flex gap-1 whitespace-nowrap pb-2">
-            {links.map(([to, label]) => (
-              <li key={to}><NavLink to={to} end={to === '/'} className={({ isActive }) => `block rounded-lg px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:bg-canvas hover:text-ink'}`}>{label}</NavLink></li>
-            ))}
-          </ul>
-        </nav>
-      </header>
-      <main className="mx-auto max-w-6xl p-4 pb-16"><Outlet /></main>
+      </aside>
+
+      <dialog ref={drawer} className="drawer bg-white" aria-label="Menu" onClick={e => { if (e.target === drawer.current) drawer.current.close(); }}>
+        <div className="flex h-full flex-col gap-6 pt-5">
+          <div className="flex items-center justify-between px-5"><Wordmark /><button onClick={() => drawer.current?.close()} className="grid size-10 place-items-center rounded-xl border border-line" aria-label="Fechar menu"><X aria-hidden className="size-5" /></button></div>
+          <Nav onGo={() => drawer.current?.close()} />
+        </div>
+      </dialog>
+
+      <div className="min-w-0">
+        <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
+          <div className="flex min-h-16 items-center gap-3 px-4 sm:px-8">
+            <button onClick={() => drawer.current?.showModal()} className="grid size-10 shrink-0 place-items-center rounded-xl border border-line lg:hidden" aria-label="Abrir menu"><Menu aria-hidden className="size-5" /></button>
+            <nav aria-label="Trilha" className="min-w-0 flex-1">
+              <ol className="flex items-center gap-1.5 truncate text-sm">
+                <li className="hidden text-muted sm:block">Tesouraria</li>
+                {page && <li className="hidden sm:block" aria-hidden><ChevronRight className="size-4 text-muted" /></li>}
+                {page && <li className={sub ? 'text-muted' : 'font-medium'}>{sub ? <Link to={page[0]} className="hover:underline">{page[1]}</Link> : <span aria-current="page">{page[1]}</span>}</li>}
+                {sub && <><li aria-hidden><ChevronRight className="size-4 text-muted" /></li><li className="font-medium" aria-current="page">{sub}</li></>}
+              </ol>
+            </nav>
+            {monthly && <TopMonth pathname={pathname} />}
+            <Link to="/apresentacoes" className={`${btnPrimary} shrink-0`} aria-label="Gerar apresentação"><Presentation aria-hidden className="size-4" /><span className="hidden md:inline">Gerar apresentação</span></Link>
+          </div>
+        </header>
+        <main className="mx-auto max-w-[90rem] px-4 pb-16 pt-6 sm:px-8 sm:pt-8"><Outlet /></main>
+      </div>
     </div>
   );
 }
