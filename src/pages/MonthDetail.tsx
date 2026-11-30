@@ -1,16 +1,24 @@
 import { Link, useParams } from 'react-router-dom';
-import { monthLong, addMonths } from '../components/format';
+import { ArrowDownToLine, ArrowUpFromLine, Landmark, Scale, Wallet } from 'lucide-react';
+import { monthLong, monthShort, addMonths } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Empty, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, Stat, Table } from '../components/ui';
+import { Alert, Card, Empty, Kpis, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, Table } from '../components/ui';
 import { listCashboxes, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import type { BalanceteLine, MonthSummary } from '../domain/types';
 
 const byCode = (m?: MonthSummary) => new Map((m?.balancete.lines ?? []).map(l => [l.code, l.cents]));
 
+/** Valor do mês de comparação; a variação só aparece quando existe, com sinal e cor. */
 function Delta({ cur, base }: { cur: number; base?: number }) {
   if (base === undefined) return <span className="text-muted">—</span>;
-  return <><Money cents={base} /><span className={`ml-1 text-xs ${cur - base === 0 ? 'text-muted' : ''}`}>({cur - base > 0 ? '+' : ''}{cur - base === 0 ? '0' : <Money cents={cur - base} />})</span></>;
+  const d = cur - base;
+  return (
+    <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2 sm:justify-start">
+      <Money cents={base} className="text-muted" />
+      {d !== 0 && <span className={`whitespace-nowrap text-xs font-semibold ${d > 0 ? 'text-ok' : 'text-bad'}`}>{d > 0 ? '+' : '−'}<Money cents={Math.abs(d)} /></span>}
+    </span>
+  );
 }
 
 export default function MonthDetail() {
@@ -20,7 +28,7 @@ export default function MonthDetail() {
   const [months, boxes] = data;
   if (!months.length) return <><PageHeader title="Meses" /><Empty /></>;
   const m = months.find(x => x.month === param) ?? months[months.length - 1];
-  if (param && m.month !== param) return <><PageHeader title="Meses" /><Alert tone="warn">Mês {param} não importado.</Alert></>;
+  if (param && m.month !== param) return <><PageHeader title="Meses" /><Alert tone="warn">Mês {/^\d{4}-\d{2}$/.test(param) ? monthShort(param) : param} não importado.</Alert></>;
   const prev = months.find(x => x.month === addMonths(m.month, -1));
   const yoy = months.find(x => x.month === addMonths(m.month, -12));
   const pc = byCode(prev), yc = byCode(yoy);
@@ -28,45 +36,48 @@ export default function MonthDetail() {
   const boxName = (id: string) => boxes.find(b => b.id === id)?.name ?? (id === 'sem-caixa' ? 'Sem caixa' : id);
   const { check } = m;
 
-  const section = (kind: BalanceteLine['kind'], title: string) => (
-    <Card title={title}>
-      <Table caption={`Balancete de ${title.toLowerCase()} por código`} head={['Código', 'Conta', 'Valor', prev ? `${prev.month} (Δ)` : 'Mês anterior', yoy ? `${yoy.month} (Δ)` : 'Ano anterior']}>
-        {lines(kind).map(l => (
-          <tr key={l.code} className={l.level <= 3 ? 'bg-canvas/70 font-medium' : ''}>
-            <td className="px-2 py-1.5 tabular-nums text-muted">{l.code}</td>
-            <td className="px-2 py-1.5" style={{ paddingLeft: `${0.5 + Math.max(0, l.level - 1) * 0.75}rem` }}>{l.name}</td>
-            <td className="px-2 py-1.5"><Money cents={l.cents} /></td>
-            <td className="px-2 py-1.5"><Delta cur={l.cents} base={prev ? (pc.get(l.code) ?? 0) : undefined} /></td>
-            <td className="px-2 py-1.5"><Delta cur={l.cents} base={yoy ? (yc.get(l.code) ?? 0) : undefined} /></td>
+  const section = (kind: BalanceteLine['kind'], title: string) => {
+    const ls = lines(kind), top = Math.min(...ls.map(l => l.level));
+    return (
+    <Card icon={kind === 'receita' ? ArrowDownToLine : ArrowUpFromLine} title={title}>
+      <Table caption={`Balancete de ${title.toLowerCase()} por código`} head={['Código', 'Conta', 'Valor', prev ? `${monthShort(prev.month)} (Δ)` : 'Mês anterior', yoy ? `${monthShort(yoy.month)} (Δ)` : 'Ano anterior']}>
+        {ls.map(l => (
+          <tr key={l.code} className={l.level === top ? 'bg-canvas/70 font-semibold' : ''}>
+            <td className="tabular-nums text-muted">{l.code}</td>
+            <td>{l.level === top ? l.name : <span className="inline-block border-l border-line-strong pl-3" style={{ marginLeft: `${(l.level - top - 1) * 1}rem` }}>{l.name}</span>}</td>
+            <td className="font-medium"><Money cents={l.cents} /></td>
+            <td><Delta cur={l.cents} base={prev ? (pc.get(l.code) ?? 0) : undefined} /></td>
+            <td><Delta cur={l.cents} base={yoy ? (yc.get(l.code) ?? 0) : undefined} /></td>
           </tr>
         ))}
       </Table>
     </Card>
-  );
+    );
+  };
 
   return (
     <>
       <PageHeader title={monthLong(m.month)} sub={<>{m.balancete.preliminary ? 'Balancete prévio (mês em aberto)' : 'Balancete oficial importado'} {m.balancete.preliminary && <PreliminaryBadge />}</>} />
       {(!check.receitasMatch || !check.despesasMatch) && <div className="mb-4"><Alert tone="warn">Conferência: a planilha de {!check.receitasMatch && 'receitas'}{!check.receitasMatch && !check.despesasMatch && ' e '}{!check.despesasMatch && 'despesas'} não bate com o balancete.</Alert></div>}
-      <div className="grid grid-cols-2 gap-5 rounded-[var(--radius-card)] border border-line bg-white p-5 shadow-card sm:p-6 sm:grid-cols-4">
-        <Stat label="Saldo anterior" cents={m.balancete.openingCents} />
-        <Stat label="Receitas" cents={m.balancete.totalReceitasCents} />
-        <Stat label="Despesas" cents={m.balancete.totalDespesasCents} />
-        <Stat label="Resultado" cents={m.balancete.resultCents} />
-      </div>
+      <Kpis items={[
+        { label: 'Resultado do mês', icon: Scale, cents: m.balancete.resultCents, hint: 'Receitas − despesas do balancete' },
+        { label: 'Receitas', icon: ArrowDownToLine, cents: m.balancete.totalReceitasCents },
+        { label: 'Despesas', icon: ArrowUpFromLine, cents: m.balancete.totalDespesasCents },
+        { label: 'Saldo em contas', icon: Landmark, cents: m.balancete.totalAccountsCents, hint: <>Saldo anterior <Money cents={m.balancete.openingCents} /></> },
+      ]} />
       <div className="mt-4 space-y-4">
         {section('receita', 'Receitas')}
         {section('despesa', 'Despesas')}
-        <Card title="Por caixa" note="Destinação gerencial dos itens do mês. Não é saldo de conta.">
+        <Card icon={Wallet} title="Por caixa" note="Destinação gerencial dos itens do mês. Não é saldo de conta.">
           <Table caption="Receitas e despesas por caixa" head={['Caixa', 'Receitas', 'Despesas']}>
             {[...new Set([...Object.keys(m.receitasByCashbox), ...Object.keys(m.despesasByCashbox)])].map(id => (
-              <tr key={id}><td className="px-2 py-1.5">{boxName(id)}</td><td className="px-2 py-1.5"><Money cents={m.receitasByCashbox[id] ?? 0} /></td><td className="px-2 py-1.5"><Money cents={m.despesasByCashbox[id] ?? 0} /></td></tr>
+              <tr key={id}><td>{boxName(id)}</td><td><Money cents={m.receitasByCashbox[id] ?? 0} /></td><td><Money cents={m.despesasByCashbox[id] ?? 0} /></td></tr>
             ))}
           </Table>
         </Card>
         {m.receitasByMethod && <MethodBreakdown title="Receitas por forma de pagamento" byMethod={m.receitasByMethod} walletCents={m.balancete.accounts.find(a => a.name.toLowerCase() === 'carteira')?.cents} />}
         {m.despesasByMethod && <MethodBreakdown title="Despesas por forma de pagamento" byMethod={m.despesasByMethod} />}
-        <p className="text-sm"><Link className="text-accent underline" to={`/receitas?month=${m.month}`}>Ver recibos do mês</Link> · <Link className="text-accent underline" to={`/despesas?month=${m.month}`}>Ver despesas do mês</Link></p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm"><Link className="font-medium text-accent underline" to={`/receitas?month=${m.month}`}>Ver recibos do mês</Link><Link className="font-medium text-accent underline" to={`/despesas?month=${m.month}`}>Ver despesas do mês</Link></p>
       </div>
     </>
   );

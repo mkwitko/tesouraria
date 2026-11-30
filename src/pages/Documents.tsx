@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { FileText, FolderOpen } from 'lucide-react';
 import { monthLong } from '../components/format';
-import { Alert, Card, Loading, PageHeader, btnGhost } from '../components/ui';
+import { Alert, Card, EmptyState, Loading, PageHeader, btnGhost, btnPrimary } from '../components/ui';
 import { downloadFile, filesEnabled } from '../data/files';
 import { listDocuments } from '../data/repo';
 import { useAsync } from '../data/useAsync';
@@ -13,13 +15,19 @@ export default function Documents() {
   return (
     <>
       <PageHeader title="Documentos" sub="Arquivos originais importados, por mês. O download exige login." />
-      {!filesEnabled() && <div className="mb-4"><Alert tone="warn">O armazenamento de documentos ainda não foi configurado, por isso os downloads estão indisponíveis. Peça ao administrador do sistema para configurar o armazenamento.</Alert></div>}
+      {!filesEnabled() && <div className="mb-4"><Alert tone="warn">Downloads indisponíveis: o armazenamento não foi configurado. A importação de dados funciona normalmente.</Alert></div>}
       {err && <div className="mb-4"><Alert tone="bad">{err}</Alert></div>}
       <Loading loading={loading} error={error} />
-      {data && !data.length && <Card><p className="text-sm text-muted">Nenhum documento registrado.</p></Card>}
+      {data && !data.length && (
+        <Card>
+          <EmptyState icon={FolderOpen} title="Nenhum documento ainda" action={<Link to="/importar" className={btnPrimary}>Ir para Importar</Link>}>
+            Os arquivos originais de cada mês (balancete, planilhas, extrato e anexos) aparecem aqui, agrupados por mês, depois da importação.
+          </EmptyState>
+        </Card>
+      )}
       <div className="space-y-4">
         {[...byMonth].sort((a, b) => b[0].localeCompare(a[0])).map(([m, docs]) => (
-          <Card key={m} title={monthLong(m)}>
+          <Card key={m} icon={FileText} title={monthLong(m)} note={`${docs.length} arquivo(s)`}>
             <ul className="divide-y divide-line text-sm">
               {docs.map(d => (
                 <li key={d.sha256} className="flex items-center justify-between gap-3 py-2">

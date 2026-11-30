@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { HeartPulse, Landmark, Plus, Scale, Search, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, HeartPulse, Landmark, ReceiptText, Scale, Search, TrendingDown, TrendingUp, Wallet, BarChart3, Users } from 'lucide-react';
 import { dateBR, monthLong, monthShort, num, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, CHART, Card, CardLink, Empty, IconTile, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, Stat, StatusBadge, Table, Tag, btnGhost, field, pill } from '../components/ui';
+import { Alert, CHART, Card, CardLink, Empty, IconTile, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, StatusBadge, Table, Tag, field, pill } from '../components/ui';
 import { getHealthSettings, listCashboxes, listDuesMonthly, listExpenses, listMonths, listReceipts } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { cashboxBalances } from '../domain/cashboxes';
@@ -78,7 +78,7 @@ function Movements({ month, boxes }: { month: string; boxes: Cashbox[] }) {
   const shown = rows.filter(r => (!kind || r.kind === kind) && (!q || `${r.category} ${r.ref}`.toLowerCase().includes(q.toLowerCase()))).slice(0, RECENT);
   const box = (id?: string) => boxes.find(b => b.id === id);
   return (
-    <Card title="Movimentos recentes" note={`Últimos lançamentos de ${monthLong(month)}.`} actions={
+    <Card icon={ReceiptText} title="Movimentos recentes" note={`Últimos lançamentos de ${monthLong(month)}.`} actions={
       <>
         <label className="relative"><span className="sr-only">Buscar movimentos</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} min-h-10 w-full pl-9 sm:w-56`} placeholder="Categoria ou documento" value={q} onChange={e => setQ(e.target.value)} /></label>
         <label><span className="sr-only">Tipo de movimento</span><select className={`${field} min-h-10 w-auto`} value={kind} onChange={e => setKind(e.target.value)}><option value="">Todos</option><option value="Receita">Receitas</option><option value="Despesa">Despesas</option></select></label>
@@ -155,7 +155,7 @@ export default function Dashboard() {
       {(negAccounts.length > 0 || negBoxes.length > 0 || mismatches.length > 0) && (
         <div className="mb-6 space-y-3">
           {negAccounts.map(a => <Alert key={a.name} tone="bad">Saldo negativo na conta {a.name}: <Money cents={a.cents} />.</Alert>)}
-          {negBoxes.map(c => <Alert key={c.id} tone="bad">Saldo gerencial negativo no caixa {c.name}: <Money cents={c.balanceCents} />.</Alert>)}
+          {negBoxes.map(c => <Alert key={c.id} tone="bad">Saldo gerencial negativo na caixa {c.name}: <Money cents={c.balanceCents} />.</Alert>)}
           {mismatches.length > 0 && (
             <Alert tone="warn">Conferência: as planilhas não batem com o balancete em {mismatches.map(m => <Link key={m.month} className="mr-2 font-medium underline" to={`/meses/${m.month}`}>{monthShort(m.month)}</Link>)}</Alert>
           )}
@@ -163,7 +163,7 @@ export default function Dashboard() {
       )}
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <section className="flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-[radial-gradient(120%_90%_at_100%_0%,#1b8a5c_0%,transparent_55%),linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] text-white shadow-card">
+        <section className="flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-[radial-gradient(120%_90%_at_100%_0%,var(--color-accent-glow)_0%,transparent_55%),linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] text-white shadow-card">
           <div className="flex flex-1 flex-col justify-between gap-6 p-5 sm:p-6">
             <div className="flex items-center gap-3"><IconTile icon={Landmark} tone="onAccent" /><div><h2 className="text-[1.0625rem] font-semibold">Saldo em contas</h2><p className="text-sm text-white/85">Custódia: onde o dinheiro está guardado</p></div></div>
             <div>
@@ -207,7 +207,7 @@ export default function Dashboard() {
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-5" title="Caixas" note={`Destinação gerencial — não somar às contas. Movimento de ${monthShort(last.month)} em cada caixa.`} actions={<Link to="/caixas" className={`${btnGhost} min-h-9 py-1.5`}><Plus aria-hidden className="size-4" />Nova caixa</Link>}>
+        <Card className="lg:col-span-5" icon={Wallet} title="Caixas" note={`Destinação gerencial — não somar às contas. Movimento de ${monthShort(last.month)} em cada caixa.`}>
           <ul className="grid grid-cols-2 gap-3">
             {cashboxes.map(c => (
               <li key={c.id} className="flex flex-col justify-between rounded-xl bg-canvas p-4">
@@ -217,13 +217,14 @@ export default function Dashboard() {
                   <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted">Receitas</dt><dd className="whitespace-nowrap"><Money cents={last.receitasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
                   <div className="flex flex-wrap justify-between gap-x-2"><dt className="text-muted">Despesas</dt><dd className="whitespace-nowrap"><Money cents={last.despesasByCashbox[c.id] ?? 0} className="font-medium" /></dd></div>
                 </dl>
-                <p className={`mt-3 text-xs font-medium ${c.active ? 'text-ok' : 'text-muted'}`}>{c.active ? 'Ativo' : 'Inativo'}</p>
+                <p className={`mt-3 text-xs font-medium ${c.active ? 'text-ok' : 'text-muted'}`}>{c.active ? 'Ativa' : 'Inativa'}</p>
               </li>
             ))}
           </ul>
+          <Link to="/caixas" className="group mt-4 inline-flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-medium text-ink hover:text-accent">Ver caixas e regras<ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></Link>
         </Card>
 
-        <Card className="lg:col-span-7" title="Fluxo de caixa" note="Resultado próprio por mês. Toque numa barra para ver o mês." actions={
+        <Card className="lg:col-span-7" icon={BarChart3} title="Fluxo de caixa" note="Resultado próprio por mês. Toque numa barra para ver o mês." actions={
           <div className="flex gap-1.5" role="group" aria-label="Período do gráfico">
             {RANGES.map(r => <button key={r} aria-pressed={range === r} onClick={() => setRange(r)} className={pill(range === r)}>{r} meses</button>)}
           </div>
@@ -233,18 +234,18 @@ export default function Dashboard() {
             <ResponsiveContainer>
               <BarChart data={shown} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="18%">
                 <defs>
-                  <linearGradient id="sel-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#13804f" /><stop offset="100%" stopColor="#0a5034" /></linearGradient>
-                  <linearGradient id="pale-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={CHART.pale} /><stop offset="100%" stopColor="#e6f1eb" /></linearGradient>
+                  <linearGradient id="sel-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={CHART.selTop} /><stop offset="100%" stopColor={CHART.selEnd} /></linearGradient>
+                  <linearGradient id="pale-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={CHART.pale} /><stop offset="100%" stopColor={CHART.paleEnd} /></linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
                 <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={12} />
-                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={72} />
+                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={88} />
                 <ReferenceLine y={0} stroke={CHART.tick} strokeOpacity={0.4} />
                 <Tooltip content={<FlowTip />} cursor={{ fill: CHART.cursor }} />
                 <Bar dataKey="Resultado" radius={[8, 8, 8, 8]} onClick={(_, i) => setSp({ month: shown[i].month })} className="cursor-pointer" isAnimationActive={false}>
-                  {shown.map((p, i) => <Cell key={p.month} className={i === selIdx ? 'bar-lift' : ''} fill={i === selIdx ? (p.Resultado < 0 ? CHART.red : 'url(#sel-bar)') : p.Resultado < 0 ? '#f6d3cf' : 'url(#pale-bar)'} />)}
+                  {shown.map((p, i) => <Cell key={p.month} className={i === selIdx ? 'bar-lift' : ''} fill={i === selIdx ? (p.Resultado < 0 ? CHART.red : 'url(#sel-bar)') : p.Resultado < 0 ? CHART.badPale : 'url(#pale-bar)'} />)}
                 </Bar>
-                {shown[selIdx] && <ReferenceDot x={shown[selIdx].month} y={shown[selIdx].Resultado} r={6} fill="#fff" stroke={CHART.accent} strokeWidth={3} ifOverflow="extendDomain" />}
+                {shown[selIdx] && <ReferenceDot x={shown[selIdx].month} y={shown[selIdx].Resultado} r={6} fill={CHART.white} stroke={CHART.accent} strokeWidth={3} ifOverflow="extendDomain" />}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -254,13 +255,15 @@ export default function Dashboard() {
       <div className="mt-5"><Movements month={last.month} boxes={boxes} /></div>
 
       {(dues || last.receitasByMethod) && (
-        <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <div className={`mt-5 grid gap-5 ${dues && last.receitasByMethod ? 'lg:grid-cols-2' : ''}`}>
           {dues && (
-            <Card title={`Mensalidades · ${monthLong(dues.month)}`} note="Previsto × recebido nas mensalidades e cobranças do mês (planilha de Mensalidades).">
-              <div className="grid grid-cols-2 gap-4">
-                <div><p className="text-sm text-muted">Taxa de recebimento</p><p className="mt-1 text-2xl font-semibold tracking-tight">{num(duesRate(dues))}%</p><p className="mt-0.5 text-xs text-muted">pago ÷ previsto</p></div>
-                <Stat label="Total em aberto" cents={dues.openCents} hint={`${dues.membersWithOpen} sócio(s) com pendência`} />
-              </div>
+            <Card icon={Users} title={`Mensalidades · ${monthLong(dues.month)}`} note="Previsto × recebido nas mensalidades e cobranças do mês (planilha de Mensalidades)." actions={<Link to="/socios" className="group inline-flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-medium text-ink hover:text-accent">Ver sócios<ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" /></Link>}>
+              <dl className={`grid grid-cols-2 gap-x-4 gap-y-5 ${last.receitasByMethod ? '' : 'lg:grid-cols-4'}`}>
+                <div><dt className="text-sm text-muted">Taxa de recebimento</dt><dd className="mt-1 text-2xl font-semibold tracking-tight">{num(duesRate(dues))}%</dd><dd className="mt-0.5 text-xs text-muted">pago ÷ previsto</dd></div>
+                <div><dt className="text-sm text-muted">Previsto</dt><dd className="mt-1 text-2xl font-semibold tracking-tight"><Money cents={dues.expectedCents} /></dd><dd className="mt-0.5 text-xs text-muted">{dues.chargedCount} cobrança(s)</dd></div>
+                <div><dt className="text-sm text-muted">Recebido</dt><dd className="mt-1 text-2xl font-semibold tracking-tight"><Money cents={dues.paidCents} /></dd></div>
+                <div><dt className="text-sm text-muted">Em aberto</dt><dd className={`mt-1 text-2xl font-semibold tracking-tight ${dues.openCents > 0 ? 'text-bad' : ''}`}><Money cents={dues.openCents} /></dd><dd className="mt-0.5 text-xs text-muted">{dues.membersWithOpen} sócio(s) com pendência</dd></div>
+              </dl>
             </Card>
           )}
           {last.receitasByMethod && <MethodBreakdown title={`Receitas por forma de pagamento · ${monthShort(last.month)}`} byMethod={last.receitasByMethod} walletCents={last.balancete.accounts.find(a => a.name.toLowerCase() === 'carteira')?.cents} />}

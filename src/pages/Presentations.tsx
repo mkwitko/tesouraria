@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { MonitorPlay, Presentation as PresentationIcon } from 'lucide-react';
 import { monthLong } from '../components/format';
-import { Alert, Card, Empty, Loading, MonthSelect, PageHeader, btnPrimary, field } from '../components/ui';
+import { Alert, Card, Empty, EmptyState, Loading, MonthSelect, PageHeader, btnGhost, btnPrimary, field } from '../components/ui';
 import { createSnapshot, getHealthSettings, listAliases, listCashboxes, listDuesMonthly, listForecastItems, listMonths, listSnapshots } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { DEFAULT_SCENARIOS, project } from '../domain/projection';
@@ -39,21 +40,25 @@ export default function Presentations() {
     <>
       <PageHeader title="Apresentações" sub="Cada apresentação é congelada na hora da geração: só agregados, sem nomes de sócios ou fornecedores." />
       <div className="space-y-4">
-        <Card title="Gerar apresentação">
-          <div className="space-y-3">
+        <Card icon={PresentationIcon} title="Gerar apresentação" note="Oito slides em tela cheia: resumo, receitas × despesas, caixas, categorias, evolução, saúde, projeção e próximos passos.">
+          <div className="space-y-5">
             <MonthSelect months={months.map(m => m.month)} value={month} onChange={setPick} />
+            <Alert tone="info"><strong className="font-semibold">Não escreva nomes de pessoas.</strong> A apresentação é mostrada à diretoria e só leva agregados.</Alert>
             <label className="block text-sm font-medium">Próximos passos (texto do último slide)
-              <textarea className={`${field} mt-1 min-h-28`} value={notes} onChange={e => setNotes(e.target.value)} />
-              <span className="mt-1 block text-xs font-normal text-muted">Não inclua nomes de pessoas — a apresentação é pública para a diretoria.</span>
+              <textarea className={`${field} mt-1.5 block min-h-28 w-full`} value={notes} onChange={e => setNotes(e.target.value)} />
             </label>
             {err && <Alert tone="bad">{err}</Alert>}
             <button className={btnPrimary} disabled={busy} onClick={generate}>{busy ? 'Gerando…' : 'Gerar apresentação'}</button>
           </div>
         </Card>
-        <Card title="Geradas">
-          {snaps.length === 0 ? <p className="text-sm text-muted">Nenhuma ainda.</p> : (
+        <Card icon={MonitorPlay} title="Geradas" note="Cada apresentação fica congelada como foi gerada.">
+          {snaps.length === 0 ? (
+            <EmptyState compact icon={MonitorPlay} title="Nenhuma apresentação gerada">
+              Gere a primeira acima; ela aparece aqui para apresentar de novo quando quiser.
+            </EmptyState>
+          ) : (
             <ul className="divide-y divide-line text-sm">
-              {snaps.map(s => <li key={s.id} className="flex items-center justify-between gap-3 py-2"><span>{monthLong(s.month)} <span className="text-muted">· gerada em {new Date(s.createdAt).toLocaleString('pt-BR')}</span></span><Link className="font-medium text-accent underline" to={`/apresentacao/${s.id}`}>Abrir</Link></li>)}
+              {snaps.map(s => <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span><span className="font-semibold">{monthLong(s.month)}</span> <span className="block text-muted sm:inline">· gerada em {new Date(s.createdAt).toLocaleString('pt-BR')}</span></span><Link className={btnGhost} to={`/apresentacao/${s.id}`}><MonitorPlay aria-hidden className="size-4" />Apresentar</Link></li>)}
             </ul>
           )}
         </Card>

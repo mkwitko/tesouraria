@@ -1,7 +1,8 @@
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { addMonths, dateBR, monthLong, monthShort, tickBRL } from '../components/format';
-import { Alert, BRLTooltip, CHART, Card, Empty, Loading, PageHeader, Stat, Table } from '../components/ui';
+import { AlertCircle, BarChart3, CalendarCheck, CalendarClock, CalendarX, PieChart, ReceiptText } from 'lucide-react';
+import { BRLTooltip, CHART, Card, Empty, Kpis, Loading, PageHeader, Table, Tag } from '../components/ui';
 import { listAliases, listDues, listMembers, listMonths, listReceipts } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { canonicalSlug, memberStats } from '../domain/memberStats';
@@ -25,61 +26,69 @@ export default function MemberDetail() {
   if (!data) return <><PageHeader title="Sócio" /><Loading loading={loading} error={error} /></>;
   if (!data.months.length) return <><PageHeader title="Sócio" /><Empty /></>;
   const last = data.months[data.months.length - 1].month;
-  const window = data.months.map(m => m.month).filter(m => m > addMonths(last, -24));
+  // mesma janela da lista de sócios: últimos 12 meses importados
+  const window = data.months.map(m => m.month).filter(m => m >= addMonths(last, -11));
   const s = memberStats(data.receipts, data.canon, window);
-  const monthly = window.map(m => ({ month: m, Contribuição: s.byMonth[m] }));
+  const monthly = window.map(m => ({ month: m, Recibos: s.byMonth[m] }));
   const cats = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, Total: v }));
+  const duesMonths = [...new Set(data.duesItems.map(i => i.month))];
+  const open = data.duesItems.reduce((t, i) => t + i.openCents, 0);
+  const span = `${monthShort(window[0])} a ${monthShort(last)}`;
 
   return (
     <>
-      <PageHeader title={data.name} sub={<><Link className="text-accent underline" to="/socios">Sócios</Link> · últimos {window.length} meses importados</>} />
-      <div className="mb-5 grid grid-cols-2 gap-5 rounded-[var(--radius-card)] border border-line bg-white p-5 shadow-card sm:p-6 sm:grid-cols-3">
-        <Stat label="Total no período" cents={s.totalCents} />
-        <div><p className="text-sm text-muted">Última contribuição</p><p className="mt-1 text-2xl font-semibold tracking-tight">{s.lastDate ? dateBR(s.lastDate) : '—'}</p></div>
-        <div><p className="text-sm text-muted">Meses sem contribuição</p><p className="mt-1 text-2xl font-semibold tracking-tight">{s.monthsWithout.length} de {window.length}</p></div>
-      </div>
-      <div className="space-y-4">
-        {data.duesItems.length > 0 && (
-          <Card title="Mensalidades" note="Previsto, pago e em aberto por mês (planilha de Mensalidades).">
-            <Table caption="Mensalidades por mês" head={['Mês', 'Previsto', 'Pago', 'Em aberto']}>
-              {[...new Set(data.duesItems.map(i => i.month))].map(m => {
-                const it = data.duesItems.filter(i => i.month === m), sum = (k: 'cents' | 'paidCents' | 'openCents') => it.reduce((s, i) => s + i[k], 0);
-                return <tr key={m}><td className="px-2 py-1.5">{monthShort(m)}</td><td className="px-2 py-1.5"><Money cents={sum('cents')} /></td><td className="px-2 py-1.5"><Money cents={sum('paidCents')} /></td><td className={`px-2 py-1.5 ${sum('openCents') > 0 ? 'font-semibold text-bad' : ''}`}><Money cents={sum('openCents')} />{sum('openCents') > 0 && <span className="sr-only"> em aberto</span>}</td></tr>;
-              })}
-              <tr className="font-semibold"><td className="px-2 py-1.5">Total</td><td className="px-2 py-1.5"><Money cents={data.duesItems.reduce((s, i) => s + i.cents, 0)} /></td><td className="px-2 py-1.5"><Money cents={data.duesItems.reduce((s, i) => s + i.paidCents, 0)} /></td><td className="px-2 py-1.5"><Money cents={data.duesItems.reduce((s, i) => s + i.openCents, 0)} /></td></tr>
-            </Table>
-          </Card>
-        )}
-        <Card title="Contribuição por mês">
-          <div role="img" aria-label="Gráfico de barras da contribuição mensal" className="h-64 w-full">
+      <PageHeader title={data.name} sub={<><Link className="font-medium text-accent underline" to="/socios">Sócios</Link> · recibos de {span} ({window.length} meses importados, mesma janela da lista)</>} />
+      <div className="space-y-5">
+        <Kpis items={[
+          { label: `Recibos em ${window.length} meses`, icon: ReceiptText, cents: s.totalCents, hint: 'Soma dos itens de recibo do sócio' },
+          { label: 'Último recibo', icon: CalendarCheck, value: s.lastDate ? dateBR(s.lastDate) : '—' },
+          { label: 'Meses sem recibo', icon: CalendarX, value: `${s.monthsWithout.length} de ${window.length}`, hint: 'Meses importados sem item de recibo' },
+          ...(data.duesItems.length ? [{ label: 'Em aberto', icon: AlertCircle, value: open > 0 ? <span className="text-bad"><Money cents={open} /></span> : <Money cents={0} />, hint: 'Planilha de Mensalidades' }] : []),
+        ]} />
+        <Card icon={BarChart3} title="Recibos por mês" note={`Soma dos itens de recibo em cada mês, ${span}. Meses sem recibo aparecem marcados abaixo do gráfico.`}>
+          <div role="img" aria-label={`Gráfico de barras dos recibos por mês; ${s.monthsWithout.length} de ${window.length} meses sem recibo`} className="h-60 w-full">
             <ResponsiveContainer>
               <BarChart data={monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} interval="preserveStartEnd" minTickGap={16} />
-                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} width={80} />
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
+                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={72} />
                 <Tooltip content={<BRLTooltip labelFmt={monthLong} />} cursor={{ fill: CHART.cursor }} />
-                <Bar dataKey="Contribuição" fill={CHART.accent} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="Recibos" fill={CHART.accent} radius={[6, 6, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
+          <ul className="mt-4 grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-12" aria-label="Meses com e sem recibo">
+            {window.map(m => {
+              const none = s.byMonth[m] <= 0;
+              return <li key={m} className={`flex flex-col items-center rounded-lg px-1 py-1.5 text-xs ${none ? 'bg-bad-soft text-bad' : 'bg-accent-soft text-accent-strong'}`}><span className="font-semibold">{monthShort(m)}</span><span>{none ? 'sem recibo' : 'com recibo'}</span></li>;
+            })}
+          </ul>
         </Card>
-        <Card title="Por categoria">
-          {cats.length === 0 ? <p className="text-sm text-muted">Sem contribuições no período.</p> : (
-            <div role="img" aria-label="Gráfico de barras por categoria" style={{ height: 48 + cats.length * 36 }} className="w-full">
+        {data.duesItems.length > 0 && (
+          <Card icon={CalendarClock} title="Mensalidades" note={`Previsto, pago e em aberto por mês, ${monthShort(duesMonths[0])} a ${monthShort(duesMonths[duesMonths.length - 1])} (período da planilha de Mensalidades importada).`}>
+            <Table caption="Mensalidades por mês" head={['Mês', 'Previsto', 'Pago', <span key="a" className="block text-right">Em aberto</span>]}>
+              {duesMonths.map(m => {
+                const it = data.duesItems.filter(i => i.month === m), sum = (k: 'cents' | 'paidCents' | 'openCents') => it.reduce((t, i) => t + i[k], 0);
+                return <tr key={m}><td>{monthShort(m)}</td><td><Money cents={sum('cents')} /></td><td><Money cents={sum('paidCents')} /></td><td className="text-right">{sum('openCents') > 0 ? <Tag tone="bad" dot><Money cents={sum('openCents')} /><span className="sr-only"> em aberto</span></Tag> : <Tag tone="ok" dot>pago</Tag>}</td></tr>;
+              })}
+              <tr className="bg-canvas/70 font-semibold"><td>Total</td><td><Money cents={data.duesItems.reduce((t, i) => t + i.cents, 0)} /></td><td><Money cents={data.duesItems.reduce((t, i) => t + i.paidCents, 0)} /></td><td className="text-right"><Money cents={open} /></td></tr>
+            </Table>
+          </Card>
+        )}
+        <Card icon={PieChart} title="Recibos por categoria" note={`Mesma janela, ${span}.`}>
+          {cats.length === 0 ? <p className="text-sm text-muted">Sem recibos no período.</p> : (
+            <div role="img" aria-label="Gráfico de barras dos recibos por categoria" style={{ height: 40 + cats.length * 40 }} className="w-full">
               <ResponsiveContainer>
                 <BarChart data={cats} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={CHART.grid} />
-                  <XAxis type="number" tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} />
-                  <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 12, fill: CHART.tick }} />
+                  <CartesianGrid horizontal={false} stroke={CHART.grid} />
+                  <XAxis type="number" tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} />
                   <Tooltip content={<BRLTooltip />} cursor={{ fill: CHART.cursor }} />
-                  <Bar dataKey="Total" fill={CHART.accent} radius={[0, 3, 3, 0]} />
+                  <Bar dataKey="Total" fill={CHART.accent} radius={[0, 6, 6, 0]} barSize={22} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
-        </Card>
-        <Card title="Meses sem contribuição">
-          {s.monthsWithout.length ? <p className="text-sm">{s.monthsWithout.map(monthShort).join(', ')}</p> : <Alert tone="info">Contribuiu em todos os meses do período.</Alert>}
         </Card>
       </div>
     </>

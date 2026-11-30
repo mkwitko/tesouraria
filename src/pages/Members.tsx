@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
+import { AlertCircle, CalendarClock, GitMerge, ReceiptText, Search, Users } from 'lucide-react';
 import { addMonths, monthShort } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Empty, Loading, PageHeader, Table, btnGhost, btnPrimary, field } from '../components/ui';
+import { Alert, Card, Empty, Kpis, Loading, PageHeader, SortHead, Table, Tag, btnGhost, btnPrimary, field, sortBy, type Sort } from '../components/ui';
 import { listAliases, listDues, listMembers, listMonths, mergeMember } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { openOf } from '../domain/dues';
@@ -11,7 +11,7 @@ import { canonicalSlug } from '../domain/memberStats';
 
 export default function Members() {
   const { data, error, loading, reload } = useAsync(() => Promise.all([listMonths(), listMembers(), listAliases(), listDues()]));
-  const [sortOpen, setSortOpen] = useState<'asc' | 'desc' | null>(null);
+  const [sort, setSort] = useState<Sort<'name' | 'total' | 'last' | 'without' | 'open'>>(null);
   const [q, setQ] = useState(''), [sel, setSel] = useState<string[]>([]), [msg, setMsg] = useState('');
 
   const rows = useMemo(() => {
@@ -44,8 +44,11 @@ export default function Members() {
   if (!data) return <><PageHeader title="Sócios" /><Loading loading={loading} error={error} /></>;
   if (!data[0].length) return <><PageHeader title="Sócios" /><Empty /></>;
   const aliases = data[2];
-  const shown = rows.filter(r => r.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (sortOpen ? (sortOpen === 'asc' ? 1 : -1) * ((a.openCents ?? -1) - (b.openCents ?? -1)) : 0));
+  const shown = sortBy(rows.filter(r => r.name.toLowerCase().includes(q.toLowerCase())), sort, { name: r => r.name, total: r => r.total12, last: r => r.last, without: r => r.without, open: r => r.openCents });
   const pair = sel.length === 2 ? sel.map(s => rows.find(r => r.slug === s)!) : null;
+  const openTotal = rows.reduce((s, r) => s + (r.openCents ?? 0), 0), withOpen = rows.filter(r => (r.openCents ?? 0) > 0).length;
+  const winSize = rows[0]?.winSize ?? 0;
+  const head = (k: NonNullable<typeof sort>['key'], label: string) => <SortHead k={k} label={label} sort={sort} set={setSort} />;
 
   async function merge(keep: string, drop: string) {
     if (canonicalSlug(keep, aliases) === drop) { setMsg('Mesclagem inválida: criaria um ciclo.'); return; }
@@ -55,34 +58,42 @@ export default function Members() {
 
   return (
     <>
-      <PageHeader title="Sócios" sub="Acesso restrito. Total dos últimos 12 meses importados." />
-      <Card>
-        <div className="mb-4 flex flex-wrap items-end gap-3">
-          <label className="text-sm font-medium">Buscar<span className="relative mt-1 block"><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} w-64 pl-9`} value={q} onChange={e => setQ(e.target.value)} placeholder="Nome" /></span></label>
-          <p className="ml-auto text-sm text-muted">{shown.length} sócios · marque 2 para mesclar duplicados</p>
-        </div>
-        {msg && <div className="mb-3"><Alert tone="info">{msg}</Alert></div>}
-        {pair && (
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-accent-soft p-3 text-sm">
-            <span>Manter:</span>
-            <button className={btnPrimary} onClick={() => void merge(pair[0].slug, pair[1].slug)}>{pair[0].name}</button>
-            <button className={btnPrimary} onClick={() => void merge(pair[1].slug, pair[0].slug)}>{pair[1].name}</button>
-            <button className={btnGhost} onClick={() => setSel([])}>Cancelar</button>
-          </div>
-        )}
-        <Table caption="Lista de sócios" head={['', 'Nome', 'Total 12 meses', 'Última contribuição', 'Meses sem contribuição', <button key="o" className="inline-flex items-center gap-1 rounded font-medium hover:text-ink" aria-label={`Em aberto, ordenar ${sortOpen === 'desc' ? 'crescente' : 'decrescente'}`} onClick={() => setSortOpen(s => (s === 'desc' ? 'asc' : 'desc'))}>Em aberto {sortOpen === 'desc' ? <ArrowDown aria-hidden className="size-3.5" /> : sortOpen === 'asc' ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowUpDown aria-hidden className="size-3.5" />}</button>]}>
-          {shown.map(r => (
-            <tr key={r.slug}>
-              <td className="px-2 py-1.5"><input type="checkbox" className="size-5" aria-label={`Selecionar ${r.name} para mesclar`} checked={sel.includes(r.slug)} disabled={!sel.includes(r.slug) && sel.length >= 2} onChange={e => setSel(s => (e.target.checked ? [...s, r.slug] : s.filter(x => x !== r.slug)))} /></td>
-              <td className="px-2 py-1.5"><Link className="font-medium text-accent underline" to={`/socios/${r.slug}`}>{r.name}</Link></td>
-              <td className="px-2 py-1.5"><Money cents={r.total12} /></td>
-              <td className="px-2 py-1.5">{r.last ? monthShort(r.last) : '—'}</td>
-              <td className="px-2 py-1.5">{r.without} de {r.winSize}</td>
-              <td className="px-2 py-1.5">{r.openCents === null ? '—' : <Money cents={r.openCents} />}</td>
-            </tr>
-          ))}
-        </Table>
-      </Card>
+      <PageHeader title="Sócios" sub={`Acesso restrito. Contribuições somam os recibos dos últimos ${winSize} meses importados; em aberto vem da planilha de Mensalidades.`} />
+      <div className="space-y-5">
+        <Kpis items={[
+          { label: 'Total em aberto', icon: AlertCircle, cents: openTotal, hint: 'Planilha de Mensalidades' },
+          { label: 'Sócios com pendência', icon: CalendarClock, value: withOpen, hint: `de ${rows.length} cadastrados` },
+          { label: `Recibos em ${winSize} meses`, icon: ReceiptText, cents: rows.reduce((s, r) => s + r.total12, 0), hint: 'Soma dos itens de recibo' },
+        ]} />
+        <Card icon={Users} title="Cadastro" note="Toque no cabeçalho para ordenar. Marque dois cadastros para mesclar duplicados." actions={
+          <label className="relative w-full sm:w-64"><span className="sr-only">Buscar sócio</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} w-full pl-9`} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nome" /></label>
+        }>
+          {msg && <div className="mb-3"><Alert tone="info">{msg}</Alert></div>}
+          {sel.length > 0 && (
+            <div role="region" aria-label="Mesclar cadastros" className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft p-3 text-sm">
+              <GitMerge aria-hidden className="size-4 text-accent" />
+              {pair ? <>
+                <span className="font-medium">Manter qual cadastro?</span>
+                <button className={btnPrimary} onClick={() => void merge(pair[0].slug, pair[1].slug)}>Manter {pair[0].name}</button>
+                <button className={btnPrimary} onClick={() => void merge(pair[1].slug, pair[0].slug)}>Manter {pair[1].name}</button>
+              </> : <span className="font-medium">1 selecionado · marque outro cadastro para mesclar</span>}
+              <button className={`${btnGhost} ml-auto`} onClick={() => setSel([])}>Cancelar</button>
+            </div>
+          )}
+          <Table caption="Lista de sócios" head={['', head('name', 'Nome'), head('total', `Recibos ${winSize} meses`), head('last', 'Último recibo'), head('without', 'Meses sem recibo'), <span key="o" className="block text-right">{head('open', 'Em aberto')}</span>]}>
+            {shown.map(r => (
+              <tr key={r.slug}>
+                <td><input type="checkbox" className="size-5" aria-label={`Selecionar ${r.name} para mesclar`} checked={sel.includes(r.slug)} disabled={!sel.includes(r.slug) && sel.length >= 2} onChange={e => setSel(s => (e.target.checked ? [...s, r.slug] : s.filter(x => x !== r.slug)))} /></td>
+                <td><Link className="font-medium text-accent underline" to={`/socios/${r.slug}`}>{r.name}</Link></td>
+                <td><Money cents={r.total12} /></td>
+                <td>{r.last ? monthShort(r.last) : '—'}</td>
+                <td>{r.without} de {r.winSize}</td>
+                <td className="text-right">{r.openCents === null ? <span className="text-muted">—</span> : r.openCents > 0 ? <Tag tone="bad" dot><Money cents={r.openCents} /><span className="sr-only"> em aberto</span></Tag> : <Tag tone="ok" dot>em dia</Tag>}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      </div>
     </>
   );
 }

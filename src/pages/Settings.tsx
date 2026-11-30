@@ -1,50 +1,101 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Check, HeartPulse, X } from 'lucide-react';
+import { monthShort } from '../components/format';
+import { Money } from '../components/Money';
 import { Alert, Card, Loading, PageHeader, btnPrimary, field } from '../components/ui';
-import { getHealthSettings, saveHealthSettings } from '../data/repo';
+import { getHealthSettings, listMonths, saveHealthSettings } from '../data/repo';
 import { useAsync } from '../data/useAsync';
-import type { HealthSettings } from '../domain/types';
+import type { HealthSettings, MonthSummary } from '../domain/types';
 
-const LISTS: [keyof HealthSettings, string, string][] = [
+type ListKey = 'passThroughReceitaPrefixes' | 'passThroughDespesaPrefixes' | 'advancePrefixes' | 'fixedPrefixes' | 'fixedExcludeCodes';
+const LISTS: [ListKey, string, string][] = [
   ['passThroughReceitaPrefixes', 'Receitas de repasse (prefixos de código)', 'Excluídas da receita própria.'],
   ['passThroughDespesaPrefixes', 'Despesas de repasse (prefixos)', 'Excluídas da despesa própria.'],
   ['advancePrefixes', 'Adiantamentos (prefixos)', 'Excluídos da despesa própria.'],
   ['fixedPrefixes', 'Despesas fixas (prefixos)', 'Base da reserva e da meta da projeção.'],
   ['fixedExcludeCodes', 'Códigos excluídos das fixas', 'Códigos exatos (ex.: festividades).'],
 ];
-const split = (t: string) => t.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+/** Código do plano de contas: números separados por ponto (ex.: 2.1.1.03). */
+const CODE = /^\d+(\.\d+)*$/;
+const split = (t: string) => t.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
 
-function Form({ initial }: { initial: HealthSettings }) {
+function Codes({ k, label, help, values, onChange, month }: { k: ListKey; label: string; help: string; values: string[]; onChange: (v: string[]) => void; month?: MonthSummary }) {
+  const [draft, setDraft] = useState('');
+  const add = () => { const v = split(draft).filter(x => !values.includes(x)); if (v.length) onChange([...values, ...v]); setDraft(''); };
+  const key = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); }
+    else if (e.key === 'Backspace' && !draft && values.length) onChange(values.slice(0, -1));
+  };
+  const exact = k === 'fixedExcludeCodes';
+  const hit = month?.balancete.lines.filter(l => values.some(v => (exact ? l.code === v : l.code === v || l.code.startsWith(`${v}.`)))) ?? [];
+  const top = hit.filter(l => !hit.some(o => o !== l && l.code.startsWith(`${o.code}.`)));
+  const bad = values.filter(v => !CODE.test(v));
+  return (
+    <div>
+      <label htmlFor={`c-${k}`} className="block text-sm font-medium">{label}</label>
+      <div className={`${field} mt-1.5 flex min-h-11 w-full flex-wrap items-center gap-1.5 focus-within:border-accent ${bad.length ? 'border-bad' : ''}`}>
+        {values.map(v => (
+          <span key={v} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-xs font-medium tabular-nums ${CODE.test(v) ? 'bg-canvas text-ink' : 'bg-bad-soft text-bad'}`}>
+            {v}
+            <button type="button" className="grid size-5 place-items-center rounded-full hover:bg-white" aria-label={`Remover ${v}`} onClick={() => onChange(values.filter(x => x !== v))}><X aria-hidden className="size-3" /></button>
+          </span>
+        ))}
+        <input id={`c-${k}`} className="min-w-24 flex-1 bg-transparent py-0.5 text-sm outline-none" value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={key} onBlur={add} placeholder={values.length ? '' : 'Ex.: 2.1.1.03'} aria-describedby={`h-${k}`} aria-invalid={bad.length > 0 || undefined} />
+      </div>
+      <p id={`h-${k}`} className="mt-1 text-xs text-muted">
+        {help} Enter ou vírgula adiciona.
+        {bad.length > 0 && <span className="block font-medium text-bad">Formato inválido: {bad.join(', ')}. Use números separados por ponto, como 2.1.1.03.</span>}
+        {month && !bad.length && <span className="block text-ink">Em {monthShort(month.month)}: {top.length ? <>{top.length} linha(s) do balancete, <Money cents={top.reduce((s, l) => s + l.cents, 0)} /></> : 'nenhuma linha do balancete'}.</span>}
+      </p>
+    </div>
+  );
+}
+
+function Form({ initial, month }: { initial: HealthSettings; month?: MonthSummary }) {
   const [reserve, setReserve] = useState(String(initial.reserveMonths));
-  const [lists, setLists] = useState(() => Object.fromEntries(LISTS.map(([k]) => [k, (initial[k] as string[]).join(', ')])));
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [lists, setLists] = useState<Record<ListKey, string[]>>(() => Object.fromEntries(LISTS.map(([k]) => [k, [...initial[k]]])) as Record<ListKey, string[]>);
+  const [saved, setSaved] = useState(initial), [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const next = { ...saved, reserveMonths: Number(reserve), ...lists };
+  const dirty = JSON.stringify(next) !== JSON.stringify(saved);
+  const invalid = Object.values(lists).flat().some(v => !CODE.test(v));
   async function save(e: FormEvent) {
     e.preventDefault();
     const n = Number(reserve);
     if (!Number.isFinite(n) || n <= 0) { setMsg({ ok: false, t: 'A meta de reserva deve ser maior que zero.' }); return; }
+    if (invalid) { setMsg({ ok: false, t: 'Corrija os códigos marcados em vermelho antes de salvar.' }); return; }
+    if (!window.confirm('Salvar as regras de saúde financeira? Elas mudam receita e despesa própria, despesa fixa, reserva e meta em todas as telas.')) return;
     try {
-      await saveHealthSettings({ reserveMonths: n, ...Object.fromEntries(LISTS.map(([k]) => [k, split(lists[k])])) } as unknown as HealthSettings);
-      setMsg({ ok: true, t: 'Configurações salvas.' });
+      const v: HealthSettings = { ...saved, reserveMonths: n, ...lists };
+      await saveHealthSettings(v);
+      setSaved(v); setMsg({ ok: true, t: 'Configurações salvas.' });
     } catch (x) { setMsg({ ok: false, t: (x as Error).message }); }
   }
   return (
-    <form onSubmit={e => void save(e)} className="space-y-4">
-      <Card title="Saúde financeira" note="Define receita/despesa própria, despesa fixa e a meta de reserva. Mudanças valem na próxima abertura das telas.">
-        <label className="block text-sm font-medium">Meta de reserva (meses de despesa fixa)<input type="number" min="0.5" step="0.5" className={`${field} mt-1 w-32`} value={reserve} onChange={e => setReserve(e.target.value)} /></label>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {LISTS.map(([k, label, help]) => (
-            <label key={k} className="block text-sm font-medium">{label}
-              <input className={`${field} mt-1`} value={lists[k]} onChange={e => setLists({ ...lists, [k]: e.target.value })} aria-describedby={`h-${k}`} />
-              <span id={`h-${k}`} className="text-xs font-normal text-muted">{help} Separe por vírgulas.</span>
-            </label>
-          ))}
+    <form onSubmit={e => void save(e)}>
+      <Card icon={HeartPulse} title="Saúde financeira" note="Define receita e despesa própria, despesa fixa e a meta de reserva. As mudanças valem na próxima abertura das telas.">
+        <label className="block text-sm font-medium" htmlFor="reserve">Meta de reserva</label>
+        <span className="relative mt-1.5 inline-block"><input id="reserve" type="number" min="0.5" step="0.5" className={`${field} w-32 pr-16 text-right tabular-nums`} value={reserve} onChange={e => setReserve(e.target.value)} /><span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted">meses</span></span>
+        <p className="mt-1 text-xs text-muted">Meses de despesa fixa média guardados em conta.</p>
+        <div className="mt-6 grid gap-5 sm:grid-cols-2">
+          {LISTS.map(([k, label, help]) => <Codes key={k} k={k} label={label} help={help} values={lists[k]} month={month} onChange={v => { setLists({ ...lists, [k]: v }); setMsg(null); }} />)}
+        </div>
+        <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-5">
+          <button className={btnPrimary} disabled={!dirty || invalid}>Salvar alterações</button>
+          {!msg && !dirty && <span role="status" className="inline-flex items-center gap-1 text-sm font-medium text-ok"><Check aria-hidden className="size-4" />Tudo salvo</span>}
+          {!msg && dirty && <span className="text-sm text-muted">Alterações não salvas.</span>}
+          {msg && <div className="min-w-0 flex-1"><Alert tone={msg.ok ? 'info' : 'bad'}>{msg.t}</Alert></div>}
         </div>
       </Card>
-      <div className="flex items-center gap-3"><button className={btnPrimary}>Salvar</button>{msg && <div className="flex-1"><Alert tone={msg.ok ? 'info' : 'bad'}>{msg.t}</Alert></div>}</div>
     </form>
   );
 }
 
 export default function Settings() {
-  const { data, error, loading } = useAsync(getHealthSettings);
-  return <><PageHeader title="Configurações" />{data ? <Form initial={data} /> : <Loading loading={loading} error={error} />}</>;
+  const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[])]));
+  return (
+    <>
+      <PageHeader title="Configurações" sub="Regras que classificam o balancete do Real Valor para o painel. Os valores do Real Valor não mudam." />
+      {data ? <Form initial={data[0]} month={data[1].at(-1)} /> : <Loading loading={loading} error={error} />}
+    </>
+  );
 }

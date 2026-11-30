@@ -1,13 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { dateBR, monthLong, monthShort, tickBRL } from '../components/format';
+import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CheckCircle2, ClipboardList, SlidersHorizontal, Target, TrendingUp } from 'lucide-react';
+import { dateBR, monthLong, monthShort, niceTicks, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, BRLTooltip, CHART, Card, Empty, Loading, PageHeader, Table, btnGhost, btnPrimary, field, pill } from '../components/ui';
 import { deleteForecastItem, getHealthSettings, listForecastItems, listMonths, saveForecastItem } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { monthHealth } from '../domain/health';
-import { parseBRL } from '../domain/money';
-import { DEFAULT_SCENARIOS, monthsToGoal, project, type ScenarioParams } from '../domain/projection';
+import { formatBRL, parseBRL } from '../domain/money';
+import { DEFAULT_SCENARIOS, goalStatus, project, type ScenarioParams } from '../domain/projection';
 import type { ForecastItem } from '../domain/types';
 
 const HORIZON = 12;
@@ -31,48 +32,61 @@ export default function Projection() {
   if (!data || !view) return <><PageHeader title="Projeção" /><Loading loading={loading} error={error} />{data && <Empty />}</>;
   const { last, goal, fixedAvg, reserve, runs, items } = view;
   const pts = runs[sel];
-  const hit = monthsToGoal(pts, fixedAvg, reserve);
   const start = last.balancete.totalAccountsCents;
+  const st = goalStatus(start, pts, fixedAvg, reserve);
+  const top = Math.max(goal, start, ...SC.flatMap(n => runs[n].map(p => p.saldoCents)));
+  const ticks = niceTicks(top);
+  const end = pts[pts.length - 1];
   const needed = Math.max(0, Math.ceil((goal - start) / HORIZON));
   const chart = pts.map((p, k) => ({ month: p.month, ...Object.fromEntries(SC.map(n => [LABEL[n], runs[n][k]?.saldoCents])) }));
   const setPct = (name: string, key: 'receitaPct' | 'despesaPct', v: number) => setParams(ps => ps.map(p => (p.name === name ? { ...p, [key]: v } : p)));
 
   return (
     <>
-      <PageHeader title="Projeção" sub={`Saldo em contas nos próximos ${HORIZON} meses, a partir de ${monthLong(last.month)}.`} />
-      <div className="space-y-4">
-        <Card title="Saldo projetado" note="Soma de contas (custódia). A linha tracejada é a meta de reserva.">
-          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Cenário em destaque">
+      <PageHeader title="Projeção" sub={pts.length ? `Saldo em contas de ${monthShort(pts[0].month)} a ${monthShort(pts[pts.length - 1].month)}, partindo do saldo de ${monthLong(last.month)} (${formatBRL(start)}).` : `Sem projeção a partir de ${monthLong(last.month)}.`} />
+      <div className="space-y-5">
+        <Card icon={TrendingUp} title="Saldo projetado" note="Soma de contas (custódia). A linha tracejada é a meta de reserva." actions={
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Cenário em destaque">
             {SC.map(n => <button key={n} aria-pressed={sel === n} onClick={() => setSel(n)} className={pill(sel === n)}>{LABEL[n]}</button>)}
           </div>
-          {fixedAvg <= 0 ? <Alert tone="warn">Sem despesa fixa média no histórico: a meta de reserva não pode ser calculada.</Alert> : (
-            <p className="mb-3 text-sm">
-              {hit ? <><strong>Meta atingida em {monthLong(hit)}</strong> no cenário {LABEL[sel].toLowerCase()}.</> : <>Meta não atingida em {HORIZON} meses. <strong>Superávit mensal necessário: <Money cents={needed} /></strong>.</>}
-              {' '}Meta = {reserve} meses × despesa fixa média (<Money cents={fixedAvg} />) = <Money cents={goal} />.
-            </p>
+        }>
+          {st.kind === 'na' ? <div className="mb-4"><Alert tone="warn">Sem despesa fixa média no histórico: a meta de reserva não pode ser calculada.</Alert></div> : (
+            <div className={`mb-4 flex items-start gap-3 rounded-xl px-4 py-3 text-sm ${st.kind === 'miss' ? 'bg-warn-soft text-warn' : 'bg-accent-soft text-accent-strong'}`} role="status">
+              {st.kind === 'miss' ? <Target aria-hidden className="mt-0.5 size-4 shrink-0" /> : <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" />}
+              <p>
+                {st.kind === 'met' && <><strong>Meta de reserva já atingida:</strong> saldo de <Money cents={start} /> em {monthShort(last.month)} ≥ meta de <Money cents={goal} />.</>}
+                {st.kind === 'hit' && <><strong>Meta atingida em {monthLong(st.month)}</strong> no cenário {LABEL[sel].toLowerCase()}.</>}
+                {st.kind === 'miss' && <>Meta não atingida em {HORIZON} meses no cenário {LABEL[sel].toLowerCase()}. <strong>Superávit mensal necessário: <Money cents={needed} /></strong>.</>}
+                <span className="block text-ink/80">Meta = {reserve} meses × despesa fixa média (<Money cents={fixedAvg} />) = <Money cents={goal} />.</span>
+              </p>
+            </div>
           )}
-          <div role="img" aria-label="Gráfico de linhas do saldo projetado por cenário" className="h-72 w-full">
+          <div role="img" aria-label={`Gráfico do saldo projetado por cenário; ${LABEL[sel]} em destaque${end ? `, ${monthShort(end.month)}: ${formatBRL(end.saldoCents)}` : ''}`} className="h-80 w-full">
             <ResponsiveContainer>
-              <LineChart data={chart} margin={{ top: 16, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} interval="preserveStartEnd" />
-                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} width={104} domain={[(min: number) => Math.min(min, goal * 0.85), (max: number) => Math.max(max, goal)]} />
+              <ComposedChart data={chart} margin={{ top: 20, right: 56, left: 0, bottom: 0 }}>
+                <defs><linearGradient id="proj-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={COLOR[sel]} stopOpacity={0.22} /><stop offset="100%" stopColor={COLOR[sel]} stopOpacity={0} /></linearGradient></defs>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={84} domain={[0, ticks[ticks.length - 1]]} ticks={ticks} />
                 <Tooltip content={<BRLTooltip labelFmt={monthLong} />} />
-                <Legend />
-                {fixedAvg > 0 && <ReferenceLine y={goal} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: 'Meta', position: 'top', fontSize: 12, fontWeight: 600, fill: CHART.ink }} />}
-                {SC.map(n => <Line key={n} type="monotone" dataKey={LABEL[n]} stroke={COLOR[n]} strokeWidth={sel === n ? 3 : 1.5} strokeOpacity={sel === n ? 1 : 0.55} dot={false} isAnimationActive={false} />)}
-              </LineChart>
+                <Legend iconType="plainline" />
+                {fixedAvg > 0 && <ReferenceLine y={goal} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: 'Meta', position: 'insideTopLeft', fontSize: 12, fontWeight: 600, fill: CHART.ink }} />}
+                <Area type="monotone" dataKey={LABEL[sel]} stroke="none" fill="url(#proj-fill)" legendType="none" tooltipType="none" isAnimationActive={false} />
+                {SC.map(n => <Line key={n} type="monotone" dataKey={LABEL[n]} stroke={COLOR[n]} strokeWidth={sel === n ? 3 : 1.5} strokeOpacity={sel === n ? 1 : 0.6} dot={false} isAnimationActive={false} />)}
+                {end && <ReferenceDot x={end.month} y={end.saldoCents} r={5} fill={CHART.white} stroke={COLOR[sel]} strokeWidth={3} label={{ value: tickBRL(end.saldoCents), position: 'top', fontSize: 12, fontWeight: 700, fill: CHART.ink }} />}
+              </ComposedChart>
             </ResponsiveContainer>
           </div>
           <p className="mt-3 text-xs text-muted">Projeção gerada em {dateBR(new Date().toISOString().slice(0, 10))} · método v1 (média dos últimos 12 meses{view.historyLen >= 24 ? ' com fator sazonal' : ', sem sazonalidade: histórico menor que 24 meses'}) · {items.length} premissa(s) manual(is).</p>
         </Card>
 
-        <Card title="Cenários" note="Variação percentual sobre a média de receitas e de despesas. Alterações valem só nesta tela.">
-          <Table caption="Percentuais por cenário" head={['Cenário', 'Receitas (%)', 'Despesas (%)']}>
+        <Card icon={SlidersHorizontal} title="Cenários" note="Variação percentual sobre a média de receitas e de despesas, entre −50% e +50%. Alterações valem só nesta tela.">
+          <Table caption="Percentuais por cenário" head={['Cenário', 'Receitas', 'Despesas']}>
             {params.map(p => (
-              <tr key={p.name}><td className="px-2 py-1.5 font-medium">{LABEL[p.name]}</td>
-                <td className="px-2 py-1.5"><input aria-label={`Receitas ${LABEL[p.name]} em %`} type="number" step="1" className={`${field} w-24`} value={p.receitaPct} onChange={e => setPct(p.name, 'receitaPct', Number(e.target.value))} /></td>
-                <td className="px-2 py-1.5"><input aria-label={`Despesas ${LABEL[p.name]} em %`} type="number" step="1" className={`${field} w-24`} value={p.despesaPct} onChange={e => setPct(p.name, 'despesaPct', Number(e.target.value))} /></td></tr>
+              <tr key={p.name}><td><span className="inline-flex items-center gap-2 font-medium"><span aria-hidden className="h-0.5 w-4 rounded-full" style={{ background: COLOR[p.name] }} />{LABEL[p.name]}</span></td>
+                {(['receitaPct', 'despesaPct'] as const).map(k => (
+                  <td key={k}><span className="relative inline-block"><input aria-label={`${k === 'receitaPct' ? 'Receitas' : 'Despesas'} ${LABEL[p.name]} em %`} type="number" step="1" min={-50} max={50} className={`${field} w-24 pr-8 text-right tabular-nums`} value={p[k]} onChange={e => setPct(p.name, k, Math.max(-50, Math.min(50, Number(e.target.value))))} /><span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted">%</span></span></td>
+                ))}</tr>
             ))}
           </Table>
         </Card>
@@ -98,7 +112,7 @@ function Premissas({ items, onChanged }: { items: ForecastItem[]; onChanged: () 
     } catch (x) { setErr((x as Error).message); }
   }
   return (
-    <Card title="Premissas manuais" note="Receitas ou despesas esperadas que não estão no histórico (ex.: obra, doação). Valores mensais se recorrentes.">
+    <Card icon={ClipboardList} title="Premissas manuais" note="Receitas ou despesas esperadas que não estão no histórico (ex.: obra, doação). Valores mensais se recorrentes.">
       {items.length > 0 && (
         <Table className="mb-4" caption="Premissas cadastradas" head={['Descrição', 'Tipo', 'Valor', 'Período', 'Cenários', '']}>
           {items.map(i => (
@@ -110,12 +124,12 @@ function Premissas({ items, onChanged }: { items: ForecastItem[]; onChanged: () 
         </Table>
       )}
       <form onSubmit={e => void add(e)} className="flex flex-wrap items-end gap-3">
-        <label className="text-xs font-medium">Descrição<input required className={`${field} mt-1 w-48`} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} /></label>
-        <label className="text-xs font-medium">Tipo<select className={`${field} mt-1 w-auto`} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as ForecastItem['kind'] })}><option value="despesa">Despesa</option><option value="receita">Receita</option></select></label>
-        <label className="text-xs font-medium">Valor (R$)<input required inputMode="decimal" placeholder="1.500,00" className={`${field} mt-1 w-32`} value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></label>
-        <label className="text-xs font-medium">Início<input required type="month" className={`${field} mt-1 w-auto`} value={f.startMonth} onChange={e => setF({ ...f, startMonth: e.target.value })} /></label>
+        <label className="text-xs font-medium">Descrição<input required className={`${field} mt-1 block w-48`} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} /></label>
+        <label className="text-xs font-medium">Tipo<select className={`${field} mt-1 block w-auto`} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as ForecastItem['kind'] })}><option value="despesa">Despesa</option><option value="receita">Receita</option></select></label>
+        <label className="text-xs font-medium">Valor (R$)<input required inputMode="decimal" placeholder="1.500,00" className={`${field} mt-1 block w-32`} value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></label>
+        <label className="text-xs font-medium">Início<input required type="month" className={`${field} mt-1 block w-auto`} value={f.startMonth} onChange={e => setF({ ...f, startMonth: e.target.value })} /></label>
         <label className="flex items-center gap-1.5 pb-2 text-sm"><input type="checkbox" className="size-4" checked={f.recurring} onChange={e => setF({ ...f, recurring: e.target.checked })} />Recorrente</label>
-        {f.recurring && <label className="text-xs font-medium">Fim (opcional)<input type="month" className={`${field} mt-1 w-auto`} value={f.endMonth} onChange={e => setF({ ...f, endMonth: e.target.value })} /></label>}
+        {f.recurring && <label className="text-xs font-medium">Fim (opcional)<input type="month" className={`${field} mt-1 block w-auto`} value={f.endMonth} onChange={e => setF({ ...f, endMonth: e.target.value })} /></label>}
         <fieldset className="flex gap-3 pb-2 text-sm"><legend className="sr-only">Cenários</legend>
           {SC.map(n => <label key={n} className="flex items-center gap-1"><input type="checkbox" className="size-4" checked={f.scenarios.includes(n)} onChange={e => setF({ ...f, scenarios: e.target.checked ? [...f.scenarios, n] : f.scenarios.filter(x => x !== n) })} />{LABEL[n]}</label>)}
         </fieldset>
