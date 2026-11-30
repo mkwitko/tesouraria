@@ -1,0 +1,3 @@
+# Fechamento mensal
+
+1. Definir período e responsáveis. 2. Importar extratos e conferir saldos. 3. Conciliar e justificar pendências. 4. Conferir caixa físico e alocações. 5. Revisar receitas, despesas, estornos e transferências. 6. Conferir contribuições em área restrita; nunca levar detalhe individual à apresentação. 7. Revisar pagar/receber, compromissos, reservas e recorrências. 8. Conferir adiantamentos e eventos. 9. Revisar documentos faltantes. 10. Comparar orçado/realizado/comprometido/previsto e explicar desvios. 11. Atualizar cenários. 12. Preparar apresentação agregada. 13. Aprovar exceções e fechamento. 14. Gerar snapshot e exportação autorizada. 15. Comunicar resultados aprovados.

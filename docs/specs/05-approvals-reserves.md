@@ -1,0 +1,5 @@
+# SPEC 05 — Aprovações, obrigações, reservas e decisões
+
+APR-001 pedido de despesa com valor, finalidade, caixa, categoria, fornecedor, vencimento, evidência e justificativa. APR-002 estados draft/submitted/approved/rejected/cancelled/settled. APR-003 alçadas configuráveis e segregação. APR-004 mudança material após aprovação exige nova aprovação. APR-005 pagamento registrado por pessoa autorizada; sistema não movimenta dinheiro. APR-006 pagar/receber com parcelas e liquidação parcial. APR-007 recorrência idempotente por template/período. APR-008 reserva com finalidade, valor, vigência, responsável, liberação e aprovação. APR-009 reserva não é despesa; consumo não duplica dedução. APR-010 atas/decisões com reunião, decisão, responsável, prazo e anexos. APR-011 decisão vinculável a orçamento/despesa/transferência/reserva. APR-012 trilha de solicitante, aprovador, datas, motivo e alterações.
+
+Aceite: autoaprovação bloqueada quando vedada; alteração material reabre aprovação; recorrência não duplica.
