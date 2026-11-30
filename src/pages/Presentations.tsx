@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { monthLong } from '../components/format';
 import { Alert, Card, Empty, Loading, MonthSelect, PageHeader, btnPrimary, field } from '../components/ui';
-import { createSnapshot, getHealthSettings, listAliases, listCashboxes, listForecastItems, listMonths, listSnapshots } from '../data/repo';
+import { createSnapshot, getHealthSettings, listAliases, listCashboxes, listDuesMonthly, listForecastItems, listMonths, listSnapshots } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { DEFAULT_SCENARIOS, project } from '../domain/projection';
 import { contributorsCount } from '../domain/memberStats';
@@ -23,12 +23,12 @@ export default function Presentations() {
   async function generate() {
     setBusy(true); setErr('');
     try {
-      const [settings, boxes, items, aliases] = await Promise.all([getHealthSettings(), listCashboxes(), listForecastItems(), listAliases()]);
+      const [settings, boxes, items, aliases, dues] = await Promise.all([getHealthSettings(), listCashboxes(), listForecastItems(), listAliases(), listDuesMonthly()]);
       const upTo = months.filter(m => m.month <= month);
       const cur = upTo[upTo.length - 1];
       const count = contributorsCount(cur.memberTotals, aliases);
       const projection = Object.fromEntries(DEFAULT_SCENARIOS.map(p => [p.name, project(upTo, items, p, 12)])) as Parameters<typeof buildSnapshot>[3];
-      const id = await createSnapshot(buildSnapshot(month, months, settings, projection, notes.trim(), count, boxes));
+      const id = await createSnapshot(buildSnapshot(month, months, settings, projection, notes.trim(), count, boxes, undefined, dues.find(d => d.month === month)));
       go(`/apresentacao/${id}`);
     } catch (e) {
       setErr((e as Error).message.slice(0, 160)); setBusy(false);

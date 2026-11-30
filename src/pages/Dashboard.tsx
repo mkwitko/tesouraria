@@ -3,20 +3,21 @@ import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { monthLong, monthShort, num, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, BRLTooltip, Card, Empty, Loading, PageHeader, Stat, StatusBadge, btnGhost } from '../components/ui';
-import { getHealthSettings, listCashboxes, listMonths } from '../data/repo';
+import { Alert, BRLTooltip, Card, Empty, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, Stat, StatusBadge, btnGhost } from '../components/ui';
+import { getHealthSettings, listCashboxes, listDuesMonthly, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { cashboxBalances } from '../domain/cashboxes';
+import { duesRate } from '../domain/dues';
 import { monthHealth } from '../domain/health';
 
 const RANGES = [12, 24, 36];
 
 export default function Dashboard() {
-  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), listCashboxes()]));
+  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), listCashboxes(), listDuesMonthly()]));
   const [range, setRange] = useState(12);
   const view = useMemo(() => {
     if (!data || !data[0].length) return null;
-    const [months, settings, boxes] = data;
+    const [months, settings, boxes, dues] = data;
     const last = months[months.length - 1];
     const health = monthHealth(last, months, settings);
     const series = months.map(m => {
@@ -24,18 +25,18 @@ export default function Dashboard() {
       return { month: m.month, Receitas: h.ownReceitaCents, Despesas: h.ownDespesaCents };
     });
     const mismatches = months.filter(m => !m.check.receitasMatch || !m.check.despesasMatch);
-    return { last, health, series, mismatches, goal: settings.reserveMonths, cashboxes: cashboxBalances(months, boxes) };
+    return { last, health, series, mismatches, goal: settings.reserveMonths, cashboxes: cashboxBalances(months, boxes), dues: dues.at(-1) };
   }, [data]);
 
   if (!data || !view) return <><PageHeader title="Painel" /><Loading loading={loading} error={error} />{data && <Empty />}</>;
-  const { last, health, series, mismatches, goal, cashboxes } = view;
+  const { last, health, series, mismatches, goal, cashboxes, dues } = view;
   const negAccounts = last.balancete.accounts.filter(a => a.cents < 0);
   const negBoxes = cashboxes.filter(c => c.balanceCents < 0);
   const shown = series.slice(-range);
 
   return (
     <>
-      <PageHeader title="Painel" sub={<>Situação em {monthLong(last.month)} · <Link className="text-accent underline" to={`/meses/${last.month}`}>ver balancete</Link></>} />
+      <PageHeader title="Painel" sub={<>Situação em {monthLong(last.month)} {last.balancete.preliminary && <PreliminaryBadge />} · <Link className="text-accent underline" to={`/meses/${last.month}`}>ver balancete</Link></>} />
       <div className="space-y-3">
         {negAccounts.map(a => <Alert key={a.name} tone="bad">Saldo negativo na conta {a.name}: <Money cents={a.cents} />.</Alert>)}
         {negBoxes.map(c => <Alert key={c.id} tone="bad">Saldo gerencial negativo no caixa {c.name}: <Money cents={c.balanceCents} />.</Alert>)}
@@ -66,6 +67,20 @@ export default function Dashboard() {
           </ul>
         </Card>
       </div>
+
+      {(dues || last.receitasByMethod) && (
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          {dues && (
+            <Card title={`Mensalidades · ${monthLong(dues.month)}`} note="Previsto × recebido nas mensalidades e cobranças do mês (planilha de Mensalidades).">
+              <div className="grid grid-cols-2 gap-4">
+                <div><p className="text-xs font-medium uppercase tracking-wide text-muted">Taxa de recebimento</p><p className="mt-1 text-2xl font-semibold">{num(duesRate(dues))}%</p><p className="mt-0.5 text-xs text-muted">pago ÷ previsto</p></div>
+                <Stat label="Total em aberto" cents={dues.openCents} hint={`${dues.membersWithOpen} sócio(s) com pendência`} />
+              </div>
+            </Card>
+          )}
+          {last.receitasByMethod && <MethodBreakdown title={`Receitas por forma de pagamento · ${monthShort(last.month)}`} byMethod={last.receitasByMethod} walletCents={last.balancete.accounts.find(a => a.name.toLowerCase() === 'carteira')?.cents} />}
+        </div>
+      )}
 
       <Card className="mt-4" title="Receitas × despesas próprias" note="Sem repasses e adiantamentos (configuráveis em Configurações).">
         <div className="mb-2 flex gap-2" role="group" aria-label="Período do gráfico">

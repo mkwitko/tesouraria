@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { monthLong, addMonths } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Empty, Loading, MonthSelect, PageHeader, Stat, Table } from '../components/ui';
+import { Alert, Card, Empty, Loading, MethodBreakdown, MonthSelect, PageHeader, PreliminaryBadge, Stat, Table } from '../components/ui';
 import { listCashboxes, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import type { BalanceteLine, MonthSummary } from '../domain/types';
@@ -47,7 +47,7 @@ export default function MonthDetail() {
 
   return (
     <>
-      <PageHeader title={monthLong(m.month)} sub="Balancete oficial importado" actions={<MonthSelect months={months.map(x => x.month)} value={m.month} onChange={v => nav(`/meses/${v}`)} />} />
+      <PageHeader title={monthLong(m.month)} sub={<>{m.balancete.preliminary ? 'Balancete prévio (mês em aberto)' : 'Balancete oficial importado'} {m.balancete.preliminary && <PreliminaryBadge />}</>} actions={<MonthSelect months={months.map(x => x.month)} preliminary={months.filter(x => x.balancete.preliminary).map(x => x.month)} value={m.month} onChange={v => nav(`/meses/${v}`)} />} />
       {(!check.receitasMatch || !check.despesasMatch) && <div className="mb-4"><Alert tone="warn">Conferência: a planilha de {!check.receitasMatch && 'receitas'}{!check.receitasMatch && !check.despesasMatch && ' e '}{!check.despesasMatch && 'despesas'} não bate com o balancete.</Alert></div>}
       <div className="grid grid-cols-2 gap-4 rounded-xl border border-line bg-white p-4 shadow-card sm:grid-cols-4">
         <Stat label="Saldo anterior" cents={m.balancete.openingCents} />
@@ -65,6 +65,8 @@ export default function MonthDetail() {
             ))}
           </Table>
         </Card>
+        {m.receitasByMethod && <MethodBreakdown title="Receitas por forma de pagamento" byMethod={m.receitasByMethod} walletCents={m.balancete.accounts.find(a => a.name.toLowerCase() === 'carteira')?.cents} />}
+        {m.despesasByMethod && <MethodBreakdown title="Despesas por forma de pagamento" byMethod={m.despesasByMethod} />}
         <p className="text-sm"><Link className="text-accent underline" to={`/receitas?month=${m.month}`}>Ver recibos do mês</Link> · <Link className="text-accent underline" to={`/despesas?month=${m.month}`}>Ver despesas do mês</Link></p>
       </div>
     </>

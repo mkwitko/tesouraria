@@ -76,11 +76,31 @@ export function Table({ caption, head, children, className = '' }: { caption: st
   );
 }
 
-export function MonthSelect({ months, value, onChange, label = 'Mês' }: { months: string[]; value: string; onChange: (m: string) => void; label?: string }) {
+export function PreliminaryBadge() {
+  return <span className="inline-flex items-center rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn" title="Mês ainda aberto: o balancete é prévio e será substituído na reimportação">prévio</span>;
+}
+
+/** Formas de pagamento do mês; "Dinheiro" é forma de recebimento, não o caixa físico (Carteira). */
+export function MethodBreakdown({ title, byMethod, walletCents }: { title: string; byMethod: Record<string, number>; walletCents?: number }) {
+  const rows = Object.entries(byMethod).sort((a, b) => b[1] - a[1]);
+  const cash = Object.entries(byMethod).find(([k]) => k.toLowerCase() === 'dinheiro')?.[1];
+  return (
+    <Card title={title} note="Forma de pagamento ≠ caixa gerencial ≠ conta: é só como o dinheiro chegou.">
+      <ul className="divide-y divide-line text-sm">
+        {rows.map(([m, c]) => <li key={m} className={`flex justify-between gap-3 py-2 ${m.toLowerCase() === 'dinheiro' ? 'font-semibold' : ''}`}><span>{m}</span><Money cents={c} /></li>)}
+      </ul>
+      {cash !== undefined && walletCents !== undefined && (
+        <p className="mt-3 text-sm text-muted">Dinheiro recebido no mês: <Money cents={cash} />. Caixa físico (Carteira) no balancete: <Money cents={walletCents} /> — o saldo da Carteira acumula meses e inclui pagamentos em dinheiro, por isso não é comparável com o recebido no mês.</p>
+      )}
+    </Card>
+  );
+}
+
+export function MonthSelect({ months, value, onChange, label = 'Mês', preliminary = [] }: { months: string[]; value: string; onChange: (m: string) => void; label?: string; preliminary?: string[] }) {
   return (
     <label className="text-sm font-medium">{label}
       <select className={`${field} mt-1 w-auto`} value={value} onChange={e => onChange(e.target.value)}>
-        {[...months].reverse().map(m => <option key={m}>{m}</option>)}
+        {[...months].reverse().map(m => <option key={m} value={m}>{preliminary.includes(m) ? `${m} (prévio)` : m}</option>)}
       </select>
     </label>
   );
