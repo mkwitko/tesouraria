@@ -20,7 +20,7 @@ export interface PresentationSnapshot {
   byCashbox: { name: string; color: string; receitaCents: Cents; despesaCents: Cents }[];
   topCategories: { name: string; kind: 'receita' | 'despesa'; cents: Cents }[];
   series: { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; accountsCents: Cents }[];
-  health: { status: 'saudavel' | 'atencao' | 'critico'; reserveMonths: number | null; goalMonths: number };
+  health: { status: 'saudavel' | 'atencao' | 'critico'; reserveMonths: number | null; goalMonths: number; goalCents?: Cents }; // goalCents: meta de reserva em centavos (snapshots antigos não têm)
   projection: Record<'conservador' | 'base' | 'otimista', ProjectionPoint[]>;
   contributorsCount: number | null; notes: string;
   dues?: { month: Month; rate: number; openCents: Cents }; // só agregados: sem nomes nem contagem de devedores

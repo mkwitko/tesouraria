@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { monthHealth } from './health';
 import { buildSnapshot } from './snapshot';
 import { DEFAULT_HEALTH, type BalanceteLine, type Cashbox, type MonthSummary, type ProjectionPoint } from './types';
 
@@ -46,6 +47,9 @@ describe('buildSnapshot', () => {
     expect(s.byCashbox).toEqual([{ name: 'Núcleo', color: '#0f766e', receitaCents: 100000, despesaCents: 60000 }]);
     expect(s.series.map(x => x.month)).toEqual(['2026-09', '2026-10']);
     expect(s.health.goalMonths).toBe(3);
+    const fixed = monthHealth(months[1], months, DEFAULT_HEALTH).fixedAvgCents;
+    expect(fixed).toBeGreaterThan(0);
+    expect(s.health.goalCents).toBe(3 * fixed); // meta (agregado) para a linha tracejada do slide de projeção
     expect(s.notes).toBe('Próximos passos');
   });
 });

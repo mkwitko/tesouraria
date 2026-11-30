@@ -36,7 +36,7 @@ export function buildSnapshot(
       const x = monthHealth(m, hist, settings);
       return { month: m.month, ownReceitaCents: x.ownReceitaCents, ownDespesaCents: x.ownDespesaCents, accountsCents: m.balancete.totalAccountsCents };
     }),
-    health: { status: h.status, reserveMonths: h.reserveMonths, goalMonths: settings.reserveMonths },
+    health: { status: h.status, reserveMonths: h.reserveMonths, goalMonths: settings.reserveMonths, ...(h.fixedAvgCents > 0 && { goalCents: Math.round(settings.reserveMonths * h.fixedAvgCents) }) },
     projection: {
       conservador: projection.conservador.map(p => ({ ...p })), base: projection.base.map(p => ({ ...p })), otimista: projection.otimista.map(p => ({ ...p })),
     },

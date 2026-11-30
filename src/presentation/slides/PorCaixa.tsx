@@ -1,25 +1,24 @@
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { tickBRL } from '../../components/format';
+import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { PresentationSnapshot as S } from '../../domain/types';
-import { axis, legend, brl, C, Slide, tooltipStyle, useReducedMotion } from './shared';
+import { legend, brl, C, Slide, tooltipStyle, useReducedMotion, valueLabel, xAxis, yAxis } from './shared';
 
 export default function PorCaixa({ s }: { s: S }) {
   const anim = !useReducedMotion();
   const d = s.byCashbox.map(c => ({ nome: c.name, Receitas: c.receitaCents, Despesas: c.despesaCents }));
   return (
     <Slide title="Por caixa" sub="Destinação gerencial dos recursos do mês">
-      {d.length === 0 ? <p className="text-[clamp(1.5rem,2.2vw,2.5rem)] font-medium text-[#374151]">Sem movimento por caixa neste mês.</p> : (
+      {d.length === 0 ? <p className="text-[clamp(1.5rem,2.2vw,2.5rem)] font-medium text-ink-soft">Sem movimento por caixa neste mês.</p> : (
         <div className="flex flex-col gap-5">
-          <div className="h-[30vh] min-h-44 w-full" role="img" aria-label="Gráfico de barras de receitas e despesas por caixa">
+          <div className="h-[34vh] min-h-44 w-full" role="img" aria-label="Gráfico de barras de receitas e despesas por caixa">
             <ResponsiveContainer>
-              <BarChart data={d} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
+              <BarChart data={d} margin={{ top: 44, right: 16, left: 8, bottom: 0 }} barCategoryGap="10%" barGap={6}>
                 <CartesianGrid stroke={C.grid} vertical={false} />
-                <XAxis dataKey="nome" {...axis} />
-                <YAxis tickFormatter={tickBRL} width={96} {...axis} />
+                <XAxis dataKey="nome" {...xAxis} />
+                <YAxis {...yAxis(Math.max(0, ...d.flatMap(x => [x.Receitas, x.Despesas])))} />
                 <Tooltip {...tooltipStyle} />
                 <Legend {...legend} />
-                <Bar dataKey="Receitas" fill={C.receita} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900} />
-                <Bar dataKey="Despesas" fill={C.despesa} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900} />
+                <Bar dataKey="Receitas" fill={C.receita} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900}><LabelList dataKey="Receitas" position="top" {...valueLabel} /></Bar>
+                <Bar dataKey="Despesas" fill={C.despesa} radius={[8, 8, 0, 0]} isAnimationActive={anim} animationDuration={900}><LabelList dataKey="Despesas" position="top" {...valueLabel} /></Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
