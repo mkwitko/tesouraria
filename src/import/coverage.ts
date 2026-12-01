@@ -75,12 +75,18 @@ export function paymentsPartial(s: Stored): boolean {
   return (s.paymentsScope !== 'despesas' && total(s.receitasByMethod) !== s.check.xlsxReceitasCents) || (s.paymentsScope !== 'receitas' && total(s.despesasByMethod) !== s.check.xlsxDespesasCents); // relatório parcial só confere o que cobre
 }
 
+/** Relatório antigo que cobre só um lado do mês: o que falta para a forma de pagamento ficar completa (null = completa ou ausente). */
+export function paymentsGap(s: Pick<Stored, 'sourceHashes' | 'paymentsScope'>): string | null {
+  if (!eff(s.sourceHashes)?.pagamentos) return null;
+  return s.paymentsScope === 'receitas' ? 'Saída por forma de pagamento (C3)' : s.paymentsScope === 'despesas' ? 'Entrada por forma de pagamento (A7)' : null;
+}
+
 /** Situação do mês gravado. Um mês gravado sempre teve os obrigatórios (saveMonthBundle exige); "completo" pede também os recomendados. */
 export function monthStatus(s: Stored | null | undefined): MonthStatus {
   if (!s) return 'vazio';
   if (s.balancete.preliminary) return 'previo';
   if (paymentsPartial(s)) return 'parcial'; // forma de pagamento gravada não cobre mais os totais: não conta como completo
-  return DOCS.every(d => eff(s.sourceHashes)?.[d.key]) ? 'completo' : 'obrigatorios';
+  return DOCS.every(d => eff(s.sourceHashes)?.[d.key]) && !paymentsGap(s) ? 'completo' : 'obrigatorios';
 }
 
 /** Mais antigo mês vazio da série (ou null se todos têm dados). */
@@ -107,7 +113,8 @@ export function fileCards(month: Month, stored: Stored | null | undefined, docs:
       const d = sha ? docs[sha] : undefined;
       const names = key === 'pagamentos' ? [stored.sourceHashes.pagamentos, stored.sourceHashes.pagamentos2].filter(Boolean).map(x => docs[x!]?.name).filter(Boolean).join(' + ') : d?.name;
       const state: CardState = key === 'balancete' && stored.balancete.preliminary ? 'previo' : key === 'pagamentos' && paymentsPartial(stored) ? 'parcial' : 'importado';
-      return { ...base, state, name: names || undefined, date: (stored.importedAtByKind?.[key] ?? d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
+      const gap = key === 'pagamentos' && state === 'importado' ? paymentsGap(stored) : null;
+      return { ...base, state, name: names || undefined, ...(gap && { message: `falta ${gap}` }), date: (stored.importedAtByKind?.[key] ?? d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
     }
     return { ...base, state: 'faltando' };
   });
@@ -127,6 +134,8 @@ const SHORT: Partial<Record<DocKey, string>> = { ofx: 'Extrato', pagamentos: 'Fo
 export function missingLine(s: Stored | null | undefined): string | null {
   if (!s) return null;
   const miss = DOCS.filter(d => d.level === 'recomendado' && !eff(s.sourceHashes)?.[d.key]).map(d => SHORT[d.key]!);
+  const gap = paymentsGap(s);
+  if (gap) miss.push(gap.includes('C3') ? 'C3' : 'A7');
   return miss.length === 0 ? null : miss.length === 1 ? `falta ${miss[0]}` : `faltam ${miss.length} recomendados`;
 }
 

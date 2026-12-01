@@ -89,7 +89,7 @@ function FileCardView({ c, refused, saved, confirmLabel, overriddenAt, busy, ove
   const text = { importado: 'Importado', previo: 'Prévio', parcial: 'Parcial — reimporte a forma de pagamento', faltando: 'Faltando', selecionado: 'Arquivo selecionado', erro: refused ? 'Arquivo recusado' : 'Erro de leitura' }[c.state];
   const rec = c.level === 'recomendado';
   const detail: ReactNode = {
-    importado: c.name ? `${c.name} · importado${date}` : `Importado${date}; o nome do arquivo não foi registrado.`,
+    importado: <>{c.name ? `${c.name} · importado${date}` : `Importado${date}; o nome do arquivo não foi registrado.`}{c.message && <span className="mt-1 block font-medium text-warn">Incompleto: {c.message}. Envie-o neste cartão.</span>}</>,
     previo: `${c.name ? `${c.name} · importado${date}` : `Importado${date}`}. Emitido antes do fim do mês: o balancete final substitui.`,
     faltando: saved ? 'Pode ser importado sozinho: o resto do mês continua como está gravado.' : !rec ? 'Necessário para gravar o mês.' : 'Não bloqueia a importação do mês.',
     selecionado: `${c.name} — aguardando: confirme em “${confirmLabel}”, logo abaixo dos cartões.`,

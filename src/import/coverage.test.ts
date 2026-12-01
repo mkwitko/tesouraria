@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, paymentsPartial, readableError, readableLoadError, readableWarning } from './coverage';
+import { paymentsGap,  cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, paymentsPartial, readableError, readableLoadError, readableWarning } from './coverage';
 import type { ParsedFile } from './bundle';
 
 describe('confirmations (substituição em mês gravado)', () => {
@@ -145,5 +145,24 @@ describe('forma de pagamento só de receitas (Real Valor antigo)', () => {
     expect(paymentsPartial({ ...base, paymentsScope: 'despesas' as const, despesasByMethod: { PIX: 40 } })).toBe(true);
     expect(paymentsPartial({ ...base, paymentsScope: 'ambos' as const, despesasByMethod: { PIX: 50 } })).toBe(false);
     expect(paymentsPartial({ ...base, paymentsScope: 'ambos' as const })).toBe(true);
+  });
+});
+
+describe('forma de pagamento antiga só de um lado', () => {
+  const base = { importedAt: '2024-02-10', balancete: {}, sourceHashes: { balancete: 'b', receitas: 'r', despesas: 'd', ofx: 'o', pagamentos: 'a7' } };
+  it('só A7 (receitas) não é completo e diz que falta o C3', () => {
+    const s = { ...base, paymentsScope: 'receitas' as const };
+    expect(monthStatus(s)).toBe('obrigatorios');
+    expect(missingLine(s)).toBe('falta C3');
+    expect(paymentsGap(s)).toMatch(/C3/);
+  });
+  it('só C3 (despesas) diz que falta o A7', () => {
+    const s = { ...base, sourceHashes: { ...base.sourceHashes, pagamentos: undefined as unknown as string, pagamentos2: 'c3' }, paymentsScope: 'despesas' as const };
+    expect(monthStatus(s)).toBe('obrigatorios');
+    expect(missingLine(s)).toBe('falta A7');
+  });
+  it('A7 + C3 (ambos) e XLSX completo são completos', () => {
+    expect(monthStatus({ ...base, paymentsScope: 'ambos' as const })).toBe('completo');
+    expect(monthStatus(base)).toBe('completo');
   });
 });
