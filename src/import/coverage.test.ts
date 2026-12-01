@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paymentsGap,  cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, paymentsPartial, readableError, readableLoadError, readableWarning } from './coverage';
+import { cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, paymentsPartial, readableError, readableLoadError, readableWarning } from './coverage';
 import type { ParsedFile } from './bundle';
 
 describe('confirmations (substituição em mês gravado)', () => {
@@ -70,7 +70,7 @@ describe('fileCards', () => {
   const q = (kind: ParsedFile['kind'], name: string, month = '2026-10') => ({ kind, name, sha256: name, month, buf: new ArrayBuffer(0) }) as ParsedFile;
   it('gravado: nome e data do documento; recomendado sem hash fica faltando', () => {
     const c = fileCards('2026-10', S({ balancete: 'b', receitas: 'r', despesas: 'd' }), { b: { name: 'Balancete.pdf', importedAt: '2026-11-20T10:00:00Z' } }, [], []);
-    expect(st(c)).toEqual({ balancete: 'importado', receitas: 'importado', despesas: 'importado', ofx: 'faltando', pagamentos: 'faltando' });
+    expect(st(c)).toEqual({ balancete: 'importado', receitas: 'importado', despesas: 'importado', ofx: 'faltando', pagamentos: 'faltando', pagamentos2: 'faltando' });
     expect(c[0]).toMatchObject({ name: 'Balancete.pdf', date: '2026-11-20' });
     expect(c[1]).toMatchObject({ name: undefined, date: '2026-11-03' }); // sem documento: data do mês
   });
@@ -83,7 +83,8 @@ describe('fileCards', () => {
     const chk = { xlsxReceitasCents: 100, xlsxDespesasCents: 50, receitasMatch: true, despesasMatch: true };
     const ok = { ...S(ALL), check: chk, receitasByMethod: { PIX: 100 }, despesasByMethod: { Boleto: 50 } };
     expect(st(fileCards('2026-10', ok, {}, [], [])).pagamentos).toBe('importado');
-    expect(st(fileCards('2026-10', { ...ok, receitasByMethod: { PIX: 60 } }, {}, [], [])).pagamentos).toBe('parcial');
+    expect(st(fileCards('2026-10', { ...ok, receitasByMethod: { PIX: 60 } }, {}, [], []))).toMatchObject({ pagamentos: 'parcial', pagamentos2: 'importado' }); // só o lado que diverge
+    expect(st(fileCards('2026-10', { ...ok, despesasByMethod: { Boleto: 10 } }, {}, [], []))).toMatchObject({ pagamentos: 'importado', pagamentos2: 'parcial' });
   });
   it('balancete prévio; mês vazio tudo faltando', () => {
     expect(st(fileCards('2026-10', S(ALL, true), {}, [], [])).balancete).toBe('previo');
@@ -91,7 +92,7 @@ describe('fileCards', () => {
   });
   it('fila vence gravado; erro vence fila; só do mesmo mês', () => {
     const c = fileCards('2026-10', S(ALL), {}, [q('despesas', 'D.xlsx'), q('receitas', 'R.xlsx', '2026-09')], [{ name: 'x.ofx', message: 'ilegível', kind: 'ofx', month: '2026-10' }], { pagamentos: { name: 'p.xlsx', message: 'outro mês' } });
-    expect(st(c)).toEqual({ balancete: 'importado', receitas: 'importado', despesas: 'selecionado', ofx: 'erro', pagamentos: 'erro' });
+    expect(st(c)).toEqual({ balancete: 'importado', receitas: 'importado', despesas: 'selecionado', ofx: 'erro', pagamentos: 'erro', pagamentos2: 'importado' });
     expect(c.find(x => x.key === 'ofx')).toMatchObject({ name: 'x.ofx', message: 'ilegível' });
   });
 });
@@ -108,8 +109,9 @@ describe('cardMismatch', () => {
 
 describe('missingLine e readableError', () => {
   it('nomeia o recomendado que falta', () => {
-    expect(missingLine(S({ balancete: 'b', receitas: 'r', despesas: 'd', ofx: 'o' }))).toBe('falta Forma de pag.');
-    expect(missingLine(S({}))).toBe('faltam 2 recomendados');
+    expect(missingLine(S({ balancete: 'b', receitas: 'r', despesas: 'd', ofx: 'o' }))).toBe('faltam 2 recomendados');
+    expect(missingLine({ ...S({ ofx: 'o', pagamentos: 'a7' }), paymentsScope: 'receitas' as const })).toBe('falta Forma pag. despesas');
+    expect(missingLine(S({}))).toBe('faltam 3 recomendados');
     expect(missingLine(S(ALL))).toBeNull();
     expect(missingLine(null)).toBeNull();
   });
@@ -150,16 +152,43 @@ describe('forma de pagamento só de receitas (Real Valor antigo)', () => {
 
 describe('forma de pagamento antiga só de um lado', () => {
   const base = { importedAt: '2024-02-10', balancete: {}, sourceHashes: { balancete: 'b', receitas: 'r', despesas: 'd', ofx: 'o', pagamentos: 'a7' } };
-  it('só A7 (receitas) não é completo e diz que falta o C3', () => {
+  const pg = (sha: string, scope?: string) => ({ kind: 'pagamentos', name: `${sha}.pdf`, sha256: sha, month: '2026-10', data: { scope, month: '2026-10' } }) as unknown as ParsedFile;
+  const names = { a7: { name: 'A7.pdf' }, c3: { name: 'C3.pdf' }, x: { name: 'Forma.xlsx' } };
+  it('só A7 (receitas): cartão Receitas importado, Despesas faltando, mês não completo', () => {
     const s = { ...base, paymentsScope: 'receitas' as const };
     expect(monthStatus(s)).toBe('obrigatorios');
-    expect(missingLine(s)).toBe('falta C3');
-    expect(paymentsGap(s)).toMatch(/C3/);
+    expect(missingLine(s)).toBe('falta Forma pag. despesas');
+    const c = fileCards('2026-10', s, names, [], []);
+    expect(st(c)).toMatchObject({ pagamentos: 'importado', pagamentos2: 'faltando' });
+    expect(c.find(x => x.key === 'pagamentos')).toMatchObject({ name: 'A7.pdf', title: 'Forma de pagamento — Receitas' });
   });
-  it('só C3 (despesas) diz que falta o A7', () => {
+  it('só C3 (despesas): o inverso', () => {
     const s = { ...base, sourceHashes: { ...base.sourceHashes, pagamentos: undefined as unknown as string, pagamentos2: 'c3' }, paymentsScope: 'despesas' as const };
     expect(monthStatus(s)).toBe('obrigatorios');
-    expect(missingLine(s)).toBe('falta A7');
+    expect(missingLine(s)).toBe('falta Forma pag. receitas');
+    expect(st(fileCards('2026-10', s, names, [], []))).toMatchObject({ pagamentos: 'faltando', pagamentos2: 'importado' });
+  });
+  it('XLSX completo: os dois cartões importados com o mesmo nome', () => {
+    const s = { ...base, sourceHashes: { ...base.sourceHashes, pagamentos: 'x' } };
+    const c = fileCards('2026-10', s, names, [], []);
+    expect(st(c)).toMatchObject({ pagamentos: 'importado', pagamentos2: 'importado' });
+    expect(c.find(x => x.key === 'pagamentos2')).toMatchObject({ name: 'Forma.xlsx', message: 'o mesmo relatório cobre receitas e despesas' });
+  });
+  it('fila: A7 só no cartão Receitas, XLSX nos dois', () => {
+    expect(st(fileCards('2026-10', null, {}, [pg('a', 'receitas')], []))).toMatchObject({ pagamentos: 'selecionado', pagamentos2: 'faltando' });
+    expect(st(fileCards('2026-10', null, {}, [pg('x')], []))).toMatchObject({ pagamentos: 'selecionado', pagamentos2: 'selecionado' });
+  });
+  it('erro de leitura de forma de pagamento aparece nos dois cartões', () => {
+    expect(st(fileCards('2026-10', null, {}, [], [{ name: 'f.pdf', message: 'm', kind: 'pagamentos', month: '2026-10' }]))).toMatchObject({ pagamentos: 'erro', pagamentos2: 'erro' });
+  });
+  it('A7 solto no cartão Despesas e C3 no Receitas são recusados com o cartão certo; XLSX serve aos dois', () => {
+    const lbl = (m: string) => m;
+    const d = { key: 'pagamentos2' as const, title: 'Forma de pagamento — Despesas' }, r = { key: 'pagamentos' as const, title: 'Forma de pagamento — Receitas' };
+    expect(cardMismatch(d, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'receitas' }, lbl)).toMatch(/Entrada \(A7\).*Forma de pagamento — Receitas/);
+    expect(cardMismatch(r, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'despesas' }, lbl)).toMatch(/Saída \(C3\).*Forma de pagamento — Despesas/);
+    expect(cardMismatch(d, '2026-10', { kind: 'pagamentos', month: '2026-10' }, lbl)).toBeNull();
+    expect(cardMismatch(r, '2026-10', { kind: 'pagamentos', month: '2026-10' }, lbl)).toBeNull();
+    expect(cardMismatch(d, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'despesas' }, lbl)).toBeNull();
   });
   it('A7 + C3 (ambos) e XLSX completo são completos', () => {
     expect(monthStatus({ ...base, paymentsScope: 'ambos' as const })).toBe('completo');

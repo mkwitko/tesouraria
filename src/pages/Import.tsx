@@ -13,8 +13,8 @@ import type { DuesImport } from '../domain/dues';
 import type { Expense, Month, MonthOverride, MonthSummary, Receipt } from '../domain/types';
 import { formatBRL } from '../domain/money';
 import { completeBundle, detectMonth, groupFilesByMonth, importBlockers, LEGACY_UNMAPPED, lostPayments, sameSlot, sourceKey, type MonthBundle, type ParsedFile } from '../import/bundle';
-import { bundleChecklist, DOCS, guessKind, splitErrors, STATE_TEXT, type DocKey, type ReadError } from '../import/checklist';
-import { cardMismatch, confirmations, fileCards, readableLoadError, readableWarning, isMonth, missingLine, monthRange, monthStatus, MONTH_STATUS_TEXT, nextToFill, readableError, type FileCard, type MonthStatus, type Rejection, type StoredDoc } from '../import/coverage';
+import { bundleChecklist, DOCS, guessKind, splitErrors, STATE_TEXT, type ReadError } from '../import/checklist';
+import { cardMismatch, confirmations, docKey, fileCards, queuedFor, readableLoadError, readableWarning, isMonth, missingLine, monthRange, monthStatus, MONTH_STATUS_TEXT, nextToFill, readableError, type CardKey, type FileCard, type MonthStatus, type Rejection, type StoredDoc } from '../import/coverage';
 import { mimeOf, parseFile, sniffFile } from '../import/parseFile';
 
 /** 1 arquivo, 2 arquivos */
@@ -72,7 +72,7 @@ function ReadableError({ name, message }: { name?: string; message: string }) {
   );
 }
 
-const CARD_ICON: Record<DocKey, LucideIcon> = { balancete: FileText, receitas: FileSpreadsheet, despesas: FileSpreadsheet, ofx: Landmark, pagamentos: FileSpreadsheet };
+const CARD_ICON: Record<CardKey, LucideIcon> = { balancete: FileText, receitas: FileSpreadsheet, despesas: FileSpreadsheet, ofx: Landmark, pagamentos: FileSpreadsheet, pagamentos2: FileSpreadsheet };
 const CARD_LOOK: Record<FileCard['state'], [LucideIcon, string, string, string]> = { // ícone, texto, borda do cartão, fundo do quadro de estado
   importado: [CheckCircle2, 'text-ok', 'border-line', 'bg-canvas'],
   previo: [Clock3, 'text-warn', 'border-line', 'bg-warn-soft'],
@@ -86,14 +86,14 @@ const CARD_LOOK: Record<FileCard['state'], [LucideIcon, string, string, string]>
 function FileCardView({ c, refused, saved, confirmLabel, overriddenAt, busy, over, onFiles, onOver, onRemove }: { c: FileCard; refused: boolean; saved: boolean; confirmLabel: string; overriddenAt?: string; busy: boolean; over: boolean; onFiles: (f: FileList) => void; onOver: (on: boolean) => void; onRemove?: () => void }) {
   const [Icon, tone, border, panel] = CARD_LOOK[c.state];
   const date = c.date ? ` em ${dateBR(c.date)}` : '';
-  const text = { importado: 'Importado', previo: 'Prévio', parcial: 'Parcial — reimporte a forma de pagamento', faltando: 'Faltando', selecionado: 'Arquivo selecionado', erro: refused ? 'Arquivo recusado' : 'Erro de leitura' }[c.state];
+  const text = { importado: 'Importado', previo: 'Prévio', parcial: 'Parcial — reimporte este relatório', faltando: 'Faltando', selecionado: 'Arquivo selecionado', erro: refused ? 'Arquivo recusado' : 'Erro de leitura' }[c.state];
   const rec = c.level === 'recomendado';
   const detail: ReactNode = {
-    importado: <>{c.name ? `${c.name} · importado${date}` : `Importado${date}; o nome do arquivo não foi registrado.`}{c.message && <span className="mt-1 block font-medium text-warn">Incompleto: {c.message}. Envie-o neste cartão.</span>}</>,
+    importado: <>{c.name ? `${c.name} · importado${date}` : `Importado${date}; o nome do arquivo não foi registrado.`}{c.message && <span className="mt-1 block text-muted">{c.message}</span>}</>,
     previo: `${c.name ? `${c.name} · importado${date}` : `Importado${date}`}. Emitido antes do fim do mês: o balancete final substitui.`,
     faltando: saved ? 'Pode ser importado sozinho: o resto do mês continua como está gravado.' : !rec ? 'Necessário para gravar o mês.' : 'Não bloqueia a importação do mês.',
     selecionado: `${c.name} — aguardando: confirme em “${confirmLabel}”, logo abaixo dos cartões.`,
-    parcial: `${c.name ?? 'Relatório importado'}${date ? ` · importado${date}` : ''}. Valores de receitas ou despesas mudaram depois e alguns lançamentos ficaram sem forma de pagamento.`,
+    parcial: `${c.name ?? 'Relatório importado'}${date ? ` · importado${date}` : ''}. Valores de ${c.key === 'pagamentos2' ? 'despesas' : 'receitas'} mudaram depois e alguns lançamentos ficaram sem forma de pagamento.`,
     erro: refused ? <span className="text-ink">{c.name}: {c.message}</span> : <>{rec && <span className="mb-1 block font-medium text-bad">Enquanto este erro estiver aqui, nada é importado. Remova o arquivo para seguir sem o {c.key === 'ofx' ? 'extrato' : 'relatório de forma de pagamento'}.</span>}<ReadableError name={c.name} message={c.message ?? ''} /></>,
   }[c.state];
   const choose = c.state === 'importado' || c.state === 'previo' || c.state === 'parcial' ? 'Substituir arquivo' : c.state === 'selecionado' ? 'Trocar arquivo' : 'Escolher arquivo';
@@ -190,8 +190,8 @@ export default function Import() {
     loadMonthEntries(sel).then(e => { if (live) setBase({ month: sel, ...e }); }, e => { if (live) setBaseErr({ month: sel, message: (e as { code?: string }).code ?? (e as Error).message }); });
     return () => { live = false; };
   }, [sel, selImportedAt, baseTry]);
-  const [rejected, setRejected] = useState<Record<Month, Partial<Record<DocKey, Rejection>>>>({});
-  const [over, setOver] = useState<DocKey | null>(null);
+  const [rejected, setRejected] = useState<Record<Month, Partial<Record<CardKey, Rejection>>>>({});
+  const [over, setOver] = useState<CardKey | null>(null);
   const running = progress !== null && progress.done < progress.total;
   const saved = useMemo(() => new Set(stored?.keys() ?? []), [stored]);
   // substituições num mês gravado só são confirmadas na visão do mês; no lote elas bloqueiam
@@ -227,10 +227,10 @@ export default function Import() {
         const s = await sniffFile(f), message = (e as Error).message.slice(0, 120);
         const why = cardMismatch(card, month, s, monthShort);
         if (why) refuse({ name: f.name, message: why });
-        else { refuse(undefined); setErrors(prev => [...prev, { name: f.name, message, kind: card.key, month }]); }
+        else { refuse(undefined); setErrors(prev => [...prev, { name: f.name, message, kind: docKey(card.key), month }]); }
         return;
       }
-      const why = cardMismatch(card, month, { kind: p.kind, month: p.kind === 'anexo' ? null : detectMonth(p) }, monthShort);
+      const why = cardMismatch(card, month, { kind: p.kind, month: p.kind === 'anexo' ? null : detectMonth(p), scope: (p.data as { scope?: string } | undefined)?.scope }, monthShort);
       if (why) { refuse({ name: f.name, message: why }); return; }
       refuse(undefined);
       const mine = { ...p, month: detectMonth(p) ?? month };
@@ -364,11 +364,11 @@ export default function Import() {
         const sumR = b?.receipts?.reduce((s, r) => s + r.items.reduce((t, i) => t + i.cents, 0), 0), sumD = b?.expenses?.reduce((s, e) => s + e.cents, 0);
         const label = conf.length ? 'Substituir mesmo assim' : `Importar ${monthLong(sel)}`;
         const card = (c: FileCard) => {
-          const q = files.find(f => f.kind === c.key && detectMonth(f) === sel);
+          const q = queuedFor(files, sel, c.key);
           const refused = !!rejected[sel]?.[c.key];
           const remove = c.state === 'selecionado' && q ? () => setFiles(x => x.filter(y => y.sha256 !== q.sha256))
-            : c.state === 'erro' ? () => { setRejected(x => ({ ...x, [sel]: { ...x[sel], [c.key]: undefined } })); if (!refused) setErrors(x => x.filter(e => !(e.month === sel && (e.kind ?? guessKind(e.name)) === c.key))); } : undefined;
-          return <FileCardView key={c.key} c={c} refused={refused} saved={!!cur} confirmLabel={label} overriddenAt={cur?.overrides?.filter(o => o.kind === c.key).at(-1)?.at} busy={reading || running} over={over === c.key} onOver={on => setOver(on ? c.key : null)} onFiles={l => void addToCard(l, sel, c)} onRemove={remove} />;
+            : c.state === 'erro' ? () => { setRejected(x => ({ ...x, [sel]: { ...x[sel], [c.key]: undefined } })); if (!refused) setErrors(x => x.filter(e => !(e.month === sel && (e.kind ?? guessKind(e.name)) === docKey(c.key)))); } : undefined;
+          return <FileCardView key={c.key} c={c} refused={refused} saved={!!cur} confirmLabel={label} overriddenAt={cur?.overrides?.filter(o => o.kind === docKey(c.key)).at(-1)?.at} busy={reading || running} over={over === c.key} onOver={on => setOver(on ? c.key : null)} onFiles={l => void addToCard(l, sel, c)} onRemove={remove} />;
         };
         const check = (label: string, x: number | undefined, bal: number | undefined) => x !== undefined && bal !== undefined && (
           <span className="inline-flex items-center gap-1">{label} <Money cents={x} />{x === bal ? <><CheckCircle2 aria-hidden className="size-4 text-ok" />confere com o balancete</> : <><AlertTriangle aria-hidden className="size-4 text-warn" />não confere com o balancete (<Money cents={bal} />)</>}</span>

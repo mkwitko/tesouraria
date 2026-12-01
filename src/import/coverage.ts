@@ -1,7 +1,7 @@
 import { addMonths } from '../components/format';
 import type { Month, MonthSummary } from '../domain/types';
 import { detectMonth, sourceKey, type MonthBundle, type ParsedFile } from './bundle';
-import { DOCS, guessKind, type DocKey, type ReadError } from './checklist';
+import { DOCS, guessKind, type DocKey, type DocStatus, type ReadError } from './checklist';
 
 /**
  * Arquivos do pacote que trocam um arquivo já gravado do mesmo tipo (hash diferente). Obrigatório sem hash conta como
@@ -66,55 +66,71 @@ export type MonthStatus = 'completo' | 'obrigatorios' | 'parcial' | 'previo' | '
 export const MONTH_STATUS_TEXT: Record<MonthStatus, string> = { completo: 'Completo', obrigatorios: 'Obrigatórios ok', parcial: 'Parcial', previo: 'Prévio', vazio: 'Vazio' };
 type Stored = Pick<MonthSummary, 'sourceHashes' | 'importedAt'> & Partial<Pick<MonthSummary, 'importedAtByKind' | 'receitasByMethod' | 'despesasByMethod' | 'check' | 'paymentsScope'>> & { balancete: { preliminary?: boolean } };
 
-/** Forma de pagamento gravada só com C3 (chave 'pagamentos2') também conta como 'pagamentos'. */
-const eff = (h: Record<string, string> | undefined) => (h?.pagamentos2 && !h.pagamentos ? { ...h, pagamentos: h.pagamentos2 } : h);
 const total = (r: Record<string, number> | undefined) => Object.values(r ?? {}).reduce((s, c) => s + c, 0);
-/** Forma de pagamento importada que não cobre mais receitas/despesas do mês (ex.: Receitas trocadas sozinhas mudaram totais). */
-export function paymentsPartial(s: Stored): boolean {
-  if (!eff(s.sourceHashes)?.pagamentos || !s.check) return false;
-  return (s.paymentsScope !== 'despesas' && total(s.receitasByMethod) !== s.check.xlsxReceitasCents) || (s.paymentsScope !== 'receitas' && total(s.despesasByMethod) !== s.check.xlsxDespesasCents); // relatório parcial só confere o que cobre
+type Pay = Pick<Stored, 'sourceHashes' | 'paymentsScope'>;
+/** Lado da forma de pagamento coberto: A7 ou XLSX completo cobrem receitas; C3 ('pagamentos2') ou XLSX completo, despesas. */
+export const paymentsCovers = (s: Pay) => ({
+  receitas: !!s.sourceHashes?.pagamentos && s.paymentsScope !== 'despesas',
+  despesas: !!s.sourceHashes?.pagamentos2 || (!!s.sourceHashes?.pagamentos && s.paymentsScope !== 'receitas'),
+});
+/** Por lado: forma de pagamento importada que não cobre mais receitas/despesas do mês (ex.: Receitas trocadas sozinhas mudaram totais). */
+export function paymentsPartialSides(s: Stored): { receitas: boolean; despesas: boolean } {
+  const c = paymentsCovers(s);
+  return { receitas: c.receitas && !!s.check && total(s.receitasByMethod) !== s.check.xlsxReceitasCents, despesas: c.despesas && !!s.check && total(s.despesasByMethod) !== s.check.xlsxDespesasCents };
 }
+export const paymentsPartial = (s: Stored) => { const p = paymentsPartialSides(s); return p.receitas || p.despesas; };
 
-/** Relatório antigo que cobre só um lado do mês: o que falta para a forma de pagamento ficar completa (null = completa ou ausente). */
-export function paymentsGap(s: Pick<Stored, 'sourceHashes' | 'paymentsScope'>): string | null {
-  if (!eff(s.sourceHashes)?.pagamentos) return null;
-  return s.paymentsScope === 'receitas' ? 'Saída por forma de pagamento (C3)' : s.paymentsScope === 'despesas' ? 'Entrada por forma de pagamento (A7)' : null;
-}
-
-/** Situação do mês gravado. Um mês gravado sempre teve os obrigatórios (saveMonthBundle exige); "completo" pede também os recomendados. */
+/** Situação do mês gravado. Um mês gravado sempre teve os obrigatórios (saveMonthBundle exige); "completo" pede também os recomendados, com as duas formas de pagamento. */
 export function monthStatus(s: Stored | null | undefined): MonthStatus {
   if (!s) return 'vazio';
   if (s.balancete.preliminary) return 'previo';
   if (paymentsPartial(s)) return 'parcial'; // forma de pagamento gravada não cobre mais os totais: não conta como completo
-  return DOCS.every(d => eff(s.sourceHashes)?.[d.key]) && !paymentsGap(s) ? 'completo' : 'obrigatorios';
+  const c = paymentsCovers(s);
+  return DOCS.every(d => d.key === 'pagamentos' || s.sourceHashes?.[d.key]) && c.receitas && c.despesas ? 'completo' : 'obrigatorios';
 }
 
 /** Mais antigo mês vazio da série (ou null se todos têm dados). */
 export const nextToFill = (months: Month[], stored: ReadonlyMap<Month, Stored>) => months.find(m => !stored.has(m)) ?? null;
 
 export type CardState = 'importado' | 'previo' | 'parcial' | 'faltando' | 'selecionado' | 'erro';
-export interface FileCard { key: DocKey; title: string; format: string; accept: string; level: 'obrigatório' | 'recomendado'; hint?: string; state: CardState; name?: string; date?: string; message?: string }
+/** 'pagamentos2' é só do cartão Forma de pagamento — Despesas (mesma chave do hash do C3 em sourceHashes). */
+export type CardKey = DocKey | 'pagamentos2';
+export const docKey = (k: CardKey): DocKey => (k === 'pagamentos2' ? 'pagamentos' : k);
+export interface FileCard { key: CardKey; title: string; format: string; accept: string; level: 'obrigatório' | 'recomendado'; hint?: string; state: CardState; name?: string; date?: string; message?: string }
 export interface StoredDoc { name?: string; importedAt?: string }
 export interface Rejection { name: string; message: string }
+
+const PAG_CARDS: Record<'pagamentos' | 'pagamentos2', { title: string; hint: string }> = {
+  pagamentos: { title: 'Forma de pagamento — Receitas', hint: 'PDF antigo: Entrada por forma de pagamento (A7)' },
+  pagamentos2: { title: 'Forma de pagamento — Despesas', hint: 'PDF antigo: Saída por forma de pagamento (C3)' },
+};
+type CardDef = { key: CardKey; title: string; format: string; accept: string; level: DocStatus['level']; hint?: string };
+const CARDS = DOCS.flatMap<CardDef>(d => d.key === 'pagamentos' ? (['pagamentos', 'pagamentos2'] as const).map(key => ({ ...d, key, ...PAG_CARDS[key] })) : [d]);
+const scopeOf = (f: ParsedFile) => (f.data as { scope?: string } | undefined)?.scope;
+/** Arquivo na fila que serve a este cartão: o XLSX completo (sem escopo) serve aos dois cartões de forma de pagamento. */
+export const queuedFor = (queued: ParsedFile[], month: Month, key: CardKey) =>
+  queued.find(f => f.kind === docKey(key) && detectMonth(f) === month && (key === 'pagamentos' ? scopeOf(f) !== 'despesas' : key === 'pagamentos2' ? scopeOf(f) !== 'receitas' : true));
 
 /**
  * Situação de cada arquivo esperado do mês. Prioridade: erro (recusa no cartão ou erro de leitura) > selecionado
  * (na fila, aguardando confirmação) > importado/prévio (gravado) > faltando.
  */
-export function fileCards(month: Month, stored: Stored | null | undefined, docs: Record<string, StoredDoc>, queued: ParsedFile[], errors: ReadError[], rejected: Partial<Record<DocKey, Rejection>> = {}): FileCard[] {
-  return DOCS.map(({ key, title, format, accept, level, hint }) => {
+export function fileCards(month: Month, stored: Stored | null | undefined, docs: Record<string, StoredDoc>, queued: ParsedFile[], errors: ReadError[], rejected: Partial<Record<CardKey, Rejection>> = {}): FileCard[] {
+  const cov = stored ? paymentsCovers(stored) : null, part = stored ? paymentsPartialSides(stored) : null;
+  return CARDS.map(({ key, title, format, accept, level, hint }) => {
     const base = { key, title, format, accept, level, hint };
-    const r = rejected[key] ?? errors.find(e => e.month === month && (e.kind ?? guessKind(e.name)) === key);
+    const r = rejected[key] ?? errors.find(e => e.month === month && (e.kind ?? guessKind(e.name)) === docKey(key));
     if (r) return { ...base, state: 'erro', name: r.name, message: r.message };
-    const q = queued.find(f => f.kind === key && detectMonth(f) === month);
+    const q = queuedFor(queued, month, key);
     if (q) return { ...base, state: 'selecionado', name: q.name };
-    const h = eff(stored?.sourceHashes), sha = h?.[key];
-    if (stored && (sha || level === 'obrigatório')) {
+    const pag = key === 'pagamentos' || key === 'pagamentos2', side = key === 'pagamentos' ? 'receitas' : 'despesas';
+    const got = stored && (pag ? cov![side] : stored.sourceHashes?.[key] || level === 'obrigatório');
+    if (stored && got) {
+      const sha = stored.sourceHashes?.[key === 'pagamentos2' && !stored.sourceHashes.pagamentos2 ? 'pagamentos' : key];
       const d = sha ? docs[sha] : undefined;
-      const names = key === 'pagamentos' ? [stored.sourceHashes.pagamentos, stored.sourceHashes.pagamentos2].filter(Boolean).map(x => docs[x!]?.name).filter(Boolean).join(' + ') : d?.name;
-      const state: CardState = key === 'balancete' && stored.balancete.preliminary ? 'previo' : key === 'pagamentos' && paymentsPartial(stored) ? 'parcial' : 'importado';
-      const gap = key === 'pagamentos' && state === 'importado' ? paymentsGap(stored) : null;
-      return { ...base, state, name: names || undefined, ...(gap && { message: `falta ${gap}` }), date: (stored.importedAtByKind?.[key] ?? d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
+      const shared = key === 'pagamentos2' && !stored.sourceHashes.pagamentos2; // XLSX completo: o mesmo arquivo nos dois cartões
+      const state: CardState = key === 'balancete' && stored.balancete.preliminary ? 'previo' : pag && part![side] ? 'parcial' : 'importado';
+      return { ...base, state, name: d?.name, ...(shared && state === 'importado' && { message: 'o mesmo relatório cobre receitas e despesas' }), date: (stored.importedAtByKind?.[key] ?? stored.importedAtByKind?.[docKey(key)] ?? d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
     }
     return { ...base, state: 'faltando' };
   });
@@ -122,20 +138,22 @@ export function fileCards(month: Month, stored: Stored | null | undefined, docs:
 
 const KIND_TEXT: Record<ParsedFile['kind'], string> = { balancete: 'um Balancete', receitas: 'uma planilha de Receitas', despesas: 'uma planilha de Despesas', ofx: 'um extrato OFX', pagamentos: 'uma planilha de Forma de pagamento', mensalidades: 'a planilha de Mensalidades', anexo: 'um arquivo que não é do Real Valor' };
 
-/** Motivo para recusar um arquivo solto num cartão (outro tipo ou outro mês); null = serve. */
-export function cardMismatch(card: { key: DocKey; title: string }, month: Month, found: { kind?: ParsedFile['kind'] | null; month?: Month | null }, monthLabel: (m: Month) => string): string | null {
-  if (found.kind && found.kind !== card.key) return `É ${KIND_TEXT[found.kind]}${found.month ? ` de ${monthLabel(found.month)}` : ''}; este cartão espera ${card.title} de ${monthLabel(month)}. O arquivo não foi usado.`;
+/** Motivo para recusar um arquivo solto num cartão (outro tipo, relatório do outro lado da forma de pagamento ou outro mês); null = serve. */
+export function cardMismatch(card: { key: CardKey; title: string }, month: Month, found: { kind?: ParsedFile['kind'] | null; month?: Month | null; scope?: string | null }, monthLabel: (m: Month) => string): string | null {
+  if (found.kind && found.kind !== docKey(card.key)) return `É ${KIND_TEXT[found.kind]}${found.month ? ` de ${monthLabel(found.month)}` : ''}; este cartão espera ${card.title} de ${monthLabel(month)}. O arquivo não foi usado.`;
+  const want = card.key === 'pagamentos' ? 'receitas' : card.key === 'pagamentos2' ? 'despesas' : null;
+  if (found.kind === 'pagamentos' && want && (found.scope === 'receitas' || found.scope === 'despesas') && found.scope !== want) {
+    const other = PAG_CARDS[want === 'receitas' ? 'pagamentos2' : 'pagamentos'];
+    return `É a ${found.scope === 'despesas' ? 'Saída (C3)' : 'Entrada (A7)'} por forma de pagamento; envie no cartão ${other.title}. O arquivo não foi usado.`;
+  }
   if (found.month && found.month !== month) return `É de ${monthLabel(found.month)}; este cartão espera ${card.title} de ${monthLabel(month)}. O arquivo não foi usado.`;
   return null;
 }
 
-const SHORT: Partial<Record<DocKey, string>> = { ofx: 'Extrato', pagamentos: 'Forma de pag.' };
 /** Recomendados que faltam num mês gravado, em texto curto ("falta Extrato"); null se nada falta. */
 export function missingLine(s: Stored | null | undefined): string | null {
   if (!s) return null;
-  const miss = DOCS.filter(d => d.level === 'recomendado' && !eff(s.sourceHashes)?.[d.key]).map(d => SHORT[d.key]!);
-  const gap = paymentsGap(s);
-  if (gap) miss.push(gap.includes('C3') ? 'C3' : 'A7');
+  const c = paymentsCovers(s), miss = [!s.sourceHashes?.ofx && 'Extrato', !c.receitas && 'Forma pag. receitas', !c.despesas && 'Forma pag. despesas'].filter(Boolean);
   return miss.length === 0 ? null : miss.length === 1 ? `falta ${miss[0]}` : `faltam ${miss.length} recomendados`;
 }
 
