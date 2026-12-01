@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Check, HeartPulse, ListTree, X } from 'lucide-react';
 import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, EmptyState, Loading, PageHeader, Tag, btnPrimary, field } from '../components/ui';
-import { getHealthSettings, listAccountMap, listMonths, saveAccountMap, saveHealthSettings } from '../data/repo';
-import { chartOf, leafAccounts, type AccountMap } from '../domain/accounts';
+import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
+import { Alert, Card, EmptyState, Loading, PageHeader, Summary, Tag, btnPrimary, field, pill } from '../components/ui';
+import { getHealthSettings, listAccountMap, listMonths, saveHealthSettings } from '../data/repo';
+import { chartOf, type AccountMap } from '../domain/accounts';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
 
@@ -92,42 +93,54 @@ function Form({ initial, month }: { initial: HealthSettings; month?: MonthSummar
   );
 }
 
-const KIND_TEXT = { receita: 'Entrada', despesa: 'Saída' } as const;
+/** "jan/24, fev/24 e mais 3" a partir dos meses em que o nome apareceu. */
+const monthsText = (ms: string[]) => (ms.length <= 4 ? ms.map(monthShort).join(', ') : `${ms.slice(0, 3).map(monthShort).join(', ')} e mais ${ms.length - 3}`);
 
 /** Nomes de conta do Real Valor antigo (sem código) e a conta atual de cada um; pendentes primeiro. */
 function LegacyAccounts({ initial, months }: { initial: AccountMap; months: MonthSummary[] }) {
   const [map, setMap] = useState(initial);
-  const [msg, setMsg] = useState<Record<string, { ok: boolean; t: string }>>({});
+  const [onlyPending, setOnlyPending] = useState(false);
+  const [changed, setChanged] = useState<Record<string, true>>({}); // trocados nesta visita, para listar os meses gravados afetados
   const chart = chartOf(months.flatMap(m => m.balancete.lines));
-  const rows = Object.entries(map).sort(([, a], [, b]) => Number(!!a.code) - Number(!!b.code) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pt-BR'));
-  const pending = rows.filter(([, e]) => !e.code).length;
-  async function choose(key: string, code: string) {
-    const next = { ...map[key], code };
-    setMsg(m => ({ ...m, [key]: { ok: true, t: 'Salvando…' } }));
-    try { await saveAccountMap(key, next); setMap(m => ({ ...m, [key]: next })); setMsg(m => ({ ...m, [key]: { ok: true, t: 'Salvo' } })); }
-    catch (e) { setMsg(m => ({ ...m, [key]: { ok: false, t: `Não salvou: ${(e as Error).message.slice(0, 80)}` } })); }
-  }
+  const saved = new Set(months.map(m => m.month));
+  const all = Object.entries(map).sort(([, a], [, b]) => Number(!!a.code) - Number(!!b.code) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pt-BR'));
+  const pending = all.filter(([, e]) => !e.code).length;
+  const rows = onlyPending ? all.filter(([, e]) => !e.code) : all;
   return (
     <section id="contas-legado" className="mt-6 scroll-mt-6">
-      <Card icon={ListTree} title="Contas do Real Valor antigo" note={<>Os relatórios em PDF do Real Valor antigo trazem só o nome da conta. Escolha a conta atual de cada nome: o código vale para as regras de saúde. Nome idêntico ao plano atual já vem escolhido; os outros ficam pendentes e bloqueiam a importação do mês. Meses já gravados não mudam: importe-os de novo para aplicar uma troca.</>}>
-        {rows.length === 0 ? (
-          <EmptyState compact icon={ListTree} title="Nenhum nome do Real Valor antigo ainda">Os nomes aparecem aqui quando um balancete antigo (PDF) é carregado em Importar.</EmptyState>
+      <Card icon={ListTree} title="Contas do Real Valor antigo" note={<>
+        Escolha a conta atual de cada nome dos PDFs antigos; nomes pendentes bloqueiam a importação do mês.
+        <details className="group mt-1.5"><Summary className="font-medium text-ink">Como funciona</Summary>
+          <div className="mt-1 space-y-1 pl-5.5">
+            <p>Os relatórios em PDF do Real Valor antigo trazem só o nome da conta. O código da conta atual vale para as regras de saúde, e o nome da conta atual para as regras de caixa.</p>
+            <p>Nome idêntico a uma conta do plano atual já vem escolhido; os outros ficam pendentes. Meses já gravados não mudam sozinhos: depois de trocar uma conta, a lista mostra quais importar de novo.</p>
+          </div>
+        </details>
+      </>}>
+        {all.length === 0 ? (
+          <EmptyState compact icon={ListTree} title="Nenhum nome do Real Valor antigo ainda">Os nomes aparecem aqui quando um PDF antigo (Balancete, Entradas ou Saídas) é carregado em Importar.</EmptyState>
         ) : (
           <>
-            <p role="status" className="mb-3 text-sm">{pending ? <span className="font-medium text-warn">{pending} {pending === 1 ? 'nome pendente' : 'nomes pendentes'}</span> : <span className="inline-flex items-center gap-1 font-medium text-ok"><Check aria-hidden className="size-4" />Todos os nomes têm conta atual</span>}<span className="text-muted"> · {rows.length} no total</span></p>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className="text-sm">{pending ? <span className="font-medium text-warn">{pending} {pending === 1 ? 'nome pendente' : 'nomes pendentes'}</span> : <span className="inline-flex items-center gap-1 font-medium text-ok"><Check aria-hidden className="size-4" />Todos os nomes têm conta atual</span>}<span className="text-muted"> · {all.length} no total · cada escolha é salva na hora</span></p>
+              {pending > 0 && <button type="button" aria-pressed={onlyPending} className={pill(onlyPending)} onClick={() => setOnlyPending(v => !v)}>Só pendentes ({pending})</button>}
+            </div>
             <ul className="divide-y divide-line rounded-xl border border-line">
-              {rows.map(([key, e]) => (
-                <li key={key} className="grid gap-2 px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:gap-4">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2"><span className="break-words font-medium">{e.name}</span><Tag>{KIND_TEXT[e.kind]}</Tag>{!e.code && <Tag tone="warn" dot>Pendente</Tag>}</p>
-                    {msg[key] && <p role="status" className={`mt-0.5 text-xs ${msg[key].ok ? 'text-muted' : 'font-medium text-bad'}`}>{msg[key].t}</p>}
-                  </div>
-                  <select aria-label={`Conta atual para ${e.name} (${KIND_TEXT[e.kind]})`} className={`${field} w-full min-w-0 ${e.code ? '' : 'border-warn'}`} value={e.code} onChange={x => void choose(key, x.target.value)}>
-                    <option value="" disabled>Escolha a conta atual…</option>
-                    {leafAccounts(chart, e.kind).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
-                  </select>
-                </li>
-              ))}
+              {rows.map(([key, e]) => {
+                const seen = Object.keys(e.seen ?? {}).sort(), total = Object.values(e.seen ?? {}).reduce((t, c) => t + c, 0);
+                const affected = changed[key] ? seen.filter(m => saved.has(m)) : [];
+                return (
+                  <li key={key} className="grid gap-2 px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-start sm:gap-4">
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2"><span className="break-words font-medium">{e.name}</span><Tag>{KIND_LABEL[e.kind]}</Tag>{!e.code && <Tag tone="warn" dot>Pendente</Tag>}</p>
+                      {seen.length > 0 && <p className="mt-0.5 text-xs text-muted">Aparece em {monthsText(seen)} · <Money cents={total} /></p>}
+                      {e.code && e.auto && <p className="mt-0.5 text-xs text-muted">Escolhida automaticamente: nome idêntico ao plano atual.</p>}
+                      {affected.length > 0 && <p className="mt-1 text-xs text-warn">Importe de novo para usar a nova conta: {affected.map((m, k) => <span key={m}>{k > 0 && ', '}<Link className="font-medium underline underline-offset-2" to={`/importar?month=${m}`}>{monthShort(m)}</Link></span>)}.</p>}
+                    </div>
+                    <AccountPicker id={key} entry={e} chart={chart} onSaved={(code, prev) => { setMap(m => ({ ...m, [key]: { ...e, code, auto: false } })); if (prev && prev !== code) setChanged(c => ({ ...c, [key]: true })); }} />
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}

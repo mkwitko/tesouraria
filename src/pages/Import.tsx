@@ -5,8 +5,9 @@ import { Money } from '../components/Money';
 import { ArrowLeft, ArrowRight, ExternalLink, CheckCircle2, AlertTriangle, CalendarRange, Check, ChevronLeft, ChevronRight, CircleDashed, Clock3, FileSpreadsheet, FileText, FileX2, Landmark, UploadCloud, XCircle, type LucideIcon } from 'lucide-react';
 import { Alert, EmptyState, IconTile, PageHeader, Summary, Table, Tag, btnGhost, btnPrimary, field } from '../components/ui';
 import { filesEnabled, uploadFile } from '../data/files';
-import { addAccountNames, listAccountMap, listAliases, listDocuments, listDuesMonthly, listMembers, listMonths, loadMonthEntries, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
-import { accountKey, chartOf, defaultCode, legacyNames, resolveLegacy, type AccountMap } from '../domain/accounts';
+import { listAccountMap, noteAccountNames, listAliases, listDocuments, listDuesMonthly, listMembers, listMonths, loadMonthEntries, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
+import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
+import { chartOf, defaultCode, legacyEntries, resolveLegacyBundle, type AccountMap, type AccountMapEntry, type LegacyName } from '../domain/accounts';
 import type { DuesImport } from '../domain/dues';
 import type { Expense, Month, MonthOverride, MonthSummary, Receipt } from '../domain/types';
 import { formatBRL } from '../domain/money';
@@ -27,15 +28,27 @@ const STATUS_LOOK: Record<MonthStatus, [LucideIcon, string, string]> = { // íco
   vazio: [CircleDashed, 'bg-canvas hover:bg-line', 'text-ink'],
 };
 const PILL_LOOK: Record<MonthStatus, string> = { completo: 'bg-ok-soft', obrigatorios: 'bg-white border border-line', parcial: 'bg-warn-soft', previo: 'bg-warn-soft', vazio: 'bg-white border border-line-strong' };
-/** Nomes do Real Valor antigo sem conta atual: bloqueiam o mês até o mapeamento em Configurações (nova aba, sem perder os arquivos). */
-function LegacyPending({ names }: { names: { key: string; name: string; kind: 'receita' | 'despesa' }[] }) {
-  if (!names.length) return <p role="status" className="text-muted">Conferindo as contas do Real Valor antigo…</p>;
+/**
+ * Nomes do Real Valor antigo sem conta atual: bloqueiam o mês. A conta é escolhida aqui mesmo (o mesmo seletor de
+ * Configurações, salvo na hora); a lista completa fica em Configurações, em outra aba para não perder os arquivos.
+ */
+function LegacyPending({ names, map, chart, error, onRetry, onSaved }: { names: LegacyName[]; map: AccountMap | null; chart: Map<string, string>; error: string; onRetry: () => void; onSaved: (key: string, e: AccountMapEntry) => void }) {
+  if (error) return <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-bad"><span className="inline-flex items-start gap-1.5"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Não foi possível ler as contas do Real Valor antigo ({readableLoadError(error)}); o mês espera essa conferência.</span><button className={`${btnGhost} min-h-8 px-2.5 py-1`} onClick={onRetry}>Tentar de novo</button></p>;
+  if (!map || !names.length) return <p role="status" className="text-muted">Conferindo as contas do Real Valor antigo…</p>;
   return (
-    <div className="rounded-xl bg-bad-soft px-3.5 py-3 text-ink">
-      <p className="font-semibold text-bad">{names.length === 1 ? '1 conta do Real Valor antigo não tem conta atual' : `${names.length} contas do Real Valor antigo não têm conta atual`}</p>
-      <p className="mt-1 text-ink-soft">Os PDFs antigos trazem só o nome da conta; sem o código atual, a saúde financeira do mês sairia errada.</p>
-      <ul className="mt-1.5 flex flex-wrap gap-1.5">{names.map(n => <li key={n.key}><Tag>{n.name} · {n.kind === 'receita' ? 'entrada' : 'saída'}</Tag></li>)}</ul>
-      <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1"><a href="/configuracoes#contas-legado" target="_blank" rel="noopener" className={`${btnGhost} min-h-9 px-3 py-1.5`}>Escolher as contas em Configurações<ExternalLink aria-hidden className="size-4" /></a><span className="text-ink-soft">Abre em outra aba; ao voltar, a importação confere de novo.</span></p>
+    <div className="rounded-xl bg-warn-soft px-3.5 py-3 text-ink">
+      <p className="flex items-center gap-1.5 font-semibold text-warn"><AlertTriangle aria-hidden className="size-4 shrink-0" />{names.length === 1 ? 'Escolha a conta atual de 1 nome do Real Valor antigo' : `Escolha a conta atual de ${names.length} nomes do Real Valor antigo`}</p>
+      <p className="mt-1 text-ink-soft">Os PDFs antigos trazem só o nome da conta. Sem a conta atual, a saúde financeira e as caixas do mês sairiam erradas. A escolha é salva na hora e vale para os outros meses.</p>
+      <ul className="mt-2.5 space-y-2.5">{names.map(n => {
+        const e = map[n.key] ?? { name: n.name, kind: n.kind, code: '' };
+        return (
+          <li key={n.key} className="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-start sm:gap-4">
+            <p className="flex flex-wrap items-center gap-2 sm:pt-2"><span className="break-words font-medium">{n.name}</span><Tag>{KIND_LABEL[n.kind]}</Tag></p>
+            <AccountPicker id={n.key} entry={e} chart={chart} onSaved={code => onSaved(n.key, { ...e, code, auto: false })} />
+          </li>
+        );
+      })}</ul>
+      <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-soft"><a href="/configuracoes#contas-legado" target="_blank" rel="noopener" className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-2">Todas as contas do Real Valor antigo em Configurações<ExternalLink aria-hidden className="size-3.5" /></a><span>abre em outra aba; ao voltar, o mês confere de novo.</span></p>
     </div>
   );
 }
@@ -91,6 +104,7 @@ function FileCardView({ c, refused, saved, confirmLabel, overriddenAt, busy, ove
         <div className="min-w-0">
           <h4 className="mt-0.5 text-[1.0625rem] font-semibold tracking-tight">{c.title}</h4>
           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">{c.format}<Tag>{rec ? 'Recomendado' : 'Obrigatório'}</Tag></p>
+          {c.hint && <p className="mt-1 text-xs text-muted">{c.hint}</p>}
         </div>
       </div>
       <div className={`mt-4 rounded-xl px-3.5 py-3 text-sm ${panel}`} role={c.state === 'erro' ? 'alert' : undefined}>
@@ -134,17 +148,21 @@ export default function Import() {
   const [stored, setStored] = useState<Map<Month, MonthSummary> | null>(null); // meses gravados
   // Real Valor antigo: o balancete traz só nomes de conta; o código vem de accountMap (relido ao voltar para a aba)
   const [acctMap, setAcctMap] = useState<AccountMap | null>(null);
-  const loadMap = () => listAccountMap().then(setAcctMap).catch(() => setAcctMap(m => m ?? {}));
+  const [mapErr, setMapErr] = useState(''); // sem o mapeamento o mês antigo fica bloqueado (nunca cai no padrão em silêncio)
+  const loadMap = () => listAccountMap().then(m => { setAcctMap(m); setMapErr(''); }, e => { setAcctMap(null); setMapErr((e as { code?: string }).code ?? (e as Error).message); });
   useEffect(() => { void loadMap(); window.addEventListener('focus', loadMap); return () => window.removeEventListener('focus', loadMap); }, []);
   const chart = useMemo(() => chartOf([...(stored?.values() ?? [])].flatMap(m => m.balancete.lines)), [stored]);
-  const resolved = useMemo(() => rawBundles.map(b => (b.balancete && acctMap ? { b, ...resolveLegacy(b.balancete, acctMap, chart) } : { b, balancete: b.balancete, unmapped: [] })), [rawBundles, acctMap, chart]);
-  const bundles = useMemo(() => resolved.map(r => (r.balancete === r.b.balancete ? r.b : { ...r.b, balancete: r.balancete })), [resolved]);
+  const resolved = useMemo(() => rawBundles.map(b => (acctMap ? { b, ...resolveLegacyBundle(b, acctMap, chart) } : { b, bundle: b, unmapped: [] as LegacyName[] })), [rawBundles, acctMap, chart]);
+  const bundles = useMemo(() => resolved.map(r => r.bundle), [resolved]);
   const pendingOf = (m: Month) => resolved.find(r => r.b.month === m)?.unmapped ?? [];
+  const legacyPanel = (m: Month) => <LegacyPending names={pendingOf(m)} map={acctMap} chart={chart} error={mapErr} onRetry={() => void loadMap()} onSaved={(key, e) => setAcctMap(x => x && { ...x, [key]: e })} />;
   // nomes antigos vistos pela primeira vez entram no mapeamento: com o código do nome idêntico ou pendentes
   useEffect(() => {
     if (!acctMap) return;
-    const fresh = [...new Map(rawBundles.flatMap(b => legacyNames(b.balancete)).filter(n => !acctMap[n.key]).map(n => [n.key, n])).values()];
-    if (fresh.length) void addAccountNames(fresh.map(n => ({ ...n, key: accountKey(n.kind, n.name), code: defaultCode(n.kind, n.name, chart) }))).then(loadMap, () => {});
+    // nomes novos e o mês/valor em que aparecem (contexto em Configurações); só grava o que mudou, então não repete
+    const fresh = rawBundles.filter(b => b.month !== 'sem-mes').flatMap(b => legacyEntries(b).map(n => ({ ...n, month: b.month, code: defaultCode(n.kind, n.name, chart) })))
+      .filter(n => acctMap[n.key]?.seen?.[n.month] !== n.cents);
+    if (fresh.length) void noteAccountNames(fresh).then(loadMap, () => {});
   }, [rawBundles, acctMap, chart]);
   const [docs, setDocs] = useState<Record<string, StoredDoc>>({});
   const [loadErr, setLoadErr] = useState('');
@@ -378,7 +396,7 @@ export default function Import() {
                 {stored === null ? <p className="text-muted">Verificando o que já está gravado neste mês…</p>
                   : !b && cards.some(c => c.state === 'erro') ? <p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Há um arquivo com erro neste mês: remova-o ou escolha outro no cartão.</p>
                   : !b ? <p className="text-muted">{cur ? 'Escolha um ou mais arquivos para atualizar este mês; cada um pode entrar sozinho.' : 'Escolha Balancete, Receitas e Despesas para gravar o mês.'}</p>
-                  : block.length ? <><p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Ainda não dá para importar: {block.join('; ')}.</p>{block.includes(LEGACY_UNMAPPED) && <LegacyPending names={pendingOf(sel)} />}</>
+                  : block.length ? <>{block.some(x => x !== LEGACY_UNMAPPED) && <p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Ainda não dá para importar: {block.filter(x => x !== LEGACY_UNMAPPED).join('; ')}.</p>}{block.includes(LEGACY_UNMAPPED) && legacyPanel(sel)}</>
                   : <>
                     <p className="flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">{check('Receitas', sumR, bal?.totalReceitasCents)}{check('Despesas', sumD, bal?.totalDespesasCents)}{b.balancete?.preliminary && <span>Balancete prévio: o final substitui depois.</span>}{partial && !b.receipts && !b.expenses && !b.balancete && <span>Receitas, despesas e balancete continuam os gravados.</span>}</p>
                     {conf.length > 0 && (
@@ -491,8 +509,7 @@ export default function Import() {
                   <td>{cmp(xd, b.balancete?.totalDespesasCents)}</td>
                   <td className="m-stack w-[20%]">
                     <div className="space-y-1.5 text-left">
-                      {blocks.map(x => <p key={x} role="alert" className="flex items-start gap-1.5 font-semibold text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Bloqueado: {x}.</p>)}
-                      {blocks.includes(LEGACY_UNMAPPED) && <LegacyPending names={pendingOf(b.month)} />}
+                      {blocks.map(x => <p key={x} role="alert" className="flex items-start gap-1.5 font-semibold text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" /><span>Bloqueado: {x === LEGACY_UNMAPPED ? <>{mapErr ? 'não foi possível ler as contas do Real Valor antigo' : !acctMap ? 'conferindo as contas do Real Valor antigo' : `${plural(pendingOf(b.month).length, 'nome', 'nomes')} do Real Valor antigo sem conta atual`}. <Link className="font-medium underline underline-offset-2" to={`/importar?month=${b.month}`}>Escolher no mês</Link></> : `${x}.`}</span></p>)}
                       {errs.length > 0 && <p className="flex items-start gap-1.5 font-semibold text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />{plural(errs.length, 'arquivo', 'arquivos')} com erro de leitura</p>}
                       {probs(b).length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-bad">{probs(b).map(p => <li key={p}>{p}</li>)}</ul>}
                       {!blocks.length && !errs.length && !probs(b).length && <Tag dot tone="ok">Nenhum problema</Tag>}
