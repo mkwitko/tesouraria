@@ -23,7 +23,7 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 const gapLabel = (missing: Set<string>) => (m: string) => `${monthLong(m)}${missing.has(m) ? ' · não importado' : ''}`;
 const memberLink = (slug: string, name: string) => <Link className="font-medium text-accent underline" to={`/socios/${slug}`}>{name}</Link>;
 const noDuesNote = (n: number) => n > 0 && <p className="mt-3 text-xs text-muted">{n === 1 ? '1 sócio só com recibos, sem dados na planilha de Mensalidades, não entra' : `${n} sócios só com recibos, sem dados na planilha de Mensalidades, não entram`} nesta lista.</p>;
-const futureNote = (n: number, ref: string | null) => n > 0 && ref && <p className="mt-3 text-xs text-muted">{plural(n, 'item', 'itens')} da planilha depois de {monthShort(ref)} (parcelas futuras ou mês ainda não importado) não {n === 1 ? 'conta' : 'contam'} como atraso.</p>;
+const futureNote = (n: number, ref: string | null) => n > 0 && ref && <p className="mt-3 text-xs text-muted">{plural(n, 'item', 'itens')} da planilha do mês em andamento ou depois de {monthShort(ref)} (parcelas futuras, mês não importado) não {n === 1 ? 'conta' : 'contam'} como atraso.</p>;
 
 export function OverviewTab({ ov, totalOpen, withOpen }: { ov: OverviewPoint[]; totalOpen: number; withOpen: number }) {
   const series = sinceFirst(ov), last = series.at(-1);
@@ -84,6 +84,7 @@ const BUCKET_TONE: Record<Bucket, 'warn' | 'bad'> = { '1': 'warn', '2-3': 'warn'
 
 export function AgingTab({ ix, lastMonth, noDues }: { ix: MemberIndex; lastMonth: string; noDues: number }) {
   const { rows, buckets } = useMemo(() => aging(ix), [ix]);
+  const closed = ix.ref && ix.ref >= ix.now ? addMonths(ix.now, -1) : ix.ref;
   const [only, setOnly] = useState<Bucket | null>(null);
   const [sort, setSort] = useState<Sort<'name' | 'since' | 'months' | 'open' | 'last'>>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false);
@@ -105,7 +106,7 @@ export function AgingTab({ ix, lastMonth, noDues }: { ix: MemberIndex; lastMonth
   if (!ix.dues.size) return <Card><EmptyState icon={CalendarClock} title="Sem planilha de Mensalidades" action={<Link to="/importar" className={btnPrimary}>Importar planilha</Link>}>A inadimplência vem do previsto, pago e em aberto da planilha de Mensalidades.</EmptyState></Card>;
   return (
     <div className="space-y-5">
-      <Card icon={Hourglass} title="Em atraso desde" note={`Faixa pelo mês em aberto mais antigo, contado até ${ix.ref ? monthShort(ix.ref) : '—'} (último mês importado). Toque numa faixa para filtrar a lista.`}>
+      <Card icon={Hourglass} title="Em atraso desde" note={`Faixa pelo mês em aberto mais antigo, contado até ${closed ? monthShort(closed) : '—'} (último mês fechado; o mês em andamento não conta). Toque numa faixa para filtrar a lista.`}>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label="Filtrar por faixa">
           {buckets.map(b => {
             const on = only === b.bucket;
@@ -123,6 +124,19 @@ export function AgingTab({ ix, lastMonth, noDues }: { ix: MemberIndex; lastMonth
         actions={<button className={btnGhost} disabled={busy || !shown.length} onClick={() => void exportCsv()}><Download aria-hidden className="size-4" />{busy ? 'Registrando…' : 'Exportar CSV'}</button>}>
         {msg && <div className="mb-3"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
         {shown.length === 0 ? <EmptyState compact icon={CalendarClock} title="Ninguém nesta faixa" /> : (
+          <>
+          <ul className="divide-y divide-line rounded-xl border border-line sm:hidden" aria-label="Devedores, lista compacta">
+            {shown.map(r => (
+              <li key={r.slug} className="flex items-center gap-3 px-3.5 py-3">
+                <div className="min-w-0 flex-1">
+                  {memberLink(r.slug, r.name)}
+                  <p className="mt-0.5 text-xs text-muted">Desde {monthShort(r.since)} · {plural(r.openMonths, 'mês em aberto', 'meses em aberto')} · pagou {r.lastPaid ? monthShort(r.lastPaid) : 'nunca'}</p>
+                </div>
+                <span className="text-right"><span className="block font-medium text-bad"><Money cents={r.openCents} /></span><Tag tone={BUCKET_TONE[r.bucket]} dot>{BUCKET_LABEL[r.bucket]}</Tag></span>
+              </li>
+            ))}
+          </ul>
+          <div className="max-sm:hidden">
           <Table caption="Devedores por faixa de atraso" head={[head('name', 'Nome'), 'Faixa', head('since', 'Em atraso desde'), head('months', 'Meses em aberto'), head('last', 'Último pagamento'), <span key="o" className="block text-right">{head('open', 'Em aberto')}</span>]}>
             {shown.map(r => (
               <tr key={r.slug}>
@@ -135,6 +149,8 @@ export function AgingTab({ ix, lastMonth, noDues }: { ix: MemberIndex; lastMonth
               </tr>
             ))}
           </Table>
+          </div>
+          </>
         )}
         <p className="mt-3 text-xs text-muted">Cada exportação grava quem exportou, quando e quantas linhas. O arquivo sai com nomes: guarde-o com o mesmo cuidado.</p>
         {noDuesNote(noDues)}
@@ -155,13 +171,13 @@ export function MovementTab({ ix }: { ix: MemberIndex }) {
   const missing = new Set(series.filter(p => !p.imported).map(p => p.month));
   const chart = series.map(p => ({ month: p.month, Novos: p.newCount, Reativados: p.reactivated, Pararam: p.stopped }));
   const top = Math.max(1, ...chart.map(p => Math.max(p.Novos, p.Reativados, p.Pararam))) + 1;
-  const backNow = stopped.filter(e => e.back).length;
+  const backNow = new Set(stopped.filter(e => e.back).map(e => e.slug)).size;
   return (
     <div className="space-y-5">
       <Kpis items={[
         { label: 'Novos em 12 meses', icon: UserPlus, value: n('novo'), hint: 'Primeiro recibo no período' },
         { label: 'Reativados em 12 meses', icon: Activity, value: n('reativado'), hint: 'Voltaram depois de 3+ meses sem recibo' },
-        { label: 'Pararam em 12 meses', icon: UserMinus, value: n('parou'), hint: `Completaram 3 meses sem recibo; ${plural(backNow, 'voltou', 'voltaram')} depois` },
+        { label: 'Pararam em 12 meses', icon: UserMinus, value: n('parou'), hint: `Completaram 3 meses sem recibo; ${plural(backNow, 'sócio voltou', 'sócios voltaram')} depois` },
       ]} />
       <Card icon={LineIcon} title="Entradas e saídas por mês" note={`Pelos recibos, ${monthShort(series[0].month)} a ${monthShort(last.month)}. Só há evento quando os 3 meses da janela foram importados${missing.size ? `; ${plural(missing.size, 'mês não importado', 'meses não importados')} no período` : ''}.`}>
         <div role="img" aria-label={`Gráfico de novos, reativados e que pararam por mês; em 12 meses: ${n('novo')} novos, ${n('reativado')} reativados, ${n('parou')} pararam`} className="h-56 w-full">
@@ -291,6 +307,19 @@ export function RiskTab({ ix, noDues }: { ix: MemberIndex; noDues: number }) {
     <Card icon={ShieldAlert} title="Sócios em risco" note={`2 ou mais meses em aberto e recibos dos últimos 3 meses${last ? ` (até ${monthShort(last)})` : ''} abaixo dos 3 anteriores. Lista para acompanhamento pessoal da tesouraria; o painel não envia mensagens.`}>
       <p className="mb-4 max-w-[75ch] text-sm text-muted">Quem não paga nada há 6 meses ou mais não tem queda a medir e não aparece aqui: veja <Link className="font-medium text-accent underline" to="/socios?aba=inadimplencia">Inadimplência (7+ meses)</Link>.</p>
       {shown.length === 0 ? <EmptyState compact icon={TrendingDown} title="Nenhum sócio em risco">Ninguém com 2+ meses em aberto está com recibos em queda.</EmptyState> : (
+        <>
+        <ul className="divide-y divide-line rounded-xl border border-line sm:hidden" aria-label="Sócios em risco, lista compacta">
+          {shown.map(r => (
+            <li key={r.slug} className="flex items-center gap-3 px-3.5 py-3">
+              <div className="min-w-0 flex-1">
+                {memberLink(r.slug, r.name)}
+                <p className="mt-0.5 text-xs text-muted">{plural(r.openMonths, 'mês em aberto', 'meses em aberto')} · recibos <Money cents={r.previousCents} /> → <Money cents={r.recentCents} /></p>
+              </div>
+              <span className="text-right"><span className="block font-medium text-bad"><Money cents={r.openCents} /></span><Tag tone="bad"><TrendingDown aria-hidden className="size-3.5" />{r.trendPct === null ? 'queda' : `${num(r.trendPct, 0).replace('-', '−')}%`}</Tag></span>
+            </li>
+          ))}
+        </ul>
+        <div className="max-sm:hidden">
         <Table caption="Sócios em risco, ordenáveis" head={[head('name', 'Nome'), head('months', 'Meses em aberto'), head('open', 'Em aberto'), 'Recibos últimos 3 meses', 'Recibos 3 meses anteriores', head('trend', 'Tendência'), head('last', 'Último pagamento')]}>
           {shown.map(r => (
             <tr key={r.slug}>
@@ -304,6 +333,8 @@ export function RiskTab({ ix, noDues }: { ix: MemberIndex; noDues: number }) {
             </tr>
           ))}
         </Table>
+        </div>
+        </>
       )}
       {noDuesNote(noDues)}
     </Card>
