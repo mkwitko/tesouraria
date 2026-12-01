@@ -354,6 +354,17 @@ Pale Mint gradient bars; the selected month lifts into a deep green gradient (op
 ### Dues Scenario Line (Projeção)
 - "Base + mensalidades a X%": a round-dotted Deep Ledger Green line (never dashed: dashed dark is the reserve goal), with its own green endpoint label opposite the selected scenario's label, over the existing scenarios, explained in one sentence under the chart with a link to where the target is set. It adds only the difference against the current 6-month rate; the projection formula itself is unchanged.
 
+### Simulador (Gestão → Simulador)
+- Section tabs like Sócios (`/simulador`, `/simulador?aba=sazonalidade`). Nothing on this page enters a presentation snapshot.
+- **Answers list** (`aria-label="Respostas"`): one plain pt-BR sentence per run, led by a 16px line swatch in the series colour: "Mantendo como está, em <mês> o saldo em contas seria R$ X (Y meses de reserva, Saudável)", then "Com <cenário>: ±R$ Z no período …" with the delta in ok/bad colour plus sign. Goal reached/lost months and a negative balance ("O saldo em contas ficaria negativo a partir de …", Crisis Red, bold) are spoken in words.
+- **Comparison chart**: base "Como está hoje" in Graphite 2.5px; up to 3 saved scenarios in Deep Ledger Green, Blue and Warn amber (names always beside: in the answers, in the HTML legend under the chart, in the table pills); reserve goal as the dashed Ink step line. Legend is an HTML list under the plot (recharts' Legend overlapped the plot when wrapping on phones).
+- **Scenario editor**: inline card (never a modal) under "Cenários salvos". Rows of adjustments and one-off items sit on Cool Canvas insets (no nested cards); category is a native select grouped Receitas/Despesas, "Nome · código", leaves indented. A Mint Wash preview bar (`role="status"`) repeats the end balance and delta vs base live, beside the primary "Salvar cenário".
+- **Month table**: on phones receita/despesa columns are `m-hide`; saldo, superávit, reserva and Saúde stay.
+
+### Seasonality Heatmap (Simulador → Sazonalidade)
+- Rows = months (jan–dez), columns = years, plus a muted Média column: fits 390px without page scroll. Cells are 0.5rem-rounded tiles mixing Deep Ledger Green into white from 6% to 70% by value (text stays Ink, ≥4.5:1 at the darkest step) with the compact figure ("4,3 mil") printed; each known cell is focusable with the full value and YoY % in `title`/`aria-label`. Not imported = Cool Canvas tile with "não importado"; prévio = "prévio". Colour is never the only carrier.
+- **Average by month of year**: Pale Mint bars (radius 8) with an Ink min–max whisker drawn by a custom bar shape (recharts' ErrorBar rendered without stroke); dark tooltip gives média, mínimo, máximo and how many years. Ranked lists "Meses que mais/menos gastam (arrecadam)" under it.
+
 ## Do's and Don'ts
 
 ### Do:
