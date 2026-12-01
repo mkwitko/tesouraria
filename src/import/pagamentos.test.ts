@@ -66,6 +66,13 @@ describe('mergePayments: casos do Real Valor', () => {
     const m = mergePayments(undefined, [e], sheet([r('03/11/2026', 'Mercado X', 'Fundo A', 'PIX', 10), r('03/11/2026', 'Mercado X', 'Fundo B', 'PIX', 20)]));
     expect(m.warnings).toEqual(['forma de pagamento: despesa D1 ausente no relatório']);
   });
+  it('despesa de duas notas ("Preparo, Preparo") no mesmo dia e fornecedor de outra despesa não é engolida por ela (abr/26 D0004/D0010)', () => {
+    const d4 = { ...exp(16250), number: 'D4', category: 'Preparo, Preparo' }, d10 = { ...exp(29488), number: 'D10', category: 'Preparo' };
+    const sh = sheet([r('03/11/2026', 'Mercado X', 'Preparo', 'PIX', 88.37), r('03/11/2026', 'Mercado X', 'Preparo', 'PIX', 74.13), r('03/11/2026', 'Mercado X', 'Preparo', 'PIX', 294.88)]);
+    const m = mergePayments(undefined, [d4, d10], sh);
+    expect(m.warnings).toEqual([]);
+    expect(m.expenses!.map(e => e.payments)).toEqual([[{ method: 'PIX', cents: 16250 }], [{ method: 'PIX', cents: 29488 }]]);
+  });
   it('lançamentos idênticos na chave: desempata pelo valor; sem valor único, avisa ambiguidade', () => {
     const a = { ...exp(1000), number: 'D1' }, b = { ...exp(2000), number: 'D2' }, c = { ...exp(2000), number: 'D3' };
     const sh = sheet([r('03/11/2026', 'Mercado X', 'Alimentação', 'PIX', 10), r('03/11/2026', 'Mercado X', 'Alimentação', 'Dinheiro', 20), r('03/11/2026', 'Mercado X', 'Alimentação', 'Dinheiro', 20)]);

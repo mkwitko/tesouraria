@@ -87,33 +87,36 @@ export function mergePayments(receipts: Receipt[] | undefined, expenses: Expense
   if (expenses && p.scope === 'receitas') outE = expenses; // relatório só de receitas: despesas seguem como vieram
   else if (expenses && p.scope) outE = matchLegacy(expenses, p.despesas, warnings);
   else if (expenses) {
-    const key = (d: string, s: string, c: string) => `${d}|${plain(s)}|${plain(c)}`;
-    const by = new Map<string, Payment[]>();
-    for (const x of p.despesas) addTo(by.get(key(x.date, x.supplier, x.category)) ?? by.set(key(x.date, x.supplier, x.category), []).get(key(x.date, x.supplier, x.category))!, x.method, x.cents);
-    const groups = new Map<string, number>();
-    for (const e of expenses) groups.set(key(e.date, e.supplier, e.category), (groups.get(key(e.date, e.supplier, e.category)) ?? 0) + 1);
-    // despesa dividida em várias categorias: sem chave exata, as linhas do relatório com mesma data e fornecedor, ainda não usadas, que somam o valor
-    const used = new Set(expenses.map(e => key(e.date, e.supplier, e.category)).filter(k => by.has(k)));
-    const split = (e: Expense): Payment[] | undefined => {
-      const rowsOf = p.despesas.filter(x => x.date === e.date && plain(x.supplier) === plain(e.supplier) && !used.has(key(x.date, x.supplier, x.category)));
-      if (!rowsOf.length || rowsOf.reduce((s, x) => s + x.cents, 0) !== e.cents) return undefined;
-      const pay: Payment[] = [];
-      for (const x of rowsOf) { addTo(pay, x.method, x.cents); used.add(key(x.date, x.supplier, x.category)); }
-      return pay;
-    };
+    // cada linha do relatório vale para uma despesa só (chave = data + fornecedor + categoria)
+    const key = (x: { date: string; supplier: string; category: string }) => `${x.date}|${plain(x.supplier)}|${plain(x.category)}`;
+    const free = new Set(p.despesas), got = new Map<Expense, PagamentoDespesa[]>();
+    const sum = (rs: PagamentoDespesa[]) => rs.reduce((s, x) => s + x.cents, 0);
+    const take = (e: Expense, rs: PagamentoDespesa[]) => { got.set(e, rs); rs.forEach(x => free.delete(x)); };
+    const ofKey = (e: Expense) => [...free].filter(x => key(x) === key(e));
+    // 1) chave exata: todas as linhas da chave somam o valor; ou, várias na chave, a única linha com o valor (desempate)
+    for (const e of expenses) {
+      const rs = ofKey(e), peers = expenses.filter(x => key(x) === key(e));
+      if (!rs.length) continue;
+      if (peers.length === 1 && sum(rs) === e.cents) take(e, rs);
+      else if (peers.filter(x => x.cents === e.cents).length === 1 && rs.filter(x => x.cents === e.cents).length === 1) take(e, rs.filter(x => x.cents === e.cents));
+    }
+    // 2) despesa dividida (categorias "A, B"): linhas livres com mesma data e fornecedor que somam o valor
+    for (const e of expenses) {
+      if (got.has(e)) continue;
+      const rs = [...free].filter(x => x.date === e.date && plain(x.supplier) === plain(e.supplier));
+      if (rs.length && sum(rs) === e.cents) take(e, rs);
+    }
     outE = expenses.map(e => {
-      const k = key(e.date, e.supplier, e.category);
-      const pay = by.get(k) ?? split(e);
-      if (!pay) { warnings.push(`forma de pagamento: despesa ${e.number} ausente no relatório`); return e; }
-      if (by.has(k) && (groups.get(k) ?? 0) > 1) {
-        // lançamentos idênticos na chave: desempata pelo valor, se for único entre eles e na linha do relatório
-        const peers = expenses.filter(x => key(x.date, x.supplier, x.category) === k), rowsOf = p.despesas.filter(x => key(x.date, x.supplier, x.category) === k);
-        const mine = rowsOf.filter(x => x.cents === e.cents);
-        if (peers.filter(x => x.cents === e.cents).length === 1 && mine.length === 1) return { ...e, payments: [{ method: mine[0].method, cents: mine[0].cents }] };
-        warnings.push(`forma de pagamento: despesa ${e.number} ambígua (mesma data, fornecedor e categoria)`); return e; } // ponytail: sem desempate de lançamentos idênticos
-      const sum = pay.reduce((s, x) => s + x.cents, 0);
-      if (sum !== e.cents) warnings.push(`forma de pagamento: despesa ${e.number} soma ${sum} ≠ valor ${e.cents} (centavos)`);
-      return { ...e, payments: pay.map(x => ({ ...x })) };
+      if (!got.has(e)) {
+        const rs = ofKey(e);
+        if (!rs.length) { warnings.push(`forma de pagamento: despesa ${e.number} ausente no relatório`); return e; }
+        if (expenses.filter(x => key(x) === key(e)).length > 1) { warnings.push(`forma de pagamento: despesa ${e.number} ambígua (mesma data, fornecedor e categoria)`); return e; } // ponytail: sem desempate de lançamentos idênticos
+        take(e, rs);
+        warnings.push(`forma de pagamento: despesa ${e.number} soma ${sum(rs)} ≠ valor ${e.cents} (centavos)`);
+      }
+      const pay: Payment[] = [];
+      for (const x of got.get(e)!) addTo(pay, x.method, x.cents);
+      return { ...e, payments: pay };
     });
   }
   return { receipts: outR, expenses: outE, warnings };
