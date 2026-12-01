@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { dateBR, deltaText, deltaTone, monthLong, monthShort } from '../../components/format';
-import type { Cents, PresentationSnapshotV2 as S, SnapLine } from '../../domain/types';
+import { deltaText, deltaTone, monthLong, monthShort } from '../../components/format';
+import { AGRUPADAS } from '../../domain/snapshot';
+import type { Cents, PresentationSnapshotV2 as S } from '../../domain/types';
 import { brl, C, Slide, tooltipStyle, useReducedMotion, xAxis, yAxis } from './shared';
 
 type Kind = 'receita' | 'despesa';
@@ -11,13 +12,22 @@ export type Open = (kind: Kind, code: string) => void;
 const row = 'text-[clamp(1.1rem,1.5vw,1.9rem)]';
 const th = 'pb-3 text-left text-[clamp(1rem,1.3vw,1.6rem)] font-semibold text-ink-soft';
 const num = 'whitespace-nowrap text-right tabular-nums';
-const total = (ls: SnapLine[]) => ls.filter(l => l.level === Math.min(...ls.map(x => x.level))).reduce((t, l) => t + l.cents, 0);
+/** Total da tabela: receitas = receita própria do resumo (há linhas suprimidas); despesas = soma do nível 4. */
+export const tableTotal = (s: S, kind: Kind) => (kind === 'receita' ? s.summary.ownReceitaCents : s.despesas.filter(l => l.level === 4).reduce((t, l) => t + (l.cents ?? 0), 0));
+/** Mês da coluna, com "(prévio)" quando o balancete ainda não fechou. */
+export const colLabel = (c: { month: string; preliminary?: true }) => `${monthShort(c.month)}${c.preliminary ? ' (prévio)' : ''}`;
+const SUPRIMIDO = 'suprimido';
+/** Valor ou, se nulo, "suprimido" (menos de 5 contribuintes) no mês atual e "—" nas comparações. */
+function Val({ c, current }: { c: Cents | null; current?: boolean }) {
+  if (c !== null) return <>{brl(c)}</>;
+  return current ? <span className="text-[0.8em] font-medium text-ink-soft">{SUPRIMIDO}</span> : <span className="text-ink-soft">—</span>;
+}
 const minus = (c: Cents) => brl(c).replace('-', '−');
 
-function Delta({ kind, cur, prev }: { kind: Kind; cur: Cents; prev: Cents | null }) {
-  const d = prev === null ? null : deltaText(cur, prev);
+function Delta({ kind, cur, prev }: { kind: Kind; cur: Cents | null; prev: Cents | null }) {
+  const d = prev === null || cur === null ? null : deltaText(cur, prev);
   if (!d) return <span className="text-ink-soft">—</span>;
-  const tone = deltaTone(kind, cur - (prev ?? 0));
+  const tone = deltaTone(kind, (cur ?? 0) - (prev ?? 0));
   return <span className="font-semibold" style={{ color: tone === 'bad' ? C.cons : C.receita }}>{d.text}</span>;
 }
 
@@ -33,7 +43,7 @@ export function ResumoV2({ s }: { s: S }) {
   return (
     <Slide title={`Tesouraria · ${monthLong(s.month)}`} sub={s.preliminary ? 'Resumo do mês · balancete prévio' : 'Resumo do mês'}>
       <table className={`w-full ${row}`}>
-        <thead><tr><th className={th} scope="col"><span className="sr-only">Item</span></th>{cols.map(c => <th key={c.month} scope="col" className={`${th} text-right`}>{monthShort(c.month)}</th>)}</tr></thead>
+        <thead><tr><th className={th} scope="col"><span className="sr-only">Item</span></th>{cols.map(c => <th key={c.month} scope="col" className={`${th} text-right`}>{colLabel(c)}</th>)}</tr></thead>
         <tbody>
           {rows.map(([label, get, strong]) => (
             <tr key={label} className={`border-t-2 border-line ${strong ? 'font-bold' : 'font-medium'}`}>
@@ -54,33 +64,38 @@ export function ResumoV2({ s }: { s: S }) {
 /** Tabela completa de entradas ou saídas próprias (sem repasses); cada conta abre o detalhe. */
 export function Tabela({ s, kind, open }: { s: S; kind: Kind; open: Open }) {
   const ls = kind === 'receita' ? s.receitas : s.despesas;
-  const prevMonth = s.resumo.prev?.month;
+  const prevCol = s.resumo.prev, prevMonth = prevCol?.month;
+  const suppressed = ls.some(l => l.cents === null || (l.prevCents === null && !!prevMonth));
   return (
     <Slide title={kind === 'receita' ? 'Entradas' : 'Saídas'} sub={`Sem repasses · ${monthLong(s.month)} · toque numa conta para detalhar`}>
       {ls.length === 0 ? <p className="text-[clamp(1.5rem,2.2vw,2.5rem)] font-medium text-ink-soft">Sem lançamentos neste mês.</p> : (
         <table className={`w-full leading-tight ${row}`}>
-          <thead><tr><th scope="col" className={th}>Conta</th>{prevMonth && <th scope="col" className={`${th} text-right`}>{monthShort(prevMonth)}</th>}<th scope="col" className={`${th} text-right`}>{monthShort(s.month)}</th><th scope="col" className={`${th} text-right`}>Variação</th></tr></thead>
+          <thead><tr><th scope="col" className={th}>Conta</th>{prevCol && <th scope="col" className={`${th} text-right`}>{colLabel(prevCol)}</th>}<th scope="col" className={`${th} text-right`}>{monthShort(s.month)}</th><th scope="col" className={`${th} text-right`}>Variação</th></tr></thead>
           <tbody>
             {ls.map(l => {
-              const top = l.level <= 4;
+              const top = l.level <= 4, agg = l.code === AGRUPADAS;
+              const label = <span className="min-w-0"><span className="block">{l.name}</span>{l.note && <span className="block text-[0.8em] font-medium text-ink-soft">{l.note}</span>}</span>;
               return (
                 <tr key={l.code} className={`border-t-2 ${top ? 'border-line-strong bg-canvas font-bold' : 'border-line font-medium'}`}>
                   <th scope="row" className="py-[0.6vh] pr-4 text-left font-[inherit]">
-                    <button type="button" data-open={l.code} onClick={() => open(kind, l.code)} className={`group flex w-full items-center gap-3 rounded-lg text-left hover:text-accent ${top ? '' : 'pl-[2.2vw]'}`} aria-label={`Detalhar ${l.name}`}>
-                      <span className="min-w-0"><span className="block">{l.name}</span>{l.note && <span className="block text-[0.8em] font-medium text-ink-soft">{l.note}</span>}</span>
-                      <ChevronRight aria-hidden className="ml-auto size-[1em] shrink-0 text-ink-soft group-hover:text-accent" />
-                    </button>
+                    {agg ? label : (
+                      <button type="button" data-open={l.code} onClick={() => open(kind, l.code)} className={`group flex w-full items-center gap-3 rounded-lg text-left hover:text-accent ${top ? '' : 'pl-[2.2vw]'}`} aria-label={`Detalhar ${l.name}`}>
+                        {label}
+                        <ChevronRight aria-hidden className="ml-auto size-[1em] shrink-0 text-ink-soft group-hover:text-accent" />
+                      </button>
+                    )}
                   </th>
-                  {prevMonth && <td className={`${num} py-[0.6vh] pl-4 text-ink-soft`}>{l.prevCents === null ? '—' : brl(l.prevCents)}</td>}
-                  <td className={`${num} py-[0.6vh] pl-4`}>{brl(l.cents)}</td>
+                  {prevMonth && <td className={`${num} py-[0.6vh] pl-4 text-ink-soft`}><Val c={l.prevCents} /></td>}
+                  <td className={`${num} py-[0.6vh] pl-4`}><Val c={l.cents} current /></td>
                   <td className={`${num} py-[0.6vh] pl-4`}><Delta kind={kind} cur={l.cents} prev={l.prevCents} /></td>
                 </tr>
               );
             })}
-            <tr className="border-t-4 border-ink font-bold"><th scope="row" className="py-[1vh] text-left">Total {kind === 'receita' ? 'de entradas' : 'de saídas'}</th>{prevMonth && <td />}<td className={`${num} py-[1vh] pl-4`}>{brl(total(ls))}</td><td /></tr>
+            <tr className="border-t-4 border-ink font-bold"><th scope="row" className="py-[1vh] text-left">Total {kind === 'receita' ? 'de entradas' : 'de saídas'}</th>{prevMonth && <td />}<td className={`${num} py-[1vh] pl-4`}>{brl(tableTotal(s, kind))}</td><td /></tr>
           </tbody>
         </table>
       )}
+      {suppressed && kind === 'receita' && <p className="text-[clamp(1rem,1.3vw,1.6rem)] font-medium text-ink-soft">Suprimido: conta com menos de 5 contribuintes no mês (somada em “agrupadas”); — sem dado.</p>}
     </Slide>
   );
 }
@@ -90,8 +105,8 @@ export function Repasses({ s }: { s: S }) {
   return (
     <Slide title="Repasses" sub="Entram e saem: não contam como receita nem despesa própria">
       <p className="flex flex-wrap gap-x-10 gap-y-2 text-[clamp(1.25rem,1.9vw,2.25rem)] font-semibold">
-        <span style={{ color: C.receita }}>Entradas sem repasses {brl(total(s.receitas))}</span>
-        <span className="text-ink">Saídas sem repasses {brl(total(s.despesas))}</span>
+        <span style={{ color: C.receita }}>Entradas sem repasses {brl(tableTotal(s, 'receita'))}</span>
+        <span className="text-ink">Saídas sem repasses {brl(tableTotal(s, 'despesa'))}</span>
       </p>
       {s.repasses.length === 0 ? <p className="text-[clamp(1.5rem,2.2vw,2.5rem)] font-medium text-ink-soft">Sem repasses neste mês.</p> : (
         <table className={`w-full ${row}`}>
@@ -122,7 +137,7 @@ export function Comparacoes({ s }: { s: S }) {
   return (
     <Slide title="Comparações" sub={s.compare.yoy ? 'Mês, mês anterior e o mesmo mês do ano anterior' : 'Mês e mês anterior (sem o mesmo mês do ano anterior)'}>
       <table className={`w-full ${row}`}>
-        <thead><tr><th scope="col" className={th}><span className="sr-only">Indicador</span></th>{cols.map(c => <th key={c.month} scope="col" className={`${th} text-right`}>{monthShort(c.month)}</th>)}{s.compare.prev && <th scope="col" className={`${th} text-right`}>vs {monthShort(s.compare.prev.month)}</th>}</tr></thead>
+        <thead><tr><th scope="col" className={th}><span className="sr-only">Indicador</span></th>{cols.map(c => <th key={c.month} scope="col" className={`${th} text-right`}>{colLabel(c)}</th>)}{s.compare.prev && <th scope="col" className={`${th} text-right`}>vs {monthShort(s.compare.prev.month)}</th>}</tr></thead>
         <tbody>
           {rows.map(([label, k, kind]) => (
             <tr key={k} className="border-t-2 border-line font-medium">
@@ -163,16 +178,18 @@ export function Drill({ s, kind, code, open, back }: { s: S; kind: Kind; code: s
   const l = ls.find(x => x.code === code);
   if (!l) return <Slide title="Conta não encontrada"><button type="button" onClick={back} className="w-fit text-2xl underline">Voltar</button></Slide>;
   const kids = ls.filter(x => x.code.startsWith(code + '.') && x.level === l.level + 1);
-  const items = kind === 'despesa' ? s.expenses.filter(e => e.code === code || e.code.startsWith(code + '.')).sort((a, b) => a.date.localeCompare(b.date) || b.cents - a.cents) : [];
-  const d = s.trendMonths.map((m, i) => ({ month: m, Valor: l.trend[i] ?? 0 }));
+  // empresas primeiro (por data), depois a linha somada de pessoas físicas / não identificados (sem data)
+  const items = kind === 'despesa' ? s.expenses.filter(e => e.code === code || e.code.startsWith(code + '.')).sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || a.date.localeCompare(b.date) || b.cents - a.cents) : [];
+  const rest = kind === 'despesa' && l.cents !== null ? l.cents - items.reduce((t, e) => t + e.cents, 0) : 0; // lançamentos sem despesa identificada
+  const d = s.trendMonths.map((m, i) => ({ month: m, Valor: l.trend[i] }));
   const color = kind === 'receita' ? C.receita : C.saldo;
-  const figs: [string, Cents | null][] = [[monthShort(s.month), l.cents], ...(l.prevCents !== null && s.resumo.prev ? [[monthShort(s.resumo.prev.month), l.prevCents] as [string, Cents]] : []), ...(s.compare.yoy ? [[monthShort(s.compare.yoy.month), l.yoyCents] as [string, Cents | null]] : [])];
+  const figs: [string, Cents | null][] = [[monthShort(s.month), l.cents], ...(s.resumo.prev ? [[colLabel(s.resumo.prev), l.prevCents] as [string, Cents | null]] : []), ...(s.compare.yoy ? [[colLabel(s.compare.yoy), l.yoyCents] as [string, Cents | null]] : [])];
   return (
     <Slide title={l.name} sub={<>{kind === 'receita' ? 'Entradas' : 'Saídas'} · {monthLong(s.month)}{l.note && <> · {l.note}</>}</>}>
       <div className="flex flex-wrap items-end justify-between gap-6">
         <dl className="flex flex-wrap items-end gap-x-12 gap-y-3">
           {figs.map(([label, v], i) => (
-            <div key={label}><dt className="text-[clamp(1rem,1.3vw,1.6rem)] font-semibold text-ink-soft">{label}</dt><dd className={`whitespace-nowrap font-bold leading-none tabular-nums ${i === 0 ? 'text-[clamp(2rem,3.6vw,4.5rem)] text-ink' : 'text-[clamp(1.4rem,2.2vw,2.75rem)] text-ink-soft'}`}>{v === null ? '—' : brl(v)}</dd></div>
+            <div key={label}><dt className="text-[clamp(1rem,1.3vw,1.6rem)] font-semibold text-ink-soft">{label}</dt><dd className={`whitespace-nowrap font-bold leading-none tabular-nums ${i === 0 ? 'text-[clamp(2rem,3.6vw,4.5rem)] text-ink' : 'text-[clamp(1.4rem,2.2vw,2.75rem)] text-ink-soft'}`}>{v === null ? (i === 0 ? SUPRIMIDO : '—') : brl(v)}</dd></div>
           ))}
         </dl>
         <button type="button" onClick={back} className="inline-flex items-center gap-3 rounded-full border-2 border-line-strong px-6 py-2 text-[clamp(1.1rem,1.5vw,1.9rem)] font-semibold text-ink hover:border-accent hover:text-accent" data-drill-back>
@@ -182,17 +199,19 @@ export function Drill({ s, kind, code, open, back }: { s: S; kind: Kind; code: s
       <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="min-w-0">
             <p className="mb-2 text-[clamp(1.1rem,1.6vw,2rem)] font-bold text-ink">Últimos {d.length} meses</p>
+            {d.every(p => p.Valor === null) ? <p className={`${row} font-medium text-ink-soft`}>Série suprimida: menos de 5 contribuintes nesta conta.</p> : (
             <div className="h-[34vh] min-h-48" role="img" aria-label={`Gráfico de linha: ${l.name} nos últimos ${d.length} meses`}>
               <ResponsiveContainer>
                 <LineChart data={d} margin={{ top: 16, right: 64, left: 8, bottom: 0 }}>
                   <CartesianGrid stroke={C.grid} vertical={false} />
                   <XAxis dataKey="month" tickFormatter={monthShort} {...xAxis} interval={0} ticks={d.filter((_, i) => (d.length - 1 - i) % 3 === 0).map(p => p.month)} />
-                  <YAxis {...yAxis(Math.max(0, ...d.map(p => p.Valor)), 3)} />
+                  <YAxis {...yAxis(Math.max(0, ...d.map(p => p.Valor ?? 0)), 3)} />
                   <Tooltip {...tooltipStyle} labelFormatter={x => monthLong(String(x))} />
                   <Line dataKey="Valor" stroke={color} strokeWidth={5} dot={{ r: 6, fill: color }} isAnimationActive={anim} animationDuration={900} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
+            )}
         </div>
         <div className={`min-w-0 ${row}`}>
           {kids.length > 0 && (
@@ -201,23 +220,26 @@ export function Drill({ s, kind, code, open, back }: { s: S; kind: Kind; code: s
               <tbody>{kids.map(k => (
                 <tr key={k.code} className="border-t-2 border-line font-medium">
                   <th scope="row" className="py-[0.8vh] text-left font-[inherit]"><button type="button" data-open={k.code} onClick={() => open(kind, k.code)} className="group flex w-full items-center gap-3 rounded-lg text-left hover:text-accent" aria-label={`Detalhar ${k.name}`}>{k.name}<ChevronRight aria-hidden className="ml-auto size-[1em] text-ink-soft group-hover:text-accent" /></button></th>
-                  <td className={`${num} py-[0.8vh] pl-4`}>{brl(k.cents)}</td>
+                  <td className={`${num} py-[0.8vh] pl-4`}><Val c={k.cents} current /></td>
                 </tr>
               ))}</tbody>
             </table>
           )}
           {kind === 'despesa' ? (
-            items.length === 0 ? <p className="font-medium text-ink-soft">Nenhuma despesa detalhada para esta conta.</p> : (
+            items.length === 0 && rest === 0 ? <p className="font-medium text-ink-soft">Nenhuma despesa detalhada para esta conta.</p> : (
               <table className="w-full">
-                <caption className="pb-2 text-left text-[clamp(1.1rem,1.6vw,2rem)] font-bold">Despesas do mês ({items.length})</caption>
+                <caption className="pb-2 text-left text-[clamp(1.1rem,1.6vw,2rem)] font-bold">Despesas do mês</caption>
                 <thead><tr><th scope="col" className={th}>Data</th><th scope="col" className={th}>Fornecedor</th><th scope="col" className={`${th} text-right`}>Valor</th></tr></thead>
                 <tbody>{items.map((e, i) => (
                   <tr key={i} className="border-t-2 border-line font-medium">
-                    <td className="whitespace-nowrap py-[0.7vh] pr-4 tabular-nums">{dateBR(e.date).slice(0, 5)}</td>
-                    <td className={`py-[0.7vh] pr-4 ${e.supplier === 'Pessoa física' ? 'text-ink-soft' : ''}`}>{e.supplier || '—'}</td>
+                    <td className="whitespace-nowrap py-[0.7vh] pr-4 tabular-nums">{e.date ? `${e.date.slice(8, 10)}/${e.date.slice(5, 7)}` : '—'}</td>
+                    <td className={`py-[0.7vh] pr-4 ${e.date ? '' : 'text-ink-soft'}`}>{e.supplier || '—'}{!e.date && <span className="block text-[0.8em]">total do mês</span>}</td>
                     <td className={`${num} py-[0.7vh]`}>{brl(e.cents)}</td>
                   </tr>
-                ))}</tbody>
+                ))}
+                {rest !== 0 && (
+                  <tr className="border-t-2 border-line font-medium text-ink-soft"><td className="py-[0.7vh] pr-4">—</td><td className="py-[0.7vh] pr-4">Outros lançamentos sem conta identificada</td><td className={`${num} py-[0.7vh]`}>{minus(rest)}</td></tr>
+                )}</tbody>
               </table>
             )
           ) : <p className="font-medium text-ink-soft">Receitas aparecem só somadas por conta, sem nomes de sócios.</p>}

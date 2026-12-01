@@ -32,7 +32,9 @@ test('apresentação v2: observação na revisão, drill-down de uma saída com 
 
   await page.goto('/apresentacoes');
   await page.getByLabel('Observação para Despesas Fixas').fill('Aluguel da sede');
-  await expect(page.getByRole('checkbox', { name: /Ocultar nome do fornecedor/ })).not.toBeChecked();
+  const show = page.getByRole('checkbox', { name: /Mostrar nome do fornecedor Fornecedor Teste/ });
+  await expect(show).not.toBeChecked(); // sem cara de empresa: oculto por padrão
+  await show.check();
   await page.getByRole('button', { name: 'Gerar apresentação' }).click();
   await page.waitForURL('**/apresentacao/*');
   await expect(page.getByText('1 / 10')).toBeVisible();

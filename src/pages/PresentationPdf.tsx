@@ -6,7 +6,8 @@ import { btnGhost, btnPrimary } from '../components/ui';
 import { getSnapshot } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { formatBRL } from '../domain/money';
-import type { Cents, PresentationSnapshotV2 as S, SnapLine } from '../domain/types';
+import type { Cents, PresentationSnapshotV2 as S } from '../domain/types';
+import { colLabel, tableTotal } from '../presentation/slides/v2';
 
 const brl = (c: Cents) => formatBRL(c).replace('-', '−');
 const STATUS = { saudavel: 'Saudável', atencao: 'Atenção', critico: 'Crítico' } as const;
@@ -26,20 +27,24 @@ function Page({ s, title, children }: { s: S; title: string; children: ReactNode
   );
 }
 
-function Lines({ ls, prev, cur }: { ls: SnapLine[]; prev?: string; cur: string }) {
-  const total = ls.filter(l => l.level === Math.min(...ls.map(x => x.level))).reduce((t, l) => t + l.cents, 0);
+const val = (c: Cents | null, current = false) => (c === null ? (current ? 'suprimido' : '—') : brl(c));
+
+function Lines({ s, kind }: { s: S; kind: 'receita' | 'despesa' }) {
+  const ls = kind === 'receita' ? s.receitas : s.despesas, prev = s.resumo.prev, cur = s.month;
+  const total = tableTotal(s, kind);
   return (
     <table className="w-full">
-      <thead><tr className="text-left text-[9pt] text-ink-soft"><th className="pb-1 font-semibold">Conta</th><th className="pb-1 font-semibold">Observação</th>{prev && <th className="pb-1 text-right font-semibold">{monthShort(prev)}</th>}<th className="pb-1 text-right font-semibold">{monthShort(cur)}</th></tr></thead>
+      <thead><tr className="text-left text-[9pt] text-ink-soft"><th className="pb-1 font-semibold">Conta</th><th className="pb-1 font-semibold">Observação</th>{prev && <th className="pb-1 text-right font-semibold">{colLabel(prev)}</th>}<th className="pb-1 text-right font-semibold">{monthShort(cur)}</th></tr></thead>
       <tbody>
         {ls.map(l => (
           <tr key={l.code} className={l.level <= 4 ? 'font-semibold' : ''}>
             <td className={`${td} ${l.level > 4 ? 'pl-4' : ''}`}>{l.name}</td><td className={`${td} text-ink-soft`}>{l.note ?? ''}</td>
-            {prev && <td className={`${n} text-ink-soft`}>{l.prevCents === null ? '—' : brl(l.prevCents)}</td>}<td className={n}>{brl(l.cents)}</td>
+            {prev && <td className={`${n} text-ink-soft`}>{val(l.prevCents)}</td>}<td className={n}>{val(l.cents, true)}</td>
           </tr>
         ))}
         <tr className="font-bold"><td className="pt-2" colSpan={prev ? 3 : 2}>Total</td><td className="whitespace-nowrap pt-2 text-right tabular-nums">{brl(total)}</td></tr>
       </tbody>
+      {kind === 'receita' && ls.some(l => l.cents === null || l.prevCents === null) && <caption className="caption-bottom pt-3 text-left text-[9pt] text-ink-soft">Suprimido: conta com menos de 5 contribuintes no mês (somada em “agrupadas”); — sem dado.</caption>}
     </table>
   );
 }
@@ -55,7 +60,7 @@ export default function PresentationPdf() {
   const rcols = [s.resumo.prev, s.resumo.cur].filter(x => !!x);
   const accounts = [...new Set(rcols.flatMap(c => c.accounts.map(a => a.name)))];
   const ccols = [s.compare.yoy, s.compare.prev, s.compare.cur].filter(x => !!x);
-  const byLine = s.despesas.map(l => ({ l, items: s.expenses.filter(e => e.code === l.code).sort((a, b) => a.date.localeCompare(b.date)) })).filter(x => x.items.length);
+  const byLine = s.despesas.map(l => ({ l, items: s.expenses.filter(e => e.code === l.code).sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || a.date.localeCompare(b.date)) })).filter(x => x.items.length);
   const base = s.projection.base[s.projection.base.length - 1];
   return (
     <div className="min-h-screen bg-canvas pb-6 print:bg-white print:p-0">
@@ -67,7 +72,7 @@ export default function PresentationPdf() {
       <main aria-label="Demonstrativo para a ata">
         <Page s={s} title="Demonstrativo financeiro">
           <table className="w-full">
-            <thead><tr className="text-[9pt] text-ink-soft"><th className="pb-1 text-left font-semibold"><span className="sr-only">Item</span></th>{rcols.map(c => <th key={c.month} className="pb-1 text-right font-semibold">{monthShort(c.month)}</th>)}</tr></thead>
+            <thead><tr className="text-[9pt] text-ink-soft"><th className="pb-1 text-left font-semibold"><span className="sr-only">Item</span></th>{rcols.map(c => <th key={c.month} className="pb-1 text-right font-semibold">{colLabel(c)}</th>)}</tr></thead>
             <tbody>
               {([['Saldo anterior', 'openingCents'], ['Entradas', 'receitaCents'], ['Saídas', 'despesaCents'], ['Resultado do mês', 'resultCents']] as const).map(([label, k]) => (
                 <tr key={k} className={k === 'resultCents' ? 'font-semibold' : ''}><td className={td}>{label}</td>{rcols.map(c => <td key={c.month} className={n}>{brl(c[k])}</td>)}</tr>
@@ -83,13 +88,13 @@ export default function PresentationPdf() {
             {s.dues && <div><dt className="text-[9pt] text-ink-soft">Mensalidades ({monthShort(s.dues.month)})</dt><dd className="font-semibold">{s.dues.rate.toLocaleString('pt-BR')}% recebido · {brl(s.dues.openCents)} em aberto</dd></div>}
           </dl>
         </Page>
-        <Page s={s} title="Entradas (sem repasses)"><Lines ls={s.receitas} prev={s.resumo.prev?.month} cur={s.month} /></Page>
-        <Page s={s} title="Saídas (sem repasses)"><Lines ls={s.despesas} prev={s.resumo.prev?.month} cur={s.month} /></Page>
+        <Page s={s} title="Entradas (sem repasses)"><Lines s={s} kind="receita" /></Page>
+        <Page s={s} title="Saídas (sem repasses)"><Lines s={s} kind="despesa" /></Page>
         <Page s={s} title="Saídas detalhadas">
           {byLine.length === 0 ? <p className="text-ink-soft">Sem despesas detalhadas.</p> : byLine.map(({ l, items }) => (
             <table key={l.code} className="mb-4 w-full break-inside-avoid">
               <caption className="pb-1 text-left font-semibold">{l.name}</caption>
-              <tbody>{items.map((e, i) => <tr key={i}><td className={`${td} w-20 tabular-nums`}>{dateBR(e.date)}</td><td className={`${td} ${e.supplier === 'Pessoa física' ? 'text-ink-soft' : ''}`}>{e.supplier || '—'}</td><td className={n}>{brl(e.cents)}</td></tr>)}</tbody>
+              <tbody>{items.map((e, i) => <tr key={i}><td className={`${td} w-28 whitespace-nowrap pr-3 tabular-nums`}>{e.date ? dateBR(e.date) : '—'}</td><td className={`${td} ${e.date ? '' : 'text-ink-soft'}`}>{e.supplier || '—'}{!e.date && ' (total do mês)'}</td><td className={n}>{brl(e.cents)}</td></tr>)}</tbody>
             </table>
           ))}
         </Page>
@@ -103,7 +108,7 @@ export default function PresentationPdf() {
           )}
           <h3 className="mb-1 mt-6 font-semibold">Comparações (próprias: sem repasses e adiantamentos)</h3>
           <table className="w-full">
-            <thead><tr className="text-[9pt] text-ink-soft"><th className="pb-1 text-left font-semibold"><span className="sr-only">Indicador</span></th>{ccols.map(c => <th key={c.month} className="pb-1 text-right font-semibold">{monthShort(c.month)}</th>)}</tr></thead>
+            <thead><tr className="text-[9pt] text-ink-soft"><th className="pb-1 text-left font-semibold"><span className="sr-only">Indicador</span></th>{ccols.map(c => <th key={c.month} className="pb-1 text-right font-semibold">{colLabel(c)}</th>)}</tr></thead>
             <tbody>
               {([['Receita própria', 'ownReceitaCents'], ['Despesa própria', 'ownDespesaCents'], ['Superávit próprio', 'surplusCents'], ['Saldo em contas', 'accountsCents']] as const).map(([label, k]) => (
                 <tr key={k}><td className={td}>{label}</td>{ccols.map(c => <td key={c.month} className={n}>{brl(c[k])}</td>)}</tr>

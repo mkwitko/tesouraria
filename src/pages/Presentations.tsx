@@ -4,22 +4,27 @@ import { AlertTriangle, EyeOff, MessageSquareText, MonitorPlay, Presentation as 
 import { addMonths, dateBR, monthLong } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, EmptyState, Loading, MonthSelect, PageHeader, btnGhost, btnPrimary, field } from '../components/ui';
-import { createSnapshot, getHealthSettings, listAliases, listDuesMonthly, listExpenses, listForecastItems, listMembers, listMonths, listSnapshots } from '../data/repo';
+import { createSnapshot, getHealthSettings, getPublicSuppliers, listAliases, listDuesMonthly, listExpenses, listForecastItems, listMembers, listMonths, listReceipts, listSnapshots, savePublicSuppliers } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { memberSlug } from '../domain/members';
 import { contributorsCount } from '../domain/memberStats';
 import { DEFAULT_SCENARIOS, project } from '../domain/projection';
-import { attentionPoints, buildSnapshot, memberSlugs, reviewExpenses, suggestHidden, type SnapshotInput } from '../domain/snapshot';
+import { attentionPoints, buildSnapshot, defaultShown, looksLikeCompany, reviewExpenses, type SnapshotInput } from '../domain/snapshot';
 import type { MonthSummary } from '../domain/types';
 
 /** Lê o que o gerador precisa e monta a entrada (só no navegador do tesoureiro; o snapshot leva só o que buildSnapshot copia). */
 async function loadInput(month: string, months: MonthSummary[]): Promise<SnapshotInput> {
-  const [settings, items, aliases, dues, expenses, members] = await Promise.all([getHealthSettings(), listForecastItems(), listAliases(), listDuesMonthly(), listExpenses(month), listMembers()]);
+  // recibos só dos meses mostrados (mês, 12 meses, ano anterior): para contar contribuintes por conta, nunca copiados
+  const shownMonths = [...Array.from({ length: 12 }, (_, i) => addMonths(month, -i)), addMonths(month, -12)].filter(m => months.some(x => x.month === m));
+  const [settings, items, aliases, dues, expenses, members, publicSuppliers, receipts] = await Promise.all([
+    getHealthSettings(), listForecastItems(), listAliases(), listDuesMonthly(), listExpenses(month), listMembers(), getPublicSuppliers(),
+    Promise.all(shownMonths.map(m => listReceipts({ month: m }))).then(r => r.flat()),
+  ]);
   const upTo = months.filter(m => m.month <= month);
   const prev = months.find(m => m.month === addMonths(month, -1));
   const projection = Object.fromEntries(DEFAULT_SCENARIOS.map(p => [p.name, project(upTo, items, p, 12)])) as SnapshotInput['projection'];
   return {
-    month, months, settings, projection, expenses, dues: dues.find(d => d.month === month),
+    month, months, settings, projection, expenses, dues: dues.find(d => d.month === month), receipts, aliases, publicSuppliers,
     contributors: contributorsCount(upTo[upTo.length - 1].memberTotals, aliases), prevContributors: prev ? contributorsCount(prev.memberTotals, aliases) : null,
     memberSlugs: [...members.map(m => m.slug), ...members.map(m => memberSlug(m.name)), ...Object.keys(aliases)],
   };
@@ -29,33 +34,37 @@ function Review({ month, months }: { month: string; months: MonthSummary[] }) {
   const go = useNavigate();
   const { data: input, error, loading } = useAsync(() => loadInput(month, months), [month]);
   const [lineNotes, setLineNotes] = useState<Record<string, string>>({});
-  const [hidden, setHidden] = useState<Set<string> | null>(null);
+  const [shownSel, setShown] = useState<Set<string> | null>(null);
   const [attention, setAttention] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   if (!input) return <Loading loading={loading} error={error} />;
-  const cur = months.find(m => m.month === month)!;
-  const hid = hidden ?? new Set(suggestHidden(input.expenses.filter(e => e.month === month), cur, input.settings, memberSlugs(input)));
+  const shown = shownSel ?? new Set(defaultShown(input));
   const att = attention ?? attentionPoints(input).join('\n');
   // prévia com todos os nomes ocultos: só para listar as linhas das tabelas
-  const preview = buildSnapshot(input, { notes: '', lineNotes: {}, hidden: input.expenses.map(e => e.number), attention: [] });
+  const preview = buildSnapshot(input, { notes: '', lineNotes: {}, shown: [], attention: [] });
   const exps = reviewExpenses(input).sort((a, b) => a.code.localeCompare(b.code) || a.e.date.localeCompare(b.e.date));
   const names = new Map([...preview.receitas, ...preview.despesas].map(l => [l.code, l.name]));
 
   async function generate() {
     setBusy(true); setErr('');
     try {
-      const snap = buildSnapshot(input!, { notes, lineNotes, hidden: [...hid], attention: att.split('\n') });
+      const snap = buildSnapshot(input!, { notes, lineNotes, shown: [...shown], attention: att.split('\n') });
+      // lista de liberados: tira o que foi ocultado agora, soma pessoas/marcas sem cara de empresa que foram mostradas
+      const k = (n: string) => n.trim().toLowerCase();
+      const now = exps.filter(x => !x.advance), hiddenNow = new Set(now.filter(x => !shown.has(x.e.number)).map(x => k(x.e.supplier)));
+      const pub = [...new Set([...(input!.publicSuppliers ?? []).filter(n => !hiddenNow.has(k(n))), ...now.filter(x => shown.has(x.e.number) && !looksLikeCompany(x.e.supplier)).map(x => x.e.supplier.trim())])];
+      await savePublicSuppliers(pub);
       go(`/apresentacao/${await createSnapshot(snap)}`);
     } catch (e) {
       setErr((e as Error).message.slice(0, 200)); setBusy(false);
     }
   }
-  const toggle = (n: string) => { const h = new Set(hid); if (h.has(n)) h.delete(n); else h.add(n); setHidden(h); };
+  const toggle = (n: string) => { const h = new Set(shown); if (h.has(n)) h.delete(n); else h.add(n); setShown(h); };
   const lineRows = (kind: 'receita' | 'despesa') => (kind === 'receita' ? preview.receitas : preview.despesas).map(l => (
     <li key={l.code} className={`grid gap-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center sm:gap-4 ${l.level <= 4 ? 'font-semibold' : 'sm:pl-4'}`}>
-      <span className="flex justify-between gap-3 text-sm"><span>{l.name}</span><Money cents={l.cents} className="shrink-0" /></span>
+      <span className="flex justify-between gap-3 text-sm"><span>{l.name}</span>{l.cents === null ? <span className="shrink-0 text-muted">suprimido</span> : <Money cents={l.cents} className="shrink-0" />}</span>
       <input className={`${field} w-full`} maxLength={120} placeholder="Observação (opcional)" aria-label={`Observação para ${l.name}`} value={lineNotes[l.code] ?? ''} onChange={e => setLineNotes({ ...lineNotes, [l.code]: e.target.value })} />
     </li>
   ));
@@ -73,20 +82,20 @@ function Review({ month, months }: { month: string; months: MonthSummary[] }) {
       </section>
       <section aria-labelledby="rev-forn" className="space-y-2">
         <h3 id="rev-forn" className="flex items-center gap-2 text-base font-semibold"><EyeOff aria-hidden className="size-4 text-accent" />Fornecedores no detalhe das saídas</h3>
-        <p className="text-sm text-muted">Nome oculto aparece como “Pessoa física”. Adiantamentos e fornecedores com nome de sócio já vêm ocultos; oculte também qualquer pessoa física.</p>
+        <p className="text-sm text-muted">Só empresas aparecem pelo nome (LTDA, ME, S/A, “Supermercado”, “Posto”… ou já liberadas antes). O resto entra somado por conta como “Pessoa física / não identificado”, sem data nem valor individual. Marque “Mostrar nome” só para empresas; a escolha fica lembrada.</p>
         {exps.length === 0 ? <p className="text-sm text-muted">Nenhuma despesa com conta no balancete deste mês.</p> : (
           <div className="max-h-96 overflow-y-auto rounded-xl border border-line">
             <table className="rtable w-full text-sm">
-              <thead className="sticky top-0 bg-canvas text-left text-muted"><tr><th className="px-3 py-2 font-medium">Data</th><th className="px-3 py-2 font-medium">Conta</th><th className="px-3 py-2 font-medium">Fornecedor</th><th className="px-3 py-2 text-right font-medium">Valor</th><th className="px-3 py-2 font-medium">Ocultar nome</th></tr></thead>
+              <thead className="sticky top-0 bg-canvas text-left text-muted"><tr><th className="px-3 py-2 font-medium">Data</th><th className="px-3 py-2 font-medium">Conta</th><th className="px-3 py-2 font-medium">Fornecedor</th><th className="px-3 py-2 text-right font-medium">Valor</th><th className="px-3 py-2 font-medium">Mostrar nome</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {exps.map(({ e, code, advance }) => (
                   <tr key={e.number}>
                     <td data-label="Data" className="whitespace-nowrap px-3 py-2">{dateBR(e.date)}</td>
                     <td data-label="Conta" className="px-3 py-2">{names.get(code) ?? code}</td>
-                    <td data-label="Fornecedor" className={`px-3 py-2 ${hid.has(e.number) || advance ? 'text-muted line-through' : ''}`}>{e.supplier || '—'}</td>
+                    <td data-label="Fornecedor" className={`px-3 py-2 ${shown.has(e.number) && !advance ? '' : 'text-muted'}`}>{e.supplier || '—'}</td>
                     <td data-label="Valor" className="px-3 py-2 text-right"><Money cents={e.cents} /></td>
-                    <td data-label="Ocultar nome" className="px-3 py-2">
-                      <input type="checkbox" className="size-5" checked={advance || hid.has(e.number)} disabled={advance} onChange={() => toggle(e.number)} aria-label={`Ocultar nome do fornecedor da despesa de ${dateBR(e.date)}${advance ? ' (adiantamento: sempre oculto)' : ''}`} />
+                    <td data-label="Mostrar nome" className="px-3 py-2">
+                      <input type="checkbox" className="size-5" checked={!advance && shown.has(e.number)} disabled={advance} onChange={() => toggle(e.number)} aria-label={`Mostrar nome do fornecedor ${e.supplier} (${dateBR(e.date)})${advance ? ': adiantamento, sempre oculto' : ''}`} />
                     </td>
                   </tr>
                 ))}

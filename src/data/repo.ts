@@ -211,6 +211,9 @@ export async function reapplyAllRules(): Promise<{ changed: number }> {
   return { changed };
 }
 
+/** Fornecedores que o tesoureiro liberou para aparecer pelo nome na apresentação (só nomes; settings/fornecedoresPublicos). */
+export const getPublicSuppliers = () => getDoc(doc(db, 'settings', 'fornecedoresPublicos')).then(s => (s.exists() ? ((s.data().names as string[]) ?? []) : []));
+export const savePublicSuppliers = (names: string[]) => setDoc(doc(db, 'settings', 'fornecedoresPublicos'), { names });
 export const getHealthSettings = () => getDoc(doc(db, 'settings', 'health')).then(s => (s.exists() ? (s.data() as HealthSettings) : DEFAULT_HEALTH));
 export const saveHealthSettings = (s: HealthSettings) => setDoc(doc(db, 'settings', 'health'), s);
 
