@@ -62,13 +62,13 @@ export function monthRange(from: Month = FIRST_MONTH, to: Month = currentMonth()
 
 export type MonthStatus = 'completo' | 'obrigatorios' | 'parcial' | 'previo' | 'vazio';
 export const MONTH_STATUS_TEXT: Record<MonthStatus, string> = { completo: 'Completo', obrigatorios: 'Obrigatórios ok', parcial: 'Parcial', previo: 'Prévio', vazio: 'Vazio' };
-type Stored = Pick<MonthSummary, 'sourceHashes' | 'importedAt'> & Partial<Pick<MonthSummary, 'importedAtByKind' | 'receitasByMethod' | 'despesasByMethod' | 'check'>> & { balancete: { preliminary?: boolean } };
+type Stored = Pick<MonthSummary, 'sourceHashes' | 'importedAt'> & Partial<Pick<MonthSummary, 'importedAtByKind' | 'receitasByMethod' | 'despesasByMethod' | 'check' | 'paymentsScope'>> & { balancete: { preliminary?: boolean } };
 
 const total = (r: Record<string, number> | undefined) => Object.values(r ?? {}).reduce((s, c) => s + c, 0);
 /** Forma de pagamento importada que não cobre mais receitas/despesas do mês (ex.: Receitas trocadas sozinhas mudaram totais). */
 export function paymentsPartial(s: Stored): boolean {
   if (!s.sourceHashes?.pagamentos || !s.check) return false;
-  return total(s.receitasByMethod) !== s.check.xlsxReceitasCents || total(s.despesasByMethod) !== s.check.xlsxDespesasCents;
+  return total(s.receitasByMethod) !== s.check.xlsxReceitasCents || (s.paymentsScope !== 'receitas' && total(s.despesasByMethod) !== s.check.xlsxDespesasCents); // relatório só de receitas não cobre despesas
 }
 
 /** Situação do mês gravado. Um mês gravado sempre teve os obrigatórios (saveMonthBundle exige); "completo" pede também os recomendados. */
@@ -83,7 +83,7 @@ export function monthStatus(s: Stored | null | undefined): MonthStatus {
 export const nextToFill = (months: Month[], stored: ReadonlyMap<Month, Stored>) => months.find(m => !stored.has(m)) ?? null;
 
 export type CardState = 'importado' | 'previo' | 'parcial' | 'faltando' | 'selecionado' | 'erro';
-export interface FileCard { key: DocKey; title: string; format: string; accept: string; level: 'obrigatório' | 'recomendado'; state: CardState; name?: string; date?: string; message?: string }
+export interface FileCard { key: DocKey; title: string; format: string; accept: string; level: 'obrigatório' | 'recomendado'; hint?: string; state: CardState; name?: string; date?: string; message?: string }
 export interface StoredDoc { name?: string; importedAt?: string }
 export interface Rejection { name: string; message: string }
 
@@ -92,8 +92,8 @@ export interface Rejection { name: string; message: string }
  * (na fila, aguardando confirmação) > importado/prévio (gravado) > faltando.
  */
 export function fileCards(month: Month, stored: Stored | null | undefined, docs: Record<string, StoredDoc>, queued: ParsedFile[], errors: ReadError[], rejected: Partial<Record<DocKey, Rejection>> = {}): FileCard[] {
-  return DOCS.map(({ key, title, format, accept, level }) => {
-    const base = { key, title, format, accept, level };
+  return DOCS.map(({ key, title, format, accept, level, hint }) => {
+    const base = { key, title, format, accept, level, hint };
     const r = rejected[key] ?? errors.find(e => e.month === month && (e.kind ?? guessKind(e.name)) === key);
     if (r) return { ...base, state: 'erro', name: r.name, message: r.message };
     const q = queued.find(f => f.kind === key && detectMonth(f) === month);

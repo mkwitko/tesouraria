@@ -1,6 +1,7 @@
 import { memberSlug } from '../domain/members';
 import { parseBRL } from '../domain/money';
 import type { Balancete, BalanceteLine, Cents, Expense, Receipt, ReceiptItem } from '../domain/types';
+import { isPreliminary } from './emission';
 import type { Pagamentos } from './pagamentos';
 
 /**
@@ -16,8 +17,9 @@ const words = (s: string) => s.split(/\s{2,}/).join(' ').trim();
 const money = (s: string): Cents => parseBRL(s);
 
 /** Sem cabeçalho/rodapé de página do navegador; ligaduras ("ﬁ") desfeitas. */
-const clean = (input: string[]) => input.map(l => l.normalize('NFKC').trim())
-  .filter(l => l && !/Real Valor - Sistema Financeiro/i.test(l) && !/^https?:\/\//i.test(l) && !/^Operador:/i.test(l));
+const HEADERS = [/Real Valor - Sistema Financeiro/i, /^https?:\/\//i, /^Operador:/i, /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/, // cabeçalho/rodapé e CNPJ
+  /^Recibo\s+Tipo de Entrada\s+Valor$/i, /^Tipo de Despesa\s+Data\b/i, /^Recibo\s+Data\s+Nome do S[óo]cio/i]; // cabeçalho das colunas
+const clean = (input: string[]) => input.map(l => l.normalize('NFKC').trim()).filter(l => l && !HEADERS.some(h => h.test(l)));
 
 export type LegacyKind = 'balancete' | 'receitas' | 'despesas' | 'pagamentos';
 /** Tipo do relatório antigo pelo título; null se não é do Real Valor antigo. */
@@ -34,7 +36,7 @@ export function legacyKind(lines: string[]): LegacyKind | null {
 
 /**
  * Balancete antigo: linhas só com o nome da conta (code '' e level 0) até o mapeamento de contas dar o código
- * (ver resolveLegacy em domain/accounts). Sem "Emitido em": não é prévio, como no formato atual.
+ * (ver resolveLegacy em domain/accounts). Prévio pela data de impressão do cabeçalho (ver isPreliminary).
  */
 export function parseLegacyBalancete(input: string[]): Balancete {
   const lines = clean(input);
@@ -42,6 +44,9 @@ export function parseLegacyBalancete(input: string[]): Balancete {
   const mi = t ? ABBR.indexOf(plain(t[1])) : -1;
   if (!t || mi < 0) throw new Error('Balancete antigo: mês não encontrado no título');
   const month = `${t[2]}-${String(mi + 1).padStart(2, '0')}`;
+  // sem "Emitido em": a data de impressão do cabeçalho ("06/02/2024, 18:21") faz o papel, com a mesma regra (até o fim do mês = prévio)
+  const printed = input.map(l => /^(\d{2})\/(\d{2})\/(\d{4}),\s*\d{1,2}:\d{2}/.exec(l.trim())).find(Boolean);
+  const preliminary = isPreliminary(month, printed ? [`Emitido em: ${printed[1]}/${printed[2]}/${printed[3]}`] : []);
   let section: 'anterior' | 'receita' | 'despesa' | null = null, pending = '';
   const v: Record<'caixaAnt' | 'bancoAnt' | 'opening' | 'totalR' | 'totalD' | 'result' | 'caixa' | 'banco' | 'total', Cents | null> =
     { caixaAnt: null, bancoAnt: null, opening: null, totalR: null, totalD: null, result: null, caixa: null, banco: null, total: null };
@@ -76,7 +81,7 @@ export function parseLegacyBalancete(input: string[]): Balancete {
   if (n.caixa + n.banco !== n.total) throw new Error(`Balancete antigo: caixa + banco (${n.caixa + n.banco}) difere do saldo total (${n.total})`);
   return {
     month, openingCents: n.opening, lines: out, totalReceitasCents: n.totalR, totalDespesasCents: n.totalD, resultCents: n.result,
-    accounts: [{ name: 'Caixa (valor em mãos)', cents: n.caixa }, { name: 'Banco', cents: n.banco }], totalAccountsCents: n.total,
+    accounts: [{ name: 'Caixa (valor em mãos)', cents: n.caixa }, { name: 'Banco', cents: n.banco }], totalAccountsCents: n.total, ...(preliminary && { preliminary }),
   };
 }
 
@@ -104,8 +109,8 @@ export function parseLegacyEntradas(input: string[]): Receipt[] {
       out.push({ number: cur.number, date, month: date.slice(0, 7), payer: cur.payer, totalCents, items: cur.items, memberSlugs: [...new Set(cur.items.map(i => i.memberSlug))] });
       cur = null;
     } else if ((m = VALUED.exec(l))) {
-      const category = `${cur.pending} ${words(m[1])}`.trim();
-      cur.items.push({ beneficiary: cur.payer, memberSlug: memberSlug(cur.payer), description: category, category, complement: '', cents: money(m[2]) });
+      const name = `${cur.pending} ${words(m[1])}`.trim(); // categoria atual vem do mapeamento de contas (resolveLegacyBundle)
+      cur.items.push({ beneficiary: cur.payer, memberSlug: memberSlug(cur.payer), description: name, category: '', complement: '', cents: money(m[2]), legacyCategory: name });
       cur.pending = '';
     } else {
       cur.pending = `${cur.pending} ${words(l)}`.trim(); // tipo de entrada quebrado em duas linhas
@@ -162,13 +167,13 @@ export function parseLegacySaidas(input: string[]): Expense[] {
       const wrapped = (j: number) => { const n = rows.get(j); return !!n && (!n.cat || !n.supplier); };
       for (let j = used.has(i + 1) ? i + 2 : i + 1; free(j) && !wrapped(j + 1); j++) { notes.push(words(lines[j])); used.add(j); }
       const dash = (s: string) => (s.trim() === '-' ? '' : words(s));
-      group.push({ number: `L${hm[2]}-${hm[1]}-${String(++seq).padStart(3, '0')}`, date: r.date, month: r.date.slice(0, 7), category: words(r.cat), docType: dash(r.docType), docNumber: dash(r.docNumber), supplier: dash(r.supplier), cents: r.cents, notes: notes.join(' ') });
+      group.push({ number: `L${hm[2]}-${hm[1]}-${String(++seq).padStart(3, '0')}`, date: r.date, month: r.date.slice(0, 7), category: '', legacyCategory: words(r.cat), docType: dash(r.docType), docNumber: dash(r.docNumber), supplier: dash(r.supplier), cents: r.cents, notes: notes.join(' ') });
       continue;
     }
     const g = total(lines[i], 'Total do Grupo');
     if (g !== null) {
       const s = group.reduce((t, e) => t + e.cents, 0);
-      if (s !== g) throw new Error(`Relatório de Saídas: soma do grupo ${group[0]?.category ?? ''} (${s}) difere do total do grupo (${g})`);
+      if (s !== g) throw new Error(`Relatório de Saídas: soma do grupo ${group[0]?.legacyCategory ?? ''} (${s}) difere do total do grupo (${g})`);
       out.push(...group); group = [];
       continue;
     }

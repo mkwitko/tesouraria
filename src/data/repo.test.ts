@@ -3,8 +3,9 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { addAccountNames, getMonth, listAccountMap, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveAccountMap, saveRule, seedDefaults, setManualCashbox } from './repo';
+import { getMonth, listAccountMap, noteAccountNames, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveAccountCode, saveRule, seedDefaults, setManualCashbox } from './repo';
 import { buildMonthSummary } from '../domain/summary';
+import { chartOf, resolveLegacyBundle } from '../domain/accounts';
 import type { Balancete, Expense, Receipt } from '../domain/types';
 import type { MonthBundle, ParsedFile } from '../import/bundle';
 
@@ -54,9 +55,43 @@ describe('repo (emulador)', () => {
     const legacy = { ...bal, lines: [{ code: '', name: 'Repasse', level: 0, kind: 'receita' as const, cents: 30000 }] };
     await expect(saveMonthBundle({ ...bundle(), balancete: legacy }, sum())).rejects.toThrow(/Real Valor antigo/);
     expect(await getMonth('2026-10')).toBeNull();
-    await saveAccountMap('receita-repasse', { name: 'Repasse', kind: 'receita', code: '1.1.1.01.0009' });
-    await addAccountNames([{ key: 'receita-repasse', name: 'Repasse', kind: 'receita', code: '' }, { key: 'receita-bazar', name: 'Bazar', kind: 'receita', code: '1.1.1.03.0001' }]);
-    expect(await listAccountMap()).toEqual({ 'receita-repasse': { name: 'Repasse', kind: 'receita', code: '1.1.1.01.0009' }, 'receita-bazar': { name: 'Bazar', kind: 'receita', code: '1.1.1.03.0001' } });
+    await noteAccountNames([{ key: 'receita-repasse', name: 'Repasse', kind: 'receita', code: '', month: '2024-01', cents: 100 }]);
+    await saveAccountCode('receita-repasse', '1.1.1.01.0009');
+    await noteAccountNames([{ key: 'receita-repasse', name: 'Repasse', kind: 'receita', code: '', month: '2024-02', cents: 200 }, { key: 'receita-bazar', name: 'Bazar', kind: 'receita', code: '1.1.1.03.0001', month: '2024-02', cents: 5 }]);
+    expect(await listAccountMap()).toEqual({
+      'receita-repasse': { name: 'Repasse', kind: 'receita', code: '1.1.1.01.0009', auto: false, seen: { '2024-01': 100, '2024-02': 200 } },
+      'receita-bazar': { name: 'Bazar', kind: 'receita', code: '1.1.1.03.0001', auto: true, seen: { '2024-02': 5 } },
+    });
+  });
+
+  it('Real Valor antigo: item com categoria antiga mapeada cai na caixa pela regra atual; sem mapeamento não grava', async () => {
+    const legacyR: Receipt[] = [{ ...receipts[0], items: receipts[0].items.map((i, k) => ({ ...i, category: '', legacyCategory: k ? 'Bazar Interno' : 'Mensalidade' })) }];
+    const legacyE: Expense[] = [{ ...expenses[0], category: '', legacyCategory: 'Água e Esgoto' }];
+    await expect(saveMonthBundle({ ...bundle(), receipts: legacyR, expenses: legacyE }, sum())).rejects.toThrow(/Real Valor antigo/);
+    const map = {
+      'receita-mensalidade': { name: 'Mensalidade', kind: 'receita' as const, code: '1.1.1.01.0001' },
+      'receita-bazar-interno': { name: 'Bazar Interno', kind: 'receita' as const, code: '1.1.1.03.0001' },
+      'despesa-agua-e-esgoto': { name: 'Água e Esgoto', kind: 'despesa' as const, code: '2.1.1.03.0039' },
+    };
+    const { bundle: b, unmapped } = resolveLegacyBundle({ ...bundle(), receipts: legacyR, expenses: legacyE }, map, chartOf());
+    expect(unmapped).toEqual([]);
+    await saveMonthBundle(b, sum());
+    const [r] = await listReceipts({ month: '2026-10' });
+    expect(r.items.map(i => [i.category, i.complement, i.cashboxId])).toEqual([['Mensalidades', 'Mensalidade', 'nucleo'], ['Bazar', 'Bazar Interno', 'brecho']]);
+    expect(r.items.some(i => 'legacyCategory' in i)).toBe(false);
+    const [e] = await listExpenses('2026-10');
+    expect(e).toMatchObject({ category: 'Outras Despesas Administrativas', notes: 'Real Valor antigo: Água e Esgoto' });
+    expect((await getMonth('2026-10'))!.receitasByCashbox).toEqual({ nucleo: 10000, brecho: 20000 });
+  });
+
+  it('forma de pagamento só de receitas fica registrada no mês até chegar outro relatório', async () => {
+    const pag = { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 30000 }], despesas: [], receitasOnly: true };
+    await saveMonthBundle({ ...bundle(), pagamentos: pag }, sum());
+    expect((await getMonth('2026-10'))!.paymentsScope).toBe('receitas');
+    await saveMonthBundle(bundle(), sum());
+    expect((await getMonth('2026-10'))!.paymentsScope).toBe('receitas');
+    await saveMonthBundle({ ...bundle(), pagamentos: { ...pag, receitasOnly: undefined } }, sum());
+    expect((await getMonth('2026-10'))!.paymentsScope).toBeUndefined();
   });
 
   it('saveMonthBundle duas vezes não duplica documentos', async () => {

@@ -3,7 +3,7 @@ import {
   type DocumentData, type Query, type WriteBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { AccountMap, AccountMapEntry } from '../domain/accounts';
+import { hasLegacyPending, type AccountMap, type AccountMapEntry } from '../domain/accounts';
 import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
 import { buildMonthSummary } from '../domain/summary';
@@ -68,7 +68,7 @@ export async function loadMonthEntries(month: Month): Promise<{ receipts: Stored
 }
 
 /** Campos do mês que não vêm do resumo calculado e precisam sobreviver a cada regravação. */
-const monthExtras = (m: MonthSummary) => ({ ...(m.overrides && { overrides: m.overrides }), ...(m.importedAtByKind && { importedAtByKind: m.importedAtByKind }) });
+const monthExtras = (m: MonthSummary) => ({ ...(m.overrides && { overrides: m.overrides }), ...(m.importedAtByKind && { importedAtByKind: m.importedAtByKind }), ...(m.paymentsScope && { paymentsScope: m.paymentsScope }) });
 
 /**
  * Grava o mês. Num mês já gravado o pacote pode ser parcial (um arquivo sozinho): o resto vem do que está gravado,
@@ -93,7 +93,7 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
     b = completeBundle(b, { balancete: cur.balancete, receipts: rs, expenses: es });
   }
   if (!b.balancete || !b.receipts || !b.expenses) throw new Error('Pacote incompleto');
-  if (b.balancete.lines.some(l => !l.code)) throw new Error('Há contas do Real Valor antigo sem conta atual correspondente; mapeie-as em Configurações');
+  if (hasLegacyPending(b)) throw new Error('Há contas do Real Valor antigo sem conta atual correspondente; mapeie-as em Configurações');
   if (b.balancete.preliminary && cur && !cur.balancete.preliminary && !overrides.some(o => o.reason === 'previo-sobre-final')) throw new Error('O mês já tem balancete final; um balancete prévio não pode substituí-lo');
   const { rules, defaultId } = await cashboxConfig();
   const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
@@ -117,6 +117,8 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
   const prevAt = cur?.importedAtByKind ?? (cur ? Object.fromEntries([...new Set(['balancete', 'receitas', 'despesas', ...Object.keys(cur.sourceHashes ?? {})])].map(k => [k, cur.importedAt])) : {});
   const nowKinds = [input.balancete && 'balancete', input.receipts && 'receitas', input.expenses && 'despesas', input.bank && 'ofx', input.pagamentos && 'pagamentos'].filter(Boolean) as string[];
   sum.importedAtByKind = { ...prevAt, ...Object.fromEntries(nowKinds.map(k => [k, summary.importedAt])) };
+  // forma de pagamento só de receitas (Real Valor antigo): a cobertura confere só receitas; vale até chegar outro relatório
+  if (input.pagamentos ? input.pagamentos.receitasOnly : cur?.paymentsScope === 'receitas') sum.paymentsScope = 'receitas';
   const members = new Map<string, string>();
   for (const r of merged.receipts) for (const i of r.items) members.set(i.memberSlug, i.beneficiary);
 
@@ -233,11 +235,22 @@ export async function seedDefaults(): Promise<void> {
 
 /** Mapeamento dos nomes de conta do Real Valor antigo para o código atual (accountMap/{tipo-nome}). */
 export const listAccountMap = () => getDocs(col('accountMap')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data() as AccountMapEntry])) as AccountMap);
-export const saveAccountMap = (key: string, e: AccountMapEntry) => setDoc(doc(db, 'accountMap', key), e);
-/** Registra nomes antigos ainda sem documento (com o código do nome idêntico, ou '' pendente), sem tocar nos já gravados. */
-export async function addAccountNames(entries: (AccountMapEntry & { key: string })[]): Promise<void> {
-  const fresh = (await Promise.all(entries.map(async e => ((await getDoc(doc(db, 'accountMap', e.key))).exists() ? null : e)))).filter(Boolean) as (AccountMapEntry & { key: string })[];
-  await commit(fresh.map(({ key, ...e }) => (w: WriteBatch) => w.set(doc(db, 'accountMap', key), e)));
+/** Conta atual escolhida para um nome antigo (deixa de ser automática); o resto do documento fica. */
+export const saveAccountCode = (key: string, code: string) => setDoc(doc(db, 'accountMap', key), { code, auto: false }, { merge: true });
+/**
+ * Registra os nomes antigos vistos num pacote: nome novo entra com o código do nome idêntico (auto) ou '' pendente; nome
+ * já gravado só ganha o mês e o valor em `seen` (nunca perde o código escolhido).
+ */
+export async function noteAccountNames(entries: { key: string; name: string; kind: AccountMapEntry['kind']; code: string; month: Month; cents: number }[]): Promise<void> {
+  const by = new Map<string, typeof entries>();
+  for (const e of entries) (by.get(e.key) ?? by.set(e.key, []).get(e.key)!).push(e);
+  const ops = await Promise.all([...by].map(async ([key, es]) => {
+    const ref = doc(db, 'accountMap', key), seen = Object.fromEntries(es.map(e => [e.month, e.cents]));
+    if ((await getDoc(ref)).exists()) return (w: WriteBatch) => w.set(ref, { seen }, { merge: true });
+    const { name, kind, code } = es[0];
+    return (w: WriteBatch) => w.set(ref, { name, kind, code, auto: !!code, seen });
+  }));
+  await commit(ops);
 }
 
 export const listDues = () => getDocs(col('dues')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data() as DuesDoc])) as Record<string, DuesDoc>);

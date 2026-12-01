@@ -1,15 +1,16 @@
 export type Cents = number;
 export type Month = string; // YYYY-MM
-export interface ReceiptItem { beneficiary: string; memberSlug: string; description: string; category: string; complement: string; cents: Cents; cashboxId?: string; manualCashbox?: boolean }
+// legacyCategory: nome do Real Valor antigo ainda sem conta atual (category ''); some quando o mapeamento dá a conta
+export interface ReceiptItem { beneficiary: string; memberSlug: string; description: string; category: string; complement: string; cents: Cents; cashboxId?: string; manualCashbox?: boolean; legacyCategory?: string }
 export interface Payment { method: string; cents: Cents }
 export interface Receipt { number: string; date: string; month: Month; payer: string; totalCents: Cents; items: ReceiptItem[]; memberSlugs: string[]; payments?: Payment[] }
-export interface Expense { number: string; date: string; month: Month; category: string; docType: string; docNumber: string; supplier: string; cents: Cents; notes: string; cashboxId?: string; manualCashbox?: boolean; payments?: Payment[] }
+export interface Expense { number: string; date: string; month: Month; category: string; docType: string; docNumber: string; supplier: string; cents: Cents; notes: string; cashboxId?: string; manualCashbox?: boolean; payments?: Payment[]; legacyCategory?: string }
 export interface BalanceteLine { code: string; name: string; level: number; kind: 'receita' | 'despesa'; cents: Cents }
 export interface Balancete { month: Month; openingCents: Cents; lines: BalanceteLine[]; totalReceitasCents: Cents; totalDespesasCents: Cents; resultCents: Cents; accounts: { name: string; cents: Cents }[]; totalAccountsCents: Cents; preliminary?: boolean }
 export interface BankTx { fitid: string; date: string; month: Month; cents: Cents; type: 'CREDIT' | 'DEBIT'; memo: string }
 export interface Cashbox { id: string; name: string; color: string; active: boolean; isDefault: boolean; openingCents: Cents }
 export interface CashboxRule { id: string; kind: 'receita' | 'despesa'; category: string; complementContains?: string; cashboxId: string; priority: number }
-export interface MonthSummary { month: Month; balancete: Balancete; receitasByCashbox: Record<string, Cents>; despesasByCashbox: Record<string, Cents>; receiptCount: number; memberTotals: Record<string, Cents>; receitasByMethod?: Record<string, Cents>; despesasByMethod?: Record<string, Cents>; check: { xlsxReceitasCents: Cents; xlsxDespesasCents: Cents; receitasMatch: boolean; despesasMatch: boolean }; importedAt: string; sourceHashes: Record<string, string>; overrides?: MonthOverride[]; importedAtByKind?: Record<string, string> } // importedAtByKind: data da última importação de cada tipo de arquivo
+export interface MonthSummary { month: Month; balancete: Balancete; receitasByCashbox: Record<string, Cents>; despesasByCashbox: Record<string, Cents>; receiptCount: number; memberTotals: Record<string, Cents>; receitasByMethod?: Record<string, Cents>; despesasByMethod?: Record<string, Cents>; check: { xlsxReceitasCents: Cents; xlsxDespesasCents: Cents; receitasMatch: boolean; despesasMatch: boolean }; importedAt: string; sourceHashes: Record<string, string>; overrides?: MonthOverride[]; importedAtByKind?: Record<string, string>; paymentsScope?: 'receitas' } // importedAtByKind: data da última importação de cada tipo de arquivo; paymentsScope 'receitas': forma de pagamento só de receitas (Real Valor antigo)
 /** Substituição confirmada pelo usuário na importação (ex.: prévio sobre final); fica registrada no mês. */
 export interface MonthOverride { kind: string; reason: string; at: string }
 export interface HealthSettings { reserveMonths: number; passThroughReceitaPrefixes: string[]; passThroughDespesaPrefixes: string[]; advancePrefixes: string[]; fixedPrefixes: string[]; fixedExcludeCodes: string[] }

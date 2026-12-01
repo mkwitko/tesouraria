@@ -6,12 +6,13 @@ export interface DocStatus { key: DocKey; label: string; level: 'obrigatório' |
 /** Arquivo que falhou na leitura; `kind`/`month` vêm do conteúdo (ou do nome, como reserva) quando dá para determinar. */
 export interface ReadError { name: string; message: string; kind?: DocKey | 'mensalidades' | null; month?: Month | null }
 
-export const DOCS: { key: DocKey; label: string; title: string; format: string; accept: string; level: DocStatus['level'] }[] = [
-  { key: 'balancete', label: 'Balancete (PDF ou XLSX)', title: 'Balancete', format: 'PDF ou XLSX', accept: '.pdf,.xlsx', level: 'obrigatório' },
-  { key: 'receitas', label: 'Receitas (XLSX ou PDF)', title: 'Receitas', format: 'XLSX ou PDF (Relatório de Entradas)', accept: '.xlsx,.pdf', level: 'obrigatório' },
-  { key: 'despesas', label: 'Despesas (XLSX ou PDF)', title: 'Despesas', format: 'XLSX ou PDF (Relatório de Saídas)', accept: '.xlsx,.pdf', level: 'obrigatório' },
+// hint: o PDF do Real Valor antigo que o cartão também aceita
+export const DOCS: { key: DocKey; label: string; title: string; format: string; accept: string; level: DocStatus['level']; hint?: string }[] = [
+  { key: 'balancete', label: 'Balancete (PDF ou XLSX)', title: 'Balancete', format: 'PDF ou XLSX', accept: '.pdf,.xlsx', level: 'obrigatório', hint: 'PDF antigo: Balancete de verificação' },
+  { key: 'receitas', label: 'Receitas (XLSX ou PDF)', title: 'Receitas', format: 'XLSX ou PDF', accept: '.xlsx,.pdf', level: 'obrigatório', hint: 'PDF antigo: Relatório de Entradas' },
+  { key: 'despesas', label: 'Despesas (XLSX ou PDF)', title: 'Despesas', format: 'XLSX ou PDF', accept: '.xlsx,.pdf', level: 'obrigatório', hint: 'PDF antigo: Relatório de Saídas' },
   { key: 'ofx', label: 'Extrato (OFX)', title: 'Extrato', format: 'OFX', accept: '.ofx', level: 'recomendado' },
-  { key: 'pagamentos', label: 'Forma de pagamento (XLSX ou PDF)', title: 'Forma de pagamento', format: 'XLSX ou PDF (Entrada por forma de pagamento)', accept: '.xlsx,.pdf', level: 'recomendado' },
+  { key: 'pagamentos', label: 'Forma de pagamento (XLSX ou PDF)', title: 'Forma de pagamento', format: 'XLSX ou PDF', accept: '.xlsx,.pdf', level: 'recomendado', hint: 'PDF antigo: Entrada por forma de pagamento' },
 ];
 
 /** Tipo pelo nome do arquivo (reserva): "forma de pagamento" vence "receitas". */

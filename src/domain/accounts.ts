@@ -1,4 +1,4 @@
-import type { Balancete, BalanceteLine } from './types';
+import type { Balancete, BalanceteLine, Cents, Expense, Month, Receipt } from './types';
 
 /**
  * Plano de contas do Real Valor atual (código + nome), extraído dos balancetes de outubro e novembro de 2026.
@@ -22,8 +22,11 @@ export const DEFAULT_CHART: [code: string, name: string][] = [
 ];
 
 export type AccountKind = BalanceteLine['kind'];
-/** Documento accountMap/{id}: nome no Real Valor antigo, tipo e código atual ('' = pendente). */
-export interface AccountMapEntry { name: string; kind: AccountKind; code: string }
+/**
+ * Documento accountMap/{id}: nome no Real Valor antigo, tipo e código atual ('' = pendente). `auto`: código veio do nome
+ * idêntico no plano (não foi escolhido). `seen`: meses em que o nome apareceu e o valor no mês (contexto para escolher).
+ */
+export interface AccountMapEntry { name: string; kind: AccountKind; code: string; auto?: boolean; seen?: Record<Month, Cents> }
 export type AccountMap = Record<string, AccountMapEntry>;
 
 const norm = (s: string) => s.normalize('NFKC').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -78,4 +81,46 @@ export function resolveLegacy(b: Balancete, map: AccountMap, chart: Map<string, 
     add(c, l.kind, l.cents); add(c.split('.').slice(0, 4).join('.'), l.kind, l.cents);
   }
   return { balancete: { ...b, lines: [...by.values()].sort((x, y) => x.code.localeCompare(y.code)) }, unmapped: [] };
+}
+
+export interface LegacyName { key: string; name: string; kind: AccountKind }
+type Parts = { balancete?: Balancete; receipts?: Receipt[]; expenses?: Expense[] };
+
+/** O pacote ainda tem nome do Real Valor antigo sem conta atual (linha do balancete, item de recibo ou despesa). */
+export const hasLegacyPending = (b: Parts) => !!b.balancete?.lines?.some(l => !l.code) || !!b.receipts?.some(r => r.items?.some(i => i.legacyCategory !== undefined)) || !!b.expenses?.some(e => e.legacyCategory !== undefined);
+
+/** Nomes antigos do pacote com o valor no mês: o do balancete quando o nome está nele; senão a soma dos itens/despesas. */
+export function legacyEntries(b: Parts): (LegacyName & { cents: Cents })[] {
+  const bal = new Map<string, LegacyName & { cents: Cents }>(), rest = new Map<string, LegacyName & { cents: Cents }>();
+  const add = (m: typeof bal, kind: AccountKind, name: string, cents: Cents) => { const key = accountKey(kind, name), o = m.get(key); if (o) o.cents += cents; else m.set(key, { key, name, kind, cents }); };
+  for (const l of b.balancete?.lines ?? []) if (!l.code) add(bal, l.kind, l.name, l.cents);
+  for (const r of b.receipts ?? []) for (const i of r.items) if (i.legacyCategory !== undefined) add(rest, 'receita', i.legacyCategory, i.cents);
+  for (const e of b.expenses ?? []) if (e.legacyCategory !== undefined) add(rest, 'despesa', e.legacyCategory, e.cents);
+  for (const [k, v] of rest) if (!bal.has(k)) bal.set(k, v);
+  return [...bal.values()];
+}
+
+/**
+ * Real Valor antigo, pacote inteiro: balancete (resolveLegacy), itens de recibo (tipo receita) e despesas (tipo despesa)
+ * ganham a conta atual. Item/despesa mapeado: category = nome atual da conta (as regras de caixa valem), nome antigo em
+ * complement (item) ou no início de notes (despesa). Cada parte só muda com todos os seus nomes mapeados.
+ */
+export function resolveLegacyBundle<B extends Parts>(b: B, map: AccountMap, chart: Map<string, string>): { bundle: B; unmapped: LegacyName[] } {
+  const codeOf = (kind: AccountKind, name: string) => {
+    const key = accountKey(kind, name), c = map[key] ? map[key].code : defaultCode(kind, name, chart);
+    return c && kindOf(c) === kind && c.split('.').length >= 5 ? c : '';
+  };
+  const unmapped = new Map<string, LegacyName>();
+  const miss = (kind: AccountKind, name: string) => { const c = codeOf(kind, name); if (!c) unmapped.set(accountKey(kind, name), { key: accountKey(kind, name), name, kind }); return c; };
+  const out: B = { ...b };
+  if (b.balancete) { const r = resolveLegacy(b.balancete, map, chart); out.balancete = r.balancete; r.unmapped.forEach(u => unmapped.set(u.key, u)); }
+  if (b.receipts?.some(r => r.items.some(i => i.legacyCategory !== undefined))) {
+    const ok = b.receipts.flatMap(r => r.items).map(i => i.legacyCategory === undefined || !!miss('receita', i.legacyCategory)).every(Boolean);
+    if (ok) out.receipts = b.receipts.map(r => ({ ...r, items: r.items.map(({ legacyCategory, ...i }) => (legacyCategory === undefined ? i : { ...i, category: chart.get(codeOf('receita', legacyCategory))!, complement: legacyCategory })) }));
+  }
+  if (b.expenses?.some(e => e.legacyCategory !== undefined)) {
+    const ok = b.expenses.map(e => e.legacyCategory === undefined || !!miss('despesa', e.legacyCategory)).every(Boolean);
+    if (ok) out.expenses = b.expenses.map(({ legacyCategory, ...e }) => (legacyCategory === undefined ? e : { ...e, category: chart.get(codeOf('despesa', legacyCategory))!, notes: [`Real Valor antigo: ${legacyCategory}`, e.notes].filter(Boolean).join(' · ') }));
+  }
+  return { bundle: out, unmapped: [...unmapped.values()] };
 }

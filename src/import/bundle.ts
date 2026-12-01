@@ -1,3 +1,4 @@
+import { hasLegacyPending } from '../domain/accounts';
 import type { Balancete, BankTx, Expense, Month, Receipt } from '../domain/types';
 import { mergePayments, type Pagamentos } from './pagamentos';
 
@@ -119,7 +120,7 @@ export function importBlockers(b: MonthBundle, parseErrors: number, finalMonths:
     if (!b.expenses) out.push('faltam Despesas');
   }
   if (b.problems.some(p => p.startsWith('arquivo duplicado'))) out.push('arquivo duplicado');
-  if (b.balancete?.lines?.some(l => !l.code)) out.push(LEGACY_UNMAPPED); // Real Valor antigo: nome de conta sem código atual
+  if (hasLegacyPending(b)) out.push(LEGACY_UNMAPPED); // Real Valor antigo: nome de conta (balancete, item ou despesa) sem conta atual
   if (parseErrors > 0) out.push('há arquivos com erro de leitura');
   return out;
 }

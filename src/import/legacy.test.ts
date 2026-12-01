@@ -33,6 +33,14 @@ describe('balancete antigo', () => {
       ['despesa', 'Fundo de Saúde', 4500, ''], ['despesa', 'Combustível e Lubrificantes', 2500, ''],
     ]);
   });
+  it('prévio pela data de impressão do cabeçalho: impresso até o fim do mês é prévio', () => {
+    expect(parseLegacyBalancete(bal.map(l => l.replace('01/02/2024, 10:00', '31/01/2024, 23:00'))).preliminary).toBe(true);
+    expect(parseLegacyBalancete(bal).preliminary).toBeUndefined(); // impresso em fevereiro
+  });
+  it('cabeçalho de colunas repetido na página seguinte não entra no nome', () => {
+    const r = parseLegacyEntradas(ent.flatMap(l => (l === 'Mensalidade  60,00' ? ['Recibo  Tipo de Entrada  Valor', l] : [l])));
+    expect(r[0].items[0].legacyCategory).toBe('Mensalidade');
+  });
   it('nome quebrado na mesma linha (pdf.js) vira um nome só', () => {
     const b = parseLegacyBalancete(bal.flatMap(l => (l === 'Mensalidades Casa da União' ? [] : l === 'Uni  20,00' ? ['Mensalidades Casa da União  Uni  20,00'] : [l])));
     expect(b.lines[2].name).toBe('Mensalidades Casa da União Uni');
@@ -58,8 +66,8 @@ describe('entradas antigas', () => {
     const r = parseLegacyEntradas(ent);
     expect(r).toHaveLength(2);
     expect(r[0]).toMatchObject({ number: '0001-2024', date: '2024-01-02', month: '2024-01', payer: 'ANA TESTE', totalCents: 6800, memberSlugs: ['ana-teste'] });
-    expect(r[0].items[1]).toEqual({ beneficiary: 'ANA TESTE', memberSlug: 'ana-teste', description: 'Fundo de Saúde', category: 'Fundo de Saúde', complement: '', cents: 800 });
-    expect(r[1].items.map(i => [i.category, i.cents])).toEqual([['Contribuição Eventos/Encontros', 1050]]);
+    expect(r[0].items[1]).toEqual({ beneficiary: 'ANA TESTE', memberSlug: 'ana-teste', description: 'Fundo de Saúde', category: '', complement: '', cents: 800, legacyCategory: 'Fundo de Saúde' });
+    expect(r[1].items.map(i => [i.legacyCategory, i.cents])).toEqual([['Contribuição Eventos/Encontros', 1050]]);
   });
   it('bloqueia recibo que não soma e Total Geral divergente', () => {
     expect(() => parseLegacyEntradas(ent.map(l => (l === 'Mensalidade  60,00' ? 'Mensalidade  61,00' : l)))).toThrow(/Recibo 0001-2024/);
@@ -82,7 +90,8 @@ const sai = [
 describe('saídas antigas', () => {
   it('lê despesas com tipo e fornecedor quebrados em duas linhas e a observação abaixo', () => {
     const e = parseLegacySaidas(sai);
-    expect(e.map(x => [x.category, x.supplier, x.notes, x.cents])).toEqual([
+    expect(e.every(x => x.category === '')).toBe(true);
+    expect(e.map(x => [x.legacyCategory, x.supplier, x.notes, x.cents])).toEqual([
       ['Alimentação', 'Mercado Teste', 'ressarcimento a terceiro', 10000],
       ['Alimentação', 'Mercado Teste', '', 5000],
       ['Combustível e Lubrificantes', 'Posto Teste LTDA', 'transporte', 20000],

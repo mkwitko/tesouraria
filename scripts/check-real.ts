@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import type { DuesImport } from '../src/domain/dues';
 import type { Balancete, Expense, Receipt } from '../src/domain/types';
-import { chartOf, resolveLegacy } from '../src/domain/accounts';
+import { chartOf, resolveLegacyBundle } from '../src/domain/accounts';
 import { legacyKind } from '../src/import/legacy';
 import { parseFile } from '../src/import/parseFile';
 import type { Pagamentos } from '../src/import/pagamentos';
@@ -89,5 +89,10 @@ if (lb && lr) console.log(`Antigo: entradas (recibos) ${ok(lr.reduce((s, r) => s
 if (lb && le) console.log(`Antigo: saídas (despesas) ${ok(le.reduce((s, e) => s + e.cents, 0), lb.totalDespesasCents)}`);
 if (lb && lp) console.log(`Antigo: forma de pagamento ${ok(lp.receitas.reduce((s, r) => s + r.cents, 0), lb.totalReceitasCents)}`);
 if (lr && lp) { const nums = new Set(lr.map(r => r.number)), miss = lp.receitas.filter(r => !nums.has(r.number)).length; console.log(`Antigo: recibos da forma de pagamento sem recibo nas Entradas: ${miss}; recibos das Entradas sem forma: ${lr.filter(r => !lp.receitas.some(p => p.number === r.number)).length}`); }
-if (lb) { const u = resolveLegacy(lb, {}, chartOf()).unmapped; console.log(`Antigo: contas sem conta atual (nome idêntico) ${u.length}: ${u.map(x => `${x.kind === 'receita' ? 'E' : 'S'}:${x.name}`).join(' | ')}`); }
+const fmtU = (u: { kind: string; name: string }[]) => `${u.length}: ${u.map(x => `${x.kind === 'receita' ? 'E' : 'S'}:${x.name}`).join(' | ')}`;
+const part = (p: Parameters<typeof resolveLegacyBundle>[0]) => resolveLegacyBundle(p, {}, chartOf()).unmapped;
+if (lb) console.log(`Antigo: balancete, contas sem conta atual (nome idêntico) ${fmtU(part({ balancete: lb }))}`);
+if (lr) console.log(`Antigo: itens de recibo, categorias sem conta atual ${fmtU(part({ receipts: lr }))}`);
+if (le) console.log(`Antigo: despesas, categorias sem conta atual ${fmtU(part({ expenses: le }))}`);
+if (lb || lr || le) console.log(`Antigo: total de nomes distintos pendentes (balancete + itens + despesas): ${part({ balancete: lb, receipts: lr, expenses: le }).length}`);
 console.log(`Outros PDFs (anexos): ${otherPdfs}; arquivos lidos: ${n}`);

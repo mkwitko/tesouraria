@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { accountKey, chartOf, defaultCode, leafAccounts, resolveLegacy } from './accounts';
-import type { Balancete } from './types';
+import { accountKey, chartOf, defaultCode, hasLegacyPending, leafAccounts, legacyEntries, resolveLegacy, resolveLegacyBundle } from './accounts';
+import type { Balancete, Expense, Receipt } from './types';
 
 const chart = chartOf();
 const legacy: Balancete = {
@@ -50,5 +50,32 @@ describe('mapeamento de contas do Real Valor antigo', () => {
       ['2.1.1.03', 4, 'Despesas Administrativas', 200], ['2.1.1.03.0006', 5, 'Combustível e Lubrificantes', 200],
     ]);
     expect({ ...r.balancete, lines: [] }).toEqual({ ...legacy, lines: [] });
+  });
+});
+
+describe('pacote do Real Valor antigo (balancete, itens e despesas)', () => {
+  const item = (legacyCategory: string, cents: number) => ({ beneficiary: 'A', memberSlug: 'a', description: legacyCategory, category: '', complement: '', cents, legacyCategory });
+  const receipts: Receipt[] = [{ number: '0001-2024', date: '2024-01-02', month: '2024-01', payer: 'A', totalCents: 700, memberSlugs: ['a'], items: [item('Fundo de Saúde', 500), item('Contribuição Construção/Obra', 200)] }];
+  const expenses = [{ number: 'L2024-01-001', date: '2024-01-05', month: '2024-01', category: '', legacyCategory: 'Combustível e Lubrificantes', docType: '', docNumber: '', supplier: 'P', cents: 200, notes: 'transporte' }] as Expense[];
+  const pack = { balancete: legacy, receipts, expenses };
+  it('pendentes de todas as partes, sem repetir; o pacote segue bloqueado', () => {
+    const r = resolveLegacyBundle(pack, {}, chart);
+    expect(r.unmapped.map(u => u.key)).toEqual(['receita-contribuicao-construcao-obra']);
+    expect(hasLegacyPending(r.bundle)).toBe(true);
+    expect(r.bundle.expenses![0].category).toBe('Combustível e Lubrificantes'); // despesas já todas mapeadas
+  });
+  it('tudo mapeado: categoria = nome atual da conta, nome antigo no complemento/observação', () => {
+    const map = { 'receita-contribuicao-construcao-obra': { name: 'x', kind: 'receita' as const, code: '1.1.1.01.0009' } };
+    const { bundle, unmapped } = resolveLegacyBundle(pack, map, chart);
+    expect(unmapped).toEqual([]);
+    expect(hasLegacyPending(bundle)).toBe(false);
+    expect(bundle.receipts![0].items.map(i => [i.category, i.complement, 'legacyCategory' in i])).toEqual([['Fundo de Saúde', 'Fundo de Saúde', false], ['Outras Receitas de Associados', 'Contribuição Construção/Obra', false]]);
+    expect(bundle.expenses![0]).toMatchObject({ category: 'Combustível e Lubrificantes', notes: 'Real Valor antigo: Combustível e Lubrificantes · transporte' });
+    expect('legacyCategory' in bundle.expenses![0]).toBe(false);
+  });
+  it('nomes do pacote com o valor do mês (balancete quando o nome está nele)', () => {
+    const e = legacyEntries({ ...pack, receipts: [{ ...receipts[0], items: [...receipts[0].items, item('Repasse', 9)] }] });
+    expect(e.find(x => x.key === 'receita-fundo-de-saude')!.cents).toBe(500);
+    expect(e.find(x => x.key === 'receita-repasse')!.cents).toBe(9);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, readableError, readableLoadError, readableWarning } from './coverage';
+import { cardMismatch, confirmations, fileCards, missingLine, monthRange, monthStatus, nextToFill, paymentsPartial, readableError, readableLoadError, readableWarning } from './coverage';
 import type { ParsedFile } from './bundle';
 
 describe('confirmations (substituição em mês gravado)', () => {
@@ -124,5 +124,14 @@ describe('readableWarning e readableLoadError', () => {
   it('falha de permissão vs. conexão', () => {
     expect(readableLoadError('Missing or insufficient permissions.')).toMatch(/permissão/);
     expect(readableLoadError('Failed to get documents')).toMatch(/conexão/);
+  });
+});
+
+describe('forma de pagamento só de receitas (Real Valor antigo)', () => {
+  const base = { sourceHashes: { pagamentos: 'h' }, importedAt: '2024-02-06', balancete: {}, receitasByMethod: { PIX: 100 }, check: { xlsxReceitasCents: 100, xlsxDespesasCents: 50, receitasMatch: true, despesasMatch: true } };
+  it('não é Parcial por faltar forma nas despesas; receitas descobertas ainda são', () => {
+    expect(paymentsPartial({ ...base, paymentsScope: 'receitas' })).toBe(false);
+    expect(paymentsPartial(base)).toBe(true);
+    expect(paymentsPartial({ ...base, paymentsScope: 'receitas', receitasByMethod: { PIX: 90 } })).toBe(true);
   });
 });
