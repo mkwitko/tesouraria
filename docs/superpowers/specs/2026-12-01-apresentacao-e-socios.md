@@ -33,3 +33,10 @@ Pedido do usuário (2026-12-01): "se mantivermos a receita e os gastos como est�
 - **Sazonalidade** (histórico): mapa de calor mês × ano por total e por categoria (receita e despesa), ranking dos meses que mais gastam/arrecadam, média por mês do ano com faixa min–máx, variação ano contra ano, categorias com maior variação.
 - Integra a Projeção existente (os 3 cenários atuais continuam) e o cenário de mensalidades da Parte B; não altera as fórmulas de saúde nem os snapshots.
 Ordem: B → C → A.
+
+## Decisões de privacidade da apresentação (2026-12-01)
+- Supressão por < 5 contribuintes distintos (por mês do pacote, aliases resolvidos) vale para 1.1.1.01 (contribuições) e fundos de repasse 1.1.1.02; 1.1.1.03 (vendas: Bazar, Cantina, Promoções, Encontros) aparece normalmente. Linhas agrupadas por grupo pai, com dobra da menor conta visível para impedir subtração.
+- Repasse só aparece sozinho com os dois lados zerados, ou ≥ 5 pagantes no mês e saída ≤ entrada.
+- Fornecedor só por nome se parecer empresa (sufixo LTDA/ME/MEI/EPP/EIRELI/S.A., CNPJ, palavra de comércio) ou estiver na lista de fornecedores públicos; pessoa física vira total por conta.
+- Risco residual aceito: repasse de valores de meses anteriores pode ser deduzido dos totais oficiais do balancete (que não podem ser ocultados); ligar a uma pessoa exige saber que o fundo teve 1–4 pagantes no mês anterior.
+- Mês inteiro com < 5 contribuintes: receita própria/superávit fora das comparações; mês atual ainda mostra superávit (aceito, improvável com ~90 sócios).
