@@ -220,7 +220,26 @@ export const getRealValorTipos = () => getDoc(doc(db, 'settings', 'realValorTipo
   const ts = (rows ?? []).map(r => [r.descricao, r.tipo, r.code, r.nome]).filter(tipoValido);
   return ts.length ? ts : TIPOS_PADRAO;
 }, () => TIPOS_PADRAO);
-export const saveRealValorTipos = (ts: Tipo[]) => setDoc(doc(db, 'settings', 'realValorTipos'), { rows: ts.map(([descricao, tipo, code, nome]) => ({ descricao, tipo, code, nome })) });
+const tipoRows = (ts: Tipo[]) => ts.map(([descricao, tipo, code, nome]) => ({ descricao, tipo, code, nome }));
+/** Grava o plano e guarda o anterior (settings/realValorTiposAnterior) para um passo de Desfazer. */
+export async function saveRealValorTipos(ts: Tipo[], anterior: Tipo[]): Promise<void> {
+  const w = writeBatch(db);
+  w.set(doc(db, 'settings', 'realValorTiposAnterior'), { rows: tipoRows(anterior) });
+  w.set(doc(db, 'settings', 'realValorTipos'), { rows: tipoRows(ts) });
+  await w.commit();
+}
+/** Volta ao plano guardado em realValorTiposAnterior e descarta o anterior (um passo só). */
+export async function undoRealValorTipos(): Promise<Tipo[]> {
+  const s = await getDoc(doc(db, 'settings', 'realValorTiposAnterior'));
+  const rows = (s.exists() ? s.data().rows : []) as { descricao: string; tipo: string; code: string; nome: string }[];
+  const ts = rows.map(r => [r.descricao, r.tipo, r.code, r.nome]).filter(tipoValido);
+  if (!ts.length) throw new Error('Não há plano anterior guardado.');
+  const w = writeBatch(db);
+  w.set(doc(db, 'settings', 'realValorTipos'), { rows: tipoRows(ts) });
+  w.delete(doc(db, 'settings', 'realValorTiposAnterior'));
+  await w.commit();
+  return ts;
+}
 
 export const listForecastItems = () => all<ForecastItem>('forecastItems');
 export const saveForecastItem = (i: ForecastItem) => setDoc(doc(db, 'forecastItems', i.id), i);

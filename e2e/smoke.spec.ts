@@ -96,11 +96,15 @@ test('Real Valor antigo: conta sem conta atual bloqueia o mês; escolhida no pr�
 
   // plano do Real Valor: cola o JSON da API (com campos a descartar), lê e salva; a conta nova aparece nos seletores
   const tipos = { success: true, data: [{ id: 9, nucleo_id: 1, descricao: 'Conta Teste', tipo: 'saida', plano_conta: { id: 2, nome: 'Conta Teste Nova', classificacao: '2.1.1.03.0998' } }] };
-  await page.getByLabel('Resposta da API do Real Valor (JSON)').fill(JSON.stringify(tipos));
+  await page.locator('input[type=file][aria-label="Arquivo JSON da lista de tipos"]').setInputFiles({ name: 'tipos.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tipos)) });
   await expect(page.getByText(/Lido: 1 contas e 1 descrições/)).toBeVisible();
+  await expect(page.getByText('Acrescenta 1 conta e 1 descrição; atualiza 0 nomes.')).toBeVisible();
   await page.getByRole('button', { name: 'Salvar plano' }).click();
-  await expect(page.getByText('Plano atualizado: 1 contas e 1 descrições.')).toBeVisible();
+  await expect(page.getByText(/^Plano salvo: 6\d contas e 77 descrições\./)).toBeVisible(); // junta ao plano em uso
   await expect(page.getByLabel('Conta atual para Fundo de Saúde (Saída)').locator('option', { hasText: '2.1.1.03.0998 · Conta Teste Nova' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(page.getByText('Plano anterior restaurado.')).toBeVisible();
+  await expect(page.getByLabel('Conta atual para Fundo de Saúde (Saída)').locator('option', { hasText: '2.1.1.03.0998' })).toHaveCount(0);
 });
 
 // Grava direto no emulador (como dono), para o teste de sócios não depender de outro teste.

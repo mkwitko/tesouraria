@@ -5,9 +5,9 @@ import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
 import { Alert, Card, EmptyState, Loading, PageHeader, Summary, Tag, btnGhost, btnPrimary, field, pill } from '../components/ui';
-import { getHealthSettings, getRealValorTipos, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos } from '../data/repo';
+import { getHealthSettings, getRealValorTipos, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos, undoRealValorTipos } from '../data/repo';
 import { autoMatch, chartOf, type AccountMap } from '../domain/accounts';
-import { parseTipos, tiposCount, type Tipo } from '../domain/tipos';
+import { mergeTipos, parseTipos, tiposCount, type Tipo } from '../domain/tipos';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
 
@@ -153,42 +153,94 @@ function LegacyAccounts({ initial, months, tipos }: { initial: AccountMap; month
 }
 
 const FILE_LIMIT = 2_000_000;
+const EXEMPLOS = 4;
 
-/** Atualiza os tipos de entrada/saída do Real Valor (descrição → conta) a partir do JSON da API; guarda só 4 campos. */
+/**
+ * Atualiza os tipos de entrada/saída do Real Valor (descrição → conta) a partir do JSON exportado; guarda só 4 campos.
+ * Salvar acrescenta e atualiza (nada em uso se perde); substituir tudo pede confirmação; o plano anterior fica para Desfazer.
+ */
 function PlanoRealValor({ tipos, onSaved }: { tipos: Tipo[]; onSaved: (t: Tipo[]) => void }) {
-  const [text, setText] = useState(''), [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null), [busy, setBusy] = useState(false);
+  const [text, setText] = useState(''), [pasteOpen, setPasteOpen] = useState(false), [confirm, setConfirm] = useState(false);
+  const [fileName, setFileName] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null), [busy, setBusy] = useState(false), [undo, setUndo] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const r = text.trim() ? parseTipos(text) : null;
+  const ok = r && !('error' in r) ? r : null;
   const c = tiposCount(tipos);
-  async function save() {
-    if (!r || 'error' in r) return;
+  const merged = ok ? mergeTipos(tipos, ok.tipos) : null;
+  const reset = () => { setText(''); setFileName(''); setConfirm(false); setPasteOpen(false); };
+  async function save(replace: boolean) {
+    if (!ok || !merged) return;
+    const next = replace ? ok.tipos : merged.tipos;
     setBusy(true);
-    try { await saveRealValorTipos(r.tipos); onSaved(r.tipos); setText(''); setMsg({ ok: true, t: `Plano atualizado: ${tiposCount(r.tipos).contas} contas e ${r.tipos.length} descrições.` }); }
-    catch (x) { setMsg({ ok: false, t: `Não foi salvo (${(x as Error).message.slice(0, 80)}).` }); }
+    try {
+      await saveRealValorTipos(next, tipos); onSaved(next); reset(); setUndo(true);
+      setMsg({ ok: true, t: replace ? `Plano substituído: ${tiposCount(next).contas} contas e ${next.length} descrições.` : `Plano salvo: ${tiposCount(next).contas} contas e ${next.length} descrições.` });
+    } catch (x) { setMsg({ ok: false, t: `Não foi salvo (${(x as Error).message.slice(0, 80)}).` }); }
+    setBusy(false);
+  }
+  async function desfazer() {
+    setBusy(true);
+    try { onSaved(await undoRealValorTipos()); setUndo(false); setMsg({ ok: true, t: 'Plano anterior restaurado.' }); }
+    catch (x) { setMsg({ ok: false, t: `Não foi possível desfazer (${(x as Error).message.slice(0, 80)}).` }); }
     setBusy(false);
   }
   async function upload(f?: File) {
-    if (!f) return;
-    if (f.size > FILE_LIMIT) { setMsg({ ok: false, t: 'Arquivo grande demais para ser a lista de tipos.' }); return; }
-    setText(await f.text()); setMsg(null);
     if (file.current) file.current.value = '';
+    if (!f) return;
+    if (f.size > FILE_LIMIT) { setText(''); setMsg({ ok: false, t: 'Arquivo grande demais para ser a lista de tipos.' }); return; }
+    const t = await f.text();
+    setUndo(false); setConfirm(false); setText(t); setFileName(f.name); setMsg(null);
+    setPasteOpen(false);
   }
   return (
     <section id="plano-real-valor" className="mt-6 scroll-mt-6">
-      <Card icon={BookOpen} title="Plano de contas do Real Valor" note="Contas atuais e descrições (tipos de entrada e saída) que ajudam a escolher a conta dos nomes do Real Valor antigo. Só descrição, tipo, código e nome da conta são guardados.">
+      <Card icon={BookOpen} title="Plano de contas do Real Valor" note="Contas atuais e descrições que ajudam a escolher a conta dos nomes do Real Valor antigo. Só descrição, tipo, código e nome da conta são guardados.">
         <p role="status" className="text-sm"><span className="font-medium">{c.contas} contas</span> e <span className="font-medium">{c.apelidos} descrições</span> em uso.</p>
-        <label htmlFor="tipos-json" className="mt-4 block text-sm font-medium">Resposta da API do Real Valor (JSON)</label>
-        <textarea id="tipos-json" rows={4} spellCheck={false} className={`${field} mt-1.5 w-full font-mono text-xs`} value={text} onChange={e => { setText(e.target.value); setMsg(null); }} placeholder='{"success":true,"data":[{"descricao":"…","tipo":"entrada","plano_conta":{"nome":"…","classificacao":"1.1.1.01.0001"}}]}' aria-describedby="tipos-help" />
-        <p id="tipos-help" className="mt-1 text-xs text-muted">Cole o JSON ou envie o arquivo. Nada é gravado até você salvar.</p>
-        {r && ('error' in r
-          ? <div className="mt-3"><Alert tone="bad">{r.error}</Alert></div>
-          : <p role="status" className="mt-3 text-sm">Lido: <span className="font-medium">{tiposCount(r.tipos).contas} contas</span> e <span className="font-medium">{r.tipos.length} descrições</span>{r.ignorados > 0 && <span className="text-warn"> · {r.ignorados} item(ns) sem conta analítica ignorado(s)</span>}.</p>)}
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button type="button" className={btnPrimary} disabled={!r || 'error' in r || busy} onClick={() => void save()}>Salvar plano</button>
-          <button type="button" className={btnGhost} onClick={() => file.current?.click()}>Enviar arquivo .json</button>
-          <input ref={file} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label="Arquivo JSON do plano de contas" onChange={e => void upload(e.target.files?.[0])} />
-          {msg && <div className="min-w-0 flex-1"><Alert tone={msg.ok ? 'info' : 'bad'}>{msg.t}</Alert></div>}
+        <p className="mt-3 text-sm text-ink-soft">No Real Valor, a lista de tipos de entrada e saída (com o plano de contas de cada tipo). Envie o arquivo .json exportado.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" className={ok ? btnGhost : btnPrimary} onClick={() => file.current?.click()}>Enviar arquivo .json</button>
+          <input ref={file} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label="Arquivo JSON da lista de tipos" onChange={e => void upload(e.target.files?.[0])} />
         </div>
+        {!ok && (
+          <details className="mt-3" open={pasteOpen} onToggle={e => setPasteOpen(e.currentTarget.open)}>
+            <Summary className="font-medium text-ink">Colar o conteúdo</Summary>
+            <label htmlFor="tipos-json" className="mt-2 block text-sm font-medium">Lista de tipos do Real Valor</label>
+            <textarea id="tipos-json" rows={4} spellCheck={false} className={`${field} mt-1.5 w-full font-mono text-xs`} value={text} onChange={e => { setText(e.target.value); setFileName(''); setMsg(null); setUndo(false); setConfirm(false); const p = e.target.value.trim() ? parseTipos(e.target.value) : null; if (p && !('error' in p)) setPasteOpen(false); }} placeholder='{"success":true,"data":[{"descricao":"…","tipo":"entrada","plano_conta":{"nome":"…","classificacao":"1.1.1.01.0001"}}]}' />
+          </details>
+        )}
+        {r && 'error' in r && <div className="mt-3"><Alert tone="bad">{fileName ? `Não foi possível ler ${fileName}: ` : ''}{r.error}</Alert></div>}
+        {ok && merged && (
+          <div className="mt-4 rounded-xl border border-line p-3.5">
+            <p role="status" className="text-sm">Lido: <span className="font-medium">{tiposCount(ok.tipos).contas} contas</span> e <span className="font-medium">{ok.tipos.length} descrições</span>{ok.ignorados > 0 && <span className="text-warn"> · {ok.ignorados} item(ns) sem conta analítica ignorado(s)</span>}.</p>
+            <ul className="mt-2 space-y-0.5 text-xs text-muted">
+              {ok.tipos.slice(0, EXEMPLOS).map(t => <li key={`${t[1]}${t[0]}`}>{t[0]} · {t[1] === 'entrada' ? 'Entrada' : 'Saída'} → <span className="tabular-nums">{t[2]}</span> {t[3]}</li>)}
+              {ok.tipos.length > EXEMPLOS && <li>e mais {ok.tipos.length - EXEMPLOS}</li>}
+            </ul>
+            <p className="mt-3 text-sm font-medium">Acrescenta {merged.contas} {merged.contas === 1 ? 'conta' : 'contas'} e {merged.apelidos} {merged.apelidos === 1 ? 'descrição' : 'descrições'}; atualiza {merged.atualizados} {merged.atualizados === 1 ? 'nome' : 'nomes'}.</p>
+            <p className="mt-0.5 text-xs text-muted">O que já está em uso fica; as linhas desta lista vencem em caso de conflito.</p>
+            {confirm ? (
+              <div className="mt-3 rounded-xl bg-warn-soft px-3.5 py-3 text-sm" role="alert">
+                <p className="font-medium text-warn">Substituir todo o plano: {c.contas} → {tiposCount(ok.tipos).contas} contas e {c.apelidos} → {ok.tipos.length} descrições.</p>
+                <p className="mt-0.5 text-ink-soft">O que não estiver nesta lista sai do plano. Dá para desfazer logo depois.</p>
+                <div className="mt-2.5 flex flex-wrap gap-2.5">
+                  <button type="button" className={btnPrimary} disabled={busy} onClick={() => void save(true)}>Confirmar substituição</button>
+                  <button type="button" className={btnGhost} onClick={() => setConfirm(false)}>Cancelar</button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button type="button" className={btnPrimary} disabled={busy} onClick={() => void save(false)}>Salvar plano</button>
+                <button type="button" className={btnGhost} onClick={() => setConfirm(true)}>Substituir todo o plano</button>
+                <button type="button" className="text-sm font-medium text-ink underline underline-offset-2" onClick={() => { reset(); setMsg(null); }}>Descartar</button>
+              </div>
+            )}
+          </div>
+        )}
+        {msg && (
+          <div className="mt-4 flex flex-wrap items-center gap-3"><div className="min-w-0 flex-1"><Alert tone={msg.ok ? 'info' : 'bad'}>{msg.t}</Alert></div>
+            {undo && msg.ok && <button type="button" className={btnGhost} disabled={busy} onClick={() => void desfazer()}>Desfazer</button>}</div>
+        )}
       </Card>
     </section>
   );

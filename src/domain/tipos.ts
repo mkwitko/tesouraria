@@ -18,7 +18,7 @@ export const tiposCount = (ts: Tipo[]) => ({ contas: new Set(ts.map(t => t[2])).
  */
 export function parseTipos(text: string): { tipos: Tipo[]; ignorados: number } | { error: string } {
   let j: unknown;
-  try { j = JSON.parse(text); } catch { return { error: 'Não é um JSON válido. Cole a resposta completa da API do Real Valor.' }; }
+  try { j = JSON.parse(text); } catch { return { error: 'Não é um JSON válido. Use o arquivo .json exportado do Real Valor, sem cortar o conteúdo.' }; }
   const data = Array.isArray(j) ? j : (j as { data?: unknown })?.data;
   if (!Array.isArray(data)) return { error: 'Formato inesperado: esperava {"success":…,"data":[…]} com a lista de tipos.' };
   const seen = new Set<string>(), tipos: Tipo[] = [];
@@ -31,4 +31,21 @@ export function parseTipos(text: string): { tipos: Tipo[]; ignorados: number } |
   }
   if (!tipos.length) return { error: 'Nenhum tipo válido na lista (cada item precisa de descricao, tipo entrada/saida e plano_conta com classificacao e nome de conta analítica).' };
   return { tipos: tipos.sort((a, b) => a[0].localeCompare(b[0], 'pt-BR') || a[1].localeCompare(b[1])), ignorados };
+}
+
+const keyOf = (t: Tipo) => `${t[1]}|${t[0].toLowerCase()}`;
+/**
+ * Junta a lista nova ao plano em uso: a nova vence por tipo+descrição e nada em uso se perde. Conta o que entra
+ * (contas e descrições novas) e o que muda (descrições que já existiam com outra conta ou outro nome de conta).
+ */
+export function mergeTipos(current: Tipo[], incoming: Tipo[]): { tipos: Tipo[]; contas: number; apelidos: number; atualizados: number } {
+  const m = new Map(current.map(t => [keyOf(t), t]));
+  let apelidos = 0, atualizados = 0;
+  for (const t of incoming) {
+    const o = m.get(keyOf(t));
+    if (!o) apelidos++; else if (o[2] !== t[2] || o[3] !== t[3]) atualizados++;
+    m.set(keyOf(t), t);
+  }
+  const tipos = [...m.values()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR') || a[1].localeCompare(b[1]));
+  return { tipos, contas: tiposCount(tipos).contas - tiposCount(current).contas, apelidos, atualizados };
 }

@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { getMonth, listAccountMap, noteAccountNames, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveAccountCode, saveRule, seedDefaults, setManualCashbox } from './repo';
+import { getMonth, listAccountMap, noteAccountNames, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveAccountCode, saveRealValorTipos, undoRealValorTipos, getRealValorTipos, saveRule, seedDefaults, setManualCashbox } from './repo';
 import { buildMonthSummary } from '../domain/summary';
 import { chartOf, resolveLegacyBundle } from '../domain/accounts';
 import type { Balancete, Expense, Receipt } from '../domain/types';
@@ -222,6 +222,16 @@ describe('repo (emulador)', () => {
     expect((await listReceipts({ month: '2026-10' }))[0].payments).toBeUndefined();
   });
 
+  it('tipos do Real Valor: salvar guarda o anterior e Desfazer volta um passo', async () => {
+    const a: [string, 'entrada' | 'saida', string, string][] = [['Preparo', 'saida', '2.1.1.03.0027', 'Preparo']];
+    const b: typeof a = [['Preparo', 'saida', '2.1.1.03.0027', 'Preparo'], ['Nova', 'entrada', '1.1.1.01.0099', 'Conta Nova']];
+    await saveRealValorTipos(a, []);
+    await saveRealValorTipos(b, a);
+    expect(await getRealValorTipos()).toEqual(b);
+    expect(await undoRealValorTipos()).toEqual(a);
+    expect(await getRealValorTipos()).toEqual(a);
+    await expect(undoRealValorTipos()).rejects.toThrow(); // um passo só
+  });
   it('saveDues remove sócio ausente do arquivo nos meses cobertos e apaga doc vazio', async () => {
     const item = (month: string) => ({ month, charge: 'M', origin: 'Mensalidade', installment: '', cents: 100, paidCents: 0, openCents: 100, status: 'x' });
     const inc = (slugs: string[], months: string[]) => ({ months, members: new Map(slugs.map(s => [s, { name: s, items: months.map(item) }])), totals: { expectedCents: 0, paidCents: 0, openCents: 0 } });

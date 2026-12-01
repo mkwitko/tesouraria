@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { accountKey, autoMatch, chartOf, defaultCode, hasLegacyPending, leafAccounts, legacyEntries, resolveLegacy, resolveLegacyBundle } from './accounts';
 import type { Tipo } from './tipos';
-import { parseTipos } from './tipos';
+import { mergeTipos, parseTipos } from './tipos';
 import type { Balancete, Expense, Receipt } from './types';
 
 const chart = chartOf();
@@ -134,5 +134,20 @@ describe('parseTipos', () => {
     expect('error' in parseTipos('{"data":1}')).toBe(true);
     expect('error' in parseTipos(api([{ ...row, tipo: 'entrada' }]))).toBe(true);
     expect('error' in parseTipos(api([]))).toBe(true);
+  });
+});
+
+describe('mergeTipos', () => {
+  const cur: Tipo[] = [['Preparo', 'saida', '2.1.1.03.0027', 'Preparo'], ['Bazar', 'entrada', '1.1.1.03.0001', 'Bazar']];
+  it('acrescenta, atualiza e não perde o que está em uso', () => {
+    const inc: Tipo[] = [['preparo', 'saida', '2.1.1.03.0099', 'Preparo Novo'], ['Nova', 'entrada', '1.1.1.01.0099', 'Conta Nova']];
+    const m = mergeTipos(cur, inc);
+    expect(m).toMatchObject({ contas: 1, apelidos: 1, atualizados: 1 });
+    expect(m.tipos.map(t => t[0])).toEqual(['Bazar', 'Nova', 'preparo']);
+    expect(m.tipos.find(t => t[0].toLowerCase() === 'preparo')![2]).toBe('2.1.1.03.0099'); // a lista nova vence
+  });
+  it('lista igual não muda nada; substituir é só usar a lista nova', () => {
+    expect(mergeTipos(cur, cur)).toMatchObject({ contas: 0, apelidos: 0, atualizados: 0 });
+    expect(mergeTipos(cur, [cur[0]]).tipos).toHaveLength(2);
   });
 });
