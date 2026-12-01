@@ -73,6 +73,15 @@ dialog.drawer[open] { animation: drawer-in 0.28s cubic-bezier(0.16, 1, 0.3, 1); 
   .rtable td.m-stack::before { display: block; margin-bottom: 0.25rem; }
 }
 
+/* PDF para a ata: A4, uma seção por página */
+@page { size: A4; margin: 14mm; }
+@media print {
+  body { background: #fff; }
+  .pdf-page { width: auto; margin: 0; padding: 0; box-shadow: none; break-after: page; }
+  .pdf-page:last-child { break-after: auto; }
+  .pdf-page tr { break-inside: avoid; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .slide-in, .bar-lift, dialog.drawer[open] { animation: none; }
 }

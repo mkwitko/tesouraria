@@ -10,6 +10,7 @@ import MemberDetail from '../pages/MemberDetail';
 import Members from '../pages/Members';
 import MonthDetail from '../pages/MonthDetail';
 import Presentation from '../pages/Presentation';
+import PresentationPdf from '../pages/PresentationPdf';
 import Presentations from '../pages/Presentations';
 import Projection from '../pages/Projection';
 import Receipts from '../pages/Receipts';
@@ -40,6 +41,7 @@ export function AppRoutes() {
             <Route path="/apresentacoes" element={<Presentations />} />
           </Route>
           <Route path="/apresentacao/:id" element={<Presentation />} />
+          <Route path="/apresentacao/:id/pdf" element={<PresentationPdf />} />
         </Route>
       </Routes>
     </BrowserRouter>

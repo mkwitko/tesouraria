@@ -1,6 +1,6 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { monthLong, monthShort } from '../../components/format';
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { SnapshotBase as S } from '../../domain/types';
 import { brl, legend, C, Slide, tooltipStyle, useReducedMotion, xAxis, yAxis } from './shared';
 
 /** Dois painéis: o saldo em contas tem outra escala e achataria receitas e despesas num eixo único. */

@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { SnapshotBase as S } from '../../domain/types';
 import { legend, C, chartBox, Slide, tooltipStyle, useReducedMotion, valueLabel, xAxis, yAxis } from './shared';
 
 export default function ReceitasDespesas({ s }: { s: S }) {

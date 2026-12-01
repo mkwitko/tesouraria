@@ -1,5 +1,5 @@
 import { monthLong } from '../../components/format';
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { SnapshotBase as S } from '../../domain/types';
 import { Big, brl, C, Slide } from './shared';
 
 export default function Resumo({ s }: { s: S }) {

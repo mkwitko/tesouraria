@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import { num } from '../../components/format';
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { SnapshotBase as S } from '../../domain/types';
 import { Big, C, Slide } from './shared';
 
 const ST = { saudavel: ['Saudável', C.receita, 'var(--color-ok-soft)', CheckCircle2], atencao: ['Atenção', C.warn, 'var(--color-warn-soft)', AlertTriangle], critico: ['Crítico', C.cons, 'var(--color-bad-soft)', XCircle] } as const;

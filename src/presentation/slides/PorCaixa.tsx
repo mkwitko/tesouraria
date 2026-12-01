@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { PresentationSnapshotV1 as S } from '../../domain/types';
 import { legend, brl, C, Slide, tooltipStyle, useReducedMotion, valueLabel, xAxis, yAxis } from './shared';
 
 export default function PorCaixa({ s }: { s: S }) {

@@ -19,8 +19,35 @@ test('login, importa mês, painel mostra total e apresentação chega ao último
   await page.goto('/apresentacoes');
   await page.getByRole('button', { name: 'Gerar apresentação' }).click();
   await page.waitForURL('**/apresentacao/*');
-  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Próximo slide' }).click();
-  await expect(page.getByText('8 / 8')).toBeVisible();
+  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Próximo slide' }).click();
+  await expect(page.getByText('10 / 10')).toBeVisible();
+});
+
+test('apresentação v2: observação na revisão, drill-down de uma saída com fornecedor e volta pelo teclado', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  await page.goto('/apresentacoes');
+  await page.getByLabel('Observação para Despesas Fixas').fill('Aluguel da sede');
+  await expect(page.getByRole('checkbox', { name: /Ocultar nome do fornecedor/ })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Gerar apresentação' }).click();
+  await page.waitForURL('**/apresentacao/*');
+  await expect(page.getByText('1 / 10')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('heading', { name: 'Saídas', exact: true })).toBeVisible();
+  await expect(page.getByText('Aluguel da sede')).toBeVisible();
+  await page.getByRole('button', { name: 'Detalhar Despesas Fixas' }).click();
+  await expect(page.getByRole('heading', { name: 'Despesas Fixas' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Fornecedor Teste' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Saídas', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Detalhar Despesas Fixas' })).toBeFocused();
+  await page.getByRole('link', { name: 'PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Saídas detalhadas' })).toBeVisible();
 });
 
 test('importar: extrato ilegível vira erro do mês e a planilha de Mensalidades mostra o resumo antes de confirmar', async ({ page }) => {

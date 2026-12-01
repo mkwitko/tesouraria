@@ -1,54 +1,130 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MonitorPlay, Presentation as PresentationIcon } from 'lucide-react';
-import { monthLong } from '../components/format';
+import { AlertTriangle, EyeOff, MessageSquareText, MonitorPlay, Presentation as PresentationIcon } from 'lucide-react';
+import { addMonths, dateBR, monthLong } from '../components/format';
+import { Money } from '../components/Money';
 import { Alert, Card, Empty, EmptyState, Loading, MonthSelect, PageHeader, btnGhost, btnPrimary, field } from '../components/ui';
-import { createSnapshot, getHealthSettings, listAliases, listCashboxes, listDuesMonthly, listForecastItems, listMonths, listSnapshots } from '../data/repo';
+import { createSnapshot, getHealthSettings, listAliases, listDuesMonthly, listExpenses, listForecastItems, listMembers, listMonths, listSnapshots } from '../data/repo';
 import { useAsync } from '../data/useAsync';
-import { DEFAULT_SCENARIOS, project } from '../domain/projection';
+import { memberSlug } from '../domain/members';
 import { contributorsCount } from '../domain/memberStats';
-import { buildSnapshot } from '../domain/snapshot';
+import { DEFAULT_SCENARIOS, project } from '../domain/projection';
+import { attentionPoints, buildSnapshot, memberSlugs, reviewExpenses, suggestHidden, type SnapshotInput } from '../domain/snapshot';
+import type { MonthSummary } from '../domain/types';
 
-export default function Presentations() {
-  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), listSnapshots()]));
+/** Lê o que o gerador precisa e monta a entrada (só no navegador do tesoureiro; o snapshot leva só o que buildSnapshot copia). */
+async function loadInput(month: string, months: MonthSummary[]): Promise<SnapshotInput> {
+  const [settings, items, aliases, dues, expenses, members] = await Promise.all([getHealthSettings(), listForecastItems(), listAliases(), listDuesMonthly(), listExpenses(month), listMembers()]);
+  const upTo = months.filter(m => m.month <= month);
+  const prev = months.find(m => m.month === addMonths(month, -1));
+  const projection = Object.fromEntries(DEFAULT_SCENARIOS.map(p => [p.name, project(upTo, items, p, 12)])) as SnapshotInput['projection'];
+  return {
+    month, months, settings, projection, expenses, dues: dues.find(d => d.month === month),
+    contributors: contributorsCount(upTo[upTo.length - 1].memberTotals, aliases), prevContributors: prev ? contributorsCount(prev.memberTotals, aliases) : null,
+    memberSlugs: [...members.map(m => m.slug), ...members.map(m => memberSlug(m.name)), ...Object.keys(aliases)],
+  };
+}
+
+function Review({ month, months }: { month: string; months: MonthSummary[] }) {
   const go = useNavigate();
-  const [pick, setPick] = useState('');
+  const { data: input, error, loading } = useAsync(() => loadInput(month, months), [month]);
+  const [lineNotes, setLineNotes] = useState<Record<string, string>>({});
+  const [hidden, setHidden] = useState<Set<string> | null>(null);
+  const [attention, setAttention] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  if (!input) return <Loading loading={loading} error={error} />;
+  const cur = months.find(m => m.month === month)!;
+  const hid = hidden ?? new Set(suggestHidden(input.expenses.filter(e => e.month === month), cur, input.settings, memberSlugs(input)));
+  const att = attention ?? attentionPoints(input).join('\n');
+  // prévia com todos os nomes ocultos: só para listar as linhas das tabelas
+  const preview = buildSnapshot(input, { notes: '', lineNotes: {}, hidden: input.expenses.map(e => e.number), attention: [] });
+  const exps = reviewExpenses(input).sort((a, b) => a.code.localeCompare(b.code) || a.e.date.localeCompare(b.e.date));
+  const names = new Map([...preview.receitas, ...preview.despesas].map(l => [l.code, l.name]));
+
+  async function generate() {
+    setBusy(true); setErr('');
+    try {
+      const snap = buildSnapshot(input!, { notes, lineNotes, hidden: [...hid], attention: att.split('\n') });
+      go(`/apresentacao/${await createSnapshot(snap)}`);
+    } catch (e) {
+      setErr((e as Error).message.slice(0, 200)); setBusy(false);
+    }
+  }
+  const toggle = (n: string) => { const h = new Set(hid); if (h.has(n)) h.delete(n); else h.add(n); setHidden(h); };
+  const lineRows = (kind: 'receita' | 'despesa') => (kind === 'receita' ? preview.receitas : preview.despesas).map(l => (
+    <li key={l.code} className={`grid gap-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center sm:gap-4 ${l.level <= 4 ? 'font-semibold' : 'sm:pl-4'}`}>
+      <span className="flex justify-between gap-3 text-sm"><span>{l.name}</span><Money cents={l.cents} className="shrink-0" /></span>
+      <input className={`${field} w-full`} maxLength={120} placeholder="Observação (opcional)" aria-label={`Observação para ${l.name}`} value={lineNotes[l.code] ?? ''} onChange={e => setLineNotes({ ...lineNotes, [l.code]: e.target.value })} />
+    </li>
+  ));
+
+  return (
+    <div className="space-y-5">
+      <Alert tone="info"><strong className="font-semibold">Não escreva nomes de pessoas.</strong> A apresentação é mostrada à diretoria e só leva agregados; nomes de sócios em qualquer texto bloqueiam a geração.</Alert>
+      <section aria-labelledby="rev-notas" className="space-y-2">
+        <h3 id="rev-notas" className="flex items-center gap-2 text-base font-semibold"><MessageSquareText aria-hidden className="size-4 text-accent" />Observações por linha</h3>
+        <p className="text-sm text-muted">Aparecem sob a conta nas tabelas, como no demonstrativo (ex.: “Taxas diversas (cartão de crédito)”). Ficam congeladas na apresentação.</p>
+        <div className="grid gap-x-8 lg:grid-cols-2">
+          <div><h4 className="pt-2 text-sm font-semibold text-accent">Entradas</h4><ul className="divide-y divide-line">{lineRows('receita')}</ul></div>
+          <div><h4 className="pt-2 text-sm font-semibold text-ink-soft">Saídas</h4><ul className="divide-y divide-line">{lineRows('despesa')}</ul></div>
+        </div>
+      </section>
+      <section aria-labelledby="rev-forn" className="space-y-2">
+        <h3 id="rev-forn" className="flex items-center gap-2 text-base font-semibold"><EyeOff aria-hidden className="size-4 text-accent" />Fornecedores no detalhe das saídas</h3>
+        <p className="text-sm text-muted">Nome oculto aparece como “Pessoa física”. Adiantamentos e fornecedores com nome de sócio já vêm ocultos; oculte também qualquer pessoa física.</p>
+        {exps.length === 0 ? <p className="text-sm text-muted">Nenhuma despesa com conta no balancete deste mês.</p> : (
+          <div className="max-h-96 overflow-y-auto rounded-xl border border-line">
+            <table className="rtable w-full text-sm">
+              <thead className="sticky top-0 bg-canvas text-left text-muted"><tr><th className="px-3 py-2 font-medium">Data</th><th className="px-3 py-2 font-medium">Conta</th><th className="px-3 py-2 font-medium">Fornecedor</th><th className="px-3 py-2 text-right font-medium">Valor</th><th className="px-3 py-2 font-medium">Ocultar nome</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {exps.map(({ e, code, advance }) => (
+                  <tr key={e.number}>
+                    <td data-label="Data" className="whitespace-nowrap px-3 py-2">{dateBR(e.date)}</td>
+                    <td data-label="Conta" className="px-3 py-2">{names.get(code) ?? code}</td>
+                    <td data-label="Fornecedor" className={`px-3 py-2 ${hid.has(e.number) || advance ? 'text-muted line-through' : ''}`}>{e.supplier || '—'}</td>
+                    <td data-label="Valor" className="px-3 py-2 text-right"><Money cents={e.cents} /></td>
+                    <td data-label="Ocultar nome" className="px-3 py-2">
+                      <input type="checkbox" className="size-5" checked={advance || hid.has(e.number)} disabled={advance} onChange={() => toggle(e.number)} aria-label={`Ocultar nome do fornecedor da despesa de ${dateBR(e.date)}${advance ? ' (adiantamento: sempre oculto)' : ''}`} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="rev-atencao" className="space-y-2">
+        <h3 id="rev-atencao" className="flex items-center gap-2 text-base font-semibold"><AlertTriangle aria-hidden className="size-4 text-warn" />Pontos de atenção</h3>
+        <p id="rev-atencao-nota" className="text-sm text-muted">Gerados por regras (reserva, despesa acima do dobro da média, queda de contribuintes, mês prévio, repasse com saldo). Um por linha; edite à vontade.</p>
+        <textarea aria-labelledby="rev-atencao" aria-describedby="rev-atencao-nota" className={`${field} block min-h-32 w-full`} value={att} onChange={e => setAttention(e.target.value)} />
+      </section>
+      <label className="block text-sm font-medium">Próximos passos (texto do último slide)
+        <textarea className={`${field} mt-1.5 block min-h-24 w-full`} value={notes} onChange={e => setNotes(e.target.value)} />
+      </label>
+      {err && <Alert tone="bad">{err}</Alert>}
+      <button className={btnPrimary} disabled={busy} onClick={generate}>{busy ? 'Gerando…' : 'Gerar apresentação'}</button>
+    </div>
+  );
+}
+
+export default function Presentations() {
+  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), listSnapshots()]));
+  const [pick, setPick] = useState('');
   if (!data) return <><PageHeader title="Apresentações" /><Loading loading={loading} error={error} /></>;
   const [months, snaps] = data;
   if (!months.length) return <><PageHeader title="Apresentações" /><Empty /></>;
   const month = pick || months[months.length - 1].month;
 
-  async function generate() {
-    setBusy(true); setErr('');
-    try {
-      const [settings, boxes, items, aliases, dues] = await Promise.all([getHealthSettings(), listCashboxes(), listForecastItems(), listAliases(), listDuesMonthly()]);
-      const upTo = months.filter(m => m.month <= month);
-      const cur = upTo[upTo.length - 1];
-      const count = contributorsCount(cur.memberTotals, aliases);
-      const projection = Object.fromEntries(DEFAULT_SCENARIOS.map(p => [p.name, project(upTo, items, p, 12)])) as Parameters<typeof buildSnapshot>[3];
-      const id = await createSnapshot(buildSnapshot(month, months, settings, projection, notes.trim(), count, boxes, undefined, dues.find(d => d.month === month)));
-      go(`/apresentacao/${id}`);
-    } catch (e) {
-      setErr((e as Error).message.slice(0, 160)); setBusy(false);
-    }
-  }
-
   return (
     <>
-      <PageHeader title="Apresentações" sub="Cada apresentação é congelada na hora da geração: só agregados, sem nomes de sócios ou fornecedores." />
+      <PageHeader title="Apresentações" sub="Cada apresentação é congelada na hora da geração: só agregados, sem nomes de sócios." />
       <div className="space-y-4">
-        <Card icon={PresentationIcon} title="Gerar apresentação" note="Oito slides em tela cheia: resumo, receitas × despesas, caixas, categorias, evolução, saúde, projeção e próximos passos.">
+        <Card icon={PresentationIcon} title="Revisar e gerar" note="Dez slides: resumo, entradas, saídas (com detalhe por conta), repasses, comparações, evolução, saúde, projeção, pontos de atenção e próximos passos.">
           <div className="space-y-5">
-            <MonthSelect months={months.map(m => m.month)} value={month} onChange={setPick} />
-            <Alert tone="info"><strong className="font-semibold">Não escreva nomes de pessoas.</strong> A apresentação é mostrada à diretoria e só leva agregados.</Alert>
-            <label className="block text-sm font-medium">Próximos passos (texto do último slide)
-              <textarea className={`${field} mt-1.5 block min-h-28 w-full`} value={notes} onChange={e => setNotes(e.target.value)} />
-            </label>
-            {err && <Alert tone="bad">{err}</Alert>}
-            <button className={btnPrimary} disabled={busy} onClick={generate}>{busy ? 'Gerando…' : 'Gerar apresentação'}</button>
+            <MonthSelect months={months.map(m => m.month)} value={month} onChange={setPick} preliminary={months.filter(m => m.balancete.preliminary).map(m => m.month)} />
+            <Review key={month} month={month} months={months} />
           </div>
         </Card>
         <Card icon={MonitorPlay} title="Geradas" note="Cada apresentação fica congelada como foi gerada.">
@@ -58,7 +134,15 @@ export default function Presentations() {
             </EmptyState>
           ) : (
             <ul className="divide-y divide-line text-sm">
-              {snaps.map(s => <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span><span className="font-semibold">{monthLong(s.month)}</span> <span className="block text-muted sm:inline">· gerada em {new Date(s.createdAt).toLocaleString('pt-BR')}</span></span><Link className={btnGhost} to={`/apresentacao/${s.id}`}><MonitorPlay aria-hidden className="size-4" />Apresentar</Link></li>)}
+              {snaps.map(s => (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span><span className="font-semibold">{monthLong(s.month)}</span> <span className="block text-muted sm:inline">· gerada em {new Date(s.createdAt).toLocaleString('pt-BR')}</span></span>
+                  <span className="flex flex-wrap gap-2">
+                    {s.version === 2 && <Link className={btnGhost} to={`/apresentacao/${s.id}/pdf`}>PDF</Link>}
+                    <Link className={btnGhost} to={`/apresentacao/${s.id}`}><MonitorPlay aria-hidden className="size-4" />Apresentar</Link>
+                  </span>
+                </li>
+              ))}
             </ul>
           )}
         </Card>

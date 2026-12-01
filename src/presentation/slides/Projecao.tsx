@@ -1,6 +1,6 @@
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { monthLong, monthShort } from '../../components/format';
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { SnapshotBase as S } from '../../domain/types';
 import { brl, C, chartBox, Slide, tooltipStyle, useReducedMotion, xAxis, yAxis } from './shared';
 
 /** Projeção no cenário base, com a meta de reserva tracejada (quando o snapshot a traz). */

@@ -1,6 +1,6 @@
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { tickBRL } from '../../components/format';
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { PresentationSnapshotV1 as S } from '../../domain/types';
 import { axis, C, Slide, tooltipStyle, useReducedMotion, valueLabel } from './shared';
 
 export default function Categorias({ s }: { s: S }) {

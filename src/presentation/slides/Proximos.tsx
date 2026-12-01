@@ -1,4 +1,4 @@
-import type { PresentationSnapshot as S } from '../../domain/types';
+import type { SnapshotBase as S } from '../../domain/types';
 import { Slide } from './shared';
 
 export default function Proximos({ s }: { s: S }) {
