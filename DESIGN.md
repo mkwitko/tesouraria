@@ -369,6 +369,15 @@ Pale Mint gradient bars; the selected month lifts into a deep green gradient (op
 - **Year over year**: a plain 4-column table (not row cards) that fits 390px, month abbreviated on phones.
 - **Average by month of year**: Pale Mint bars for receita, pale amber for despesa, (radius 8) with an Ink min–max whisker drawn by a custom bar shape (recharts' ErrorBar rendered without stroke); dark tooltip gives média, mínimo, máximo and how many years. Ranked lists "Meses que mais/menos gastam (arrecadam)" under it.
 
+### Apresentação mensal v2 (snapshot `version: 2`)
+- **Ten slides**: Resumo (previous × current month table like the old Canva demonstrativo: saldo anterior, entradas, saídas, resultado, one row per account, total em contas; contribuintes and mensalidades below), Entradas, Saídas, Repasses, Comparações, Evolução, Saúde, Projeção, Pontos de atenção, Próximos passos. The per-caixa slide is gone from v2 (caixas stay in the system); v1 snapshots keep their original eight slides.
+- **Category tables**: full chart-of-accounts table without repasses; level-4 rows bold on Canvas with 2px Hairline Strong, level-5 rows indented 2.2vw; per-line note in Ink Soft at 0.8em under the name; columns previous month, month, Variação (deltaTone colours, "—" when equal); 4px Ink rule above the total. Row text clamp(1.1rem, 1.5vw, 1.9rem) (about 29px at 1920), tight leading so about 13 rows fit 1080p.
+- **Drill-down**: each account name is a button (chevron, hover Deep Ledger Green). The detail replaces the slide: figure row (month at 4.5rem, previous month and same month last year in Ink Soft) with a pill "Voltar" at the right, then a 12-month line (green for receitas, Ink for despesas) beside subaccounts and, for saídas only, the expense list (dd/mm, fornecedor or "Pessoa física" in Ink Soft, valor). Escape, Backspace or ← go back and focus returns to the row that opened it; slide arrows are disabled while drilled.
+- **Repasses**: pairs side by side (Entrou, Saiu, Saldo); a non-zero saldo is Warn amber with a line warning icon.
+- **Pontos de atenção**: amber AlertTriangle bullets at clamp(1.4rem, 2.3vw, 2.9rem); empty state is a green CheckCircle2 sentence.
+- **Revisar e gerar** (`/apresentacoes`): a note input beside each account (two columns), supplier table with "Ocultar nome" checkboxes (advances locked hidden; suppliers matching a member name pre-hidden), editable attention points (one per line), próximos passos. A member name in any free text or visible supplier blocks generation with a bad Alert.
+- **PDF para a ata** (`/apresentacao/:id/pdf`): A4 document pages (210mm, 16mm padding, 10.5pt, hairline tables, 2px Ink rule under each page title), one section per page via `@page` and `.pdf-page { break-after: page }`; toolbar hidden in print. Tables only, no charts; same privacy as the slides.
+
 ## Do's and Don'ts
 
 ### Do:
