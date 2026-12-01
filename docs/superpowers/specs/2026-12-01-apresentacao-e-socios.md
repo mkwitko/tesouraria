@@ -24,3 +24,12 @@ Privacidade: tudo isso é admin-only; nada entra em snapshot além do que a Part
 
 ## Restrições
 Centavos inteiros; sem alterar regras financeiras existentes; pt-BR; DESIGN.md; impeccable ≥ 36/40 por tela; revisão de código antes de publicar.
+
+## Parte C — Simulador de cenários e sazonalidade (sistema, admin)
+Pedido do usuário (2026-12-01): "se mantivermos a receita e os gastos como estão hoje, como estaremos em 1 ano; se diminuirmos 10% o custo em alimentação, como estaremos; com o histórico, quais meses se gasta mais, variação de receita em períodos do ano".
+- **Base "como está hoje"**: cada categoria do plano de contas projetada pelo seu histórico (média dos últimos 12 meses; com ≥ 24 meses, fator sazonal por mês do ano), repasses neutros, saldo inicial = saldo em contas do último mês fechado.
+- **Ajustes por categoria**: o usuário cria um cenário com ajustes em % ou R$/mês por categoria de receita ou despesa (ex. Alimentação −10%), com mês de início e fim opcionais, e itens pontuais (entrada/saída única). Vários cenários nomeados, salvos (`scenarios/{id}`), comparáveis lado a lado com a base.
+- **Resultado** (12 meses, horizonte ajustável 6–36): saldo mês a mês, receita e despesa própria, superávit, meses de reserva e status de saúde por mês (fórmulas existentes de saúde), mês em que a meta é atingida ou perdida, diferença vs base em R$ e meses de reserva.
+- **Sazonalidade** (histórico): mapa de calor mês × ano por total e por categoria (receita e despesa), ranking dos meses que mais gastam/arrecadam, média por mês do ano com faixa min–máx, variação ano contra ano, categorias com maior variação.
+- Integra a Projeção existente (os 3 cenários atuais continuam) e o cenário de mensalidades da Parte B; não altera as fórmulas de saúde nem os snapshots.
+Ordem: B → C → A.
