@@ -1,6 +1,6 @@
-import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, XCircle } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { deltaText, deltaTone, monthLong, monthShort } from '../../components/format';
+import { deltaTone, monthLong, monthShort, num as fmtNum } from '../../components/format';
 import { AGRUPADAS } from '../../domain/snapshot';
 import type { Cents, PresentationSnapshotV2 as S } from '../../domain/types';
 import { brl, C, Slide, tooltipStyle, useReducedMotion, xAxis, yAxis } from './shared';
@@ -17,19 +17,27 @@ export const tableTotal = (s: S, kind: Kind) => (kind === 'receita' ? s.summary.
 /** Mês da coluna, com "(prévio)" quando o balancete ainda não fechou. */
 export const colLabel = (c: { month: string; preliminary?: true }) => `${monthShort(c.month)}${c.preliminary ? ' (prévio)' : ''}`;
 const SUPRIMIDO = 'suprimido';
-/** Valor ou, se nulo, "suprimido" (menos de 5 contribuintes) no mês atual e "—" nas comparações. */
-function Val({ c, current }: { c: Cents | null; current?: boolean }) {
-  if (c !== null) return <>{brl(c)}</>;
-  return current ? <span className="text-[0.8em] font-medium text-ink-soft">{SUPRIMIDO}</span> : <span className="text-ink-soft">—</span>;
+/** Valor; nulo com o mês importado = "suprimido" (menos de 5 contribuintes); nulo sem o mês = "—" (sem dado). */
+function Val({ c, exists = true }: { c: Cents | null; exists?: boolean }) {
+  if (c !== null) return <>{minus(c)}</>;
+  return exists ? <span className="text-[0.8em] font-medium text-ink-soft">{SUPRIMIDO}</span> : <span className="text-ink-soft">—</span>;
 }
 const minus = (c: Cents) => brl(c).replace('-', '−');
 
+/** Variação com uma regra só: "+R$ 18,00 (+2%)"; sem o % quando o anterior é zero. */
+export function deltaLabel(cur: Cents, prev: Cents): string | null {
+  const d = cur - prev;
+  if (d === 0) return null;
+  const sign = d > 0 ? '+' : '−';
+  return `${sign}${brl(Math.abs(d))}${prev !== 0 ? `\u00a0(${sign}${fmtNum(Math.abs((d / Math.abs(prev)) * 100))}%)` : ''}`;
+}
 function Delta({ kind, cur, prev }: { kind: Kind; cur: Cents | null; prev: Cents | null }) {
-  const d = prev === null || cur === null ? null : deltaText(cur, prev);
+  const d = prev === null || cur === null ? null : deltaLabel(cur, prev);
   if (!d) return <span className="text-ink-soft">—</span>;
   const tone = deltaTone(kind, (cur ?? 0) - (prev ?? 0));
-  return <span className="font-semibold" style={{ color: tone === 'bad' ? C.cons : C.receita }}>{d.text}</span>;
+  return <span className="font-semibold" style={{ color: tone === 'bad' ? C.cons : C.receita }}>{d}</span>;
 }
+const STATUS = { saudavel: ['Saudável', C.receita, CheckCircle2], atencao: ['Atenção', C.warn, AlertTriangle], critico: ['Crítico', C.cons, XCircle] } as const;
 
 /** Resumo como no demonstrativo antigo: mês anterior × mês, do saldo anterior ao total em contas. */
 export function ResumoV2({ s }: { s: S }) {
@@ -53,6 +61,7 @@ export function ResumoV2({ s }: { s: S }) {
           ))}
         </tbody>
       </table>
+      <Verdict s={s} />
       <p className="flex flex-wrap gap-x-10 gap-y-2 text-[clamp(1.25rem,1.9vw,2.25rem)] font-semibold text-ink">
         {s.contributorsCount !== null && <span>{s.contributorsCount} contribuintes no mês</span>}
         {s.dues && <span>Mensalidades: <span style={{ color: C.receita }}>{s.dues.rate.toLocaleString('pt-BR')}% recebido</span> · {brl(s.dues.openCents)} em aberto</span>}
@@ -61,11 +70,24 @@ export function ResumoV2({ s }: { s: S }) {
   );
 }
 
+/** Veredito de saúde logo no primeiro slide: status, superávit próprio e reserva em meses. */
+function Verdict({ s }: { s: S }) {
+  const [label, color, Icon] = STATUS[s.health.status], r = s.health.reserveMonths;
+  return (
+    <p className="flex flex-wrap items-center gap-x-8 gap-y-3 text-[clamp(1.25rem,1.9vw,2.25rem)] font-semibold text-ink">
+      <span className="inline-flex items-center gap-3 rounded-full border-2 px-5 py-1 font-bold" style={{ color, borderColor: color }}><Icon aria-hidden className="size-[1em]" strokeWidth={2.25} />{label}</span>
+      <span>Superávit próprio <span className="tabular-nums" style={{ color: s.summary.surplusCents >= 0 ? C.receita : C.cons }}>{minus(s.summary.surplusCents)}</span></span>
+      <span>Reserva de {r === null ? '—' : `${fmtNum(r)}\u00a0meses`} <span className="text-ink-soft">(meta {fmtNum(s.health.goalMonths)})</span></span>
+    </p>
+  );
+}
+
 /** Tabela completa de entradas ou saídas próprias (sem repasses); cada conta abre o detalhe. */
 export function Tabela({ s, kind, open }: { s: S; kind: Kind; open: Open }) {
   const ls = kind === 'receita' ? s.receitas : s.despesas;
   const prevCol = s.resumo.prev, prevMonth = prevCol?.month;
-  const suppressed = ls.some(l => l.cents === null || (l.prevCents === null && !!prevMonth));
+  const suppressed = kind === 'receita' && (ls.some(l => l.code === AGRUPADAS) || ls.some(l => l.cents === null || (l.prevCents === null && !!prevMonth)));
+  const prevTotal = kind === 'receita' ? (s.compare.prev?.ownReceitaCents ?? null) : ls.filter(l => l.level === 4).reduce((t, l) => t + (l.prevCents ?? 0), 0);
   return (
     <Slide title={kind === 'receita' ? 'Entradas' : 'Saídas'} sub={`Sem repasses · ${monthLong(s.month)} · toque numa conta para detalhar`}>
       {ls.length === 0 ? <p className="text-[clamp(1.5rem,2.2vw,2.5rem)] font-medium text-ink-soft">Sem lançamentos neste mês.</p> : (
@@ -73,12 +95,12 @@ export function Tabela({ s, kind, open }: { s: S; kind: Kind; open: Open }) {
           <thead><tr><th scope="col" className={th}>Conta</th>{prevCol && <th scope="col" className={`${th} text-right`}>{colLabel(prevCol)}</th>}<th scope="col" className={`${th} text-right`}>{monthShort(s.month)}</th><th scope="col" className={`${th} text-right`}>Variação</th></tr></thead>
           <tbody>
             {ls.map(l => {
-              const top = l.level <= 4, agg = l.code === AGRUPADAS;
+              const agg = l.code === AGRUPADAS, top = l.level <= 4 && !agg, still = agg || l.cents === null; // sem detalhe
               const label = <span className="min-w-0"><span className="block">{l.name}</span>{l.note && <span className="block text-[0.8em] font-medium text-ink-soft">{l.note}</span>}</span>;
               return (
                 <tr key={l.code} className={`border-t-2 ${top ? 'border-line-strong bg-canvas font-bold' : 'border-line font-medium'}`}>
                   <th scope="row" className="py-[0.6vh] pr-4 text-left font-[inherit]">
-                    {agg ? label : (
+                    {still ? <span className={`block ${top ? '' : 'pl-[2.2vw]'}`}>{label}</span> : (
                       <button type="button" data-open={l.code} onClick={() => open(kind, l.code)} className={`group flex w-full items-center gap-3 rounded-lg text-left hover:text-accent ${top ? '' : 'pl-[2.2vw]'}`} aria-label={`Detalhar ${l.name}`}>
                         {label}
                         <ChevronRight aria-hidden className="ml-auto size-[1em] shrink-0 text-ink-soft group-hover:text-accent" />
@@ -86,22 +108,24 @@ export function Tabela({ s, kind, open }: { s: S; kind: Kind; open: Open }) {
                     )}
                   </th>
                   {prevMonth && <td className={`${num} py-[0.6vh] pl-4 text-ink-soft`}><Val c={l.prevCents} /></td>}
-                  <td className={`${num} py-[0.6vh] pl-4`}><Val c={l.cents} current /></td>
+                  <td className={`${num} py-[0.6vh] pl-4`}><Val c={l.cents} /></td>
                   <td className={`${num} py-[0.6vh] pl-4`}><Delta kind={kind} cur={l.cents} prev={l.prevCents} /></td>
                 </tr>
               );
             })}
-            <tr className="border-t-4 border-ink font-bold"><th scope="row" className="py-[1vh] text-left">Total {kind === 'receita' ? 'de entradas' : 'de saídas'}</th>{prevMonth && <td />}<td className={`${num} py-[1vh] pl-4`}>{brl(tableTotal(s, kind))}</td><td /></tr>
+            <tr className="border-t-4 border-ink font-bold"><th scope="row" className="py-[1vh] text-left">Total {kind === 'receita' ? 'de entradas' : 'de saídas'}</th>{prevMonth && <td className={`${num} py-[1vh] pl-4 text-ink-soft`}><Val c={prevTotal} /></td>}<td className={`${num} py-[1vh] pl-4`}>{brl(tableTotal(s, kind))}</td><td className={`${num} py-[1vh] pl-4`}><Delta kind={kind} cur={tableTotal(s, kind)} prev={prevTotal} /></td></tr>
           </tbody>
         </table>
       )}
-      {suppressed && kind === 'receita' && <p className="text-[clamp(1rem,1.3vw,1.6rem)] font-medium text-ink-soft">Suprimido: conta com menos de 5 contribuintes no mês (somada em “agrupadas”); — sem dado.</p>}
+      {suppressed && <p className="text-[clamp(1rem,1.3vw,1.6rem)] font-medium text-ink-soft">Contribuições de menos de 5 sócios não aparecem por conta: estão somadas em “agrupadas”. “suprimido” = menos de 5 contribuintes no mês.</p>}
     </Slide>
   );
 }
 
 export function Repasses({ s }: { s: S }) {
-  const net = (r: S['repasses'][number]) => r.receitaCents - r.despesaCents;
+  const net = (r: S['repasses'][number]) => (r.receitaCents === null || r.despesaCents === null ? null : r.receitaCents - r.despesaCents);
+  const sum = (k: 'receitaCents' | 'despesaCents') => (s.repasses.some(r => r[k] === null) ? null : s.repasses.reduce((t, r) => t + r[k]!, 0));
+  const tr = sum('receitaCents'), td = sum('despesaCents');
   return (
     <Slide title="Repasses" sub="Entram e saem: não contam como receita nem despesa própria">
       <p className="flex flex-wrap gap-x-10 gap-y-2 text-[clamp(1.25rem,1.9vw,2.25rem)] font-semibold">
@@ -115,14 +139,14 @@ export function Repasses({ s }: { s: S }) {
             {s.repasses.map(r => (
               <tr key={r.name} className="border-t-2 border-line font-medium">
                 <th scope="row" className="py-[1vh] pr-4 text-left font-[inherit]">{r.name}</th>
-                <td className={`${num} py-[1vh] pl-4`}>{brl(r.receitaCents)}</td><td className={`${num} py-[1vh] pl-4`}>{brl(r.despesaCents)}</td>
-                <td className={`${num} py-[1vh] pl-4 font-bold`} style={{ color: net(r) === 0 ? C.text : C.warn }}>{minus(net(r))}{net(r) !== 0 && <AlertTriangle aria-label="saldo diferente de zero" className="ml-2 inline size-[0.9em] align-[-0.1em]" />}</td>
+                <td className={`${num} py-[1vh] pl-4`}><Val c={r.receitaCents} /></td><td className={`${num} py-[1vh] pl-4`}><Val c={r.despesaCents} /></td>
+                <td className={`${num} py-[1vh] pl-4 font-bold`} style={{ color: !net(r) ? C.text : C.warn }}><Val c={net(r)} />{!!net(r) && <AlertTriangle aria-label="saldo diferente de zero" className="ml-2 inline size-[0.9em] align-[-0.1em]" />}</td>
               </tr>
             ))}
             <tr className="border-t-4 border-ink font-bold">
               <th scope="row" className="py-[1vh] text-left">Total</th>
-              {(['receitaCents', 'despesaCents'] as const).map(k => <td key={k} className={`${num} py-[1vh] pl-4`}>{brl(s.repasses.reduce((t, r) => t + r[k], 0))}</td>)}
-              <td className={`${num} py-[1vh] pl-4`}>{minus(s.repasses.reduce((t, r) => t + net(r), 0))}</td>
+              <td className={`${num} py-[1vh] pl-4`}><Val c={tr} /></td><td className={`${num} py-[1vh] pl-4`}><Val c={td} /></td>
+              <td className={`${num} py-[1vh] pl-4`}><Val c={tr === null || td === null ? null : tr - td} /></td>
             </tr>
           </tbody>
         </table>
@@ -142,8 +166,8 @@ export function Comparacoes({ s }: { s: S }) {
           {rows.map(([label, k, kind]) => (
             <tr key={k} className="border-t-2 border-line font-medium">
               <th scope="row" className="py-[1.4vh] pr-4 text-left font-bold">{label}</th>
-              {cols.map(c => <td key={c.month} className={`${num} py-[1.4vh] pl-4 ${c === s.compare.cur ? 'font-bold text-ink' : 'text-ink-soft'}`}>{minus(c[k] as number)}</td>)}
-              {s.compare.prev && <td className={`${num} py-[1.4vh] pl-4`}><Delta kind={kind} cur={s.compare.cur[k] as number} prev={s.compare.prev[k] as number} /></td>}
+              {cols.map(c => <td key={c.month} className={`${num} py-[1.4vh] pl-4 ${c === s.compare.cur ? 'font-bold text-ink' : 'text-ink-soft'}`}><Val c={c[k] as Cents | null} /></td>)}
+              {s.compare.prev && <td className={`${num} py-[1.4vh] pl-4`}><Delta kind={kind} cur={s.compare.cur[k] as Cents | null} prev={s.compare.prev[k] as Cents | null} /></td>}
             </tr>
           ))}
         </tbody>
@@ -162,7 +186,7 @@ export function Atencao({ s }: { s: S }) {
         <ul className="flex max-w-[80rem] flex-col gap-[2.2vh]">
           {s.attention.map((a, i) => (
             <li key={i} className="flex items-start gap-5 text-[clamp(1.4rem,2.3vw,2.9rem)] font-medium leading-snug text-ink">
-              <AlertTriangle aria-hidden className="mt-[0.15em] size-[1em] shrink-0" style={{ color: C.warn }} strokeWidth={2.25} />{a}
+              <AlertTriangle aria-hidden className="mt-[0.15em] size-[1em] shrink-0" style={{ color: C.warn }} strokeWidth={2.25} />{a.replace(/R\$ /g, 'R$\u00a0')}
             </li>
           ))}
         </ul>
@@ -189,7 +213,7 @@ export function Drill({ s, kind, code, open, back }: { s: S; kind: Kind; code: s
       <div className="flex flex-wrap items-end justify-between gap-6">
         <dl className="flex flex-wrap items-end gap-x-12 gap-y-3">
           {figs.map(([label, v], i) => (
-            <div key={label}><dt className="text-[clamp(1rem,1.3vw,1.6rem)] font-semibold text-ink-soft">{label}</dt><dd className={`whitespace-nowrap font-bold leading-none tabular-nums ${i === 0 ? 'text-[clamp(2rem,3.6vw,4.5rem)] text-ink' : 'text-[clamp(1.4rem,2.2vw,2.75rem)] text-ink-soft'}`}>{v === null ? (i === 0 ? SUPRIMIDO : '—') : brl(v)}</dd></div>
+            <div key={label}><dt className="text-[clamp(1rem,1.3vw,1.6rem)] font-semibold text-ink-soft">{label}</dt><dd className={`whitespace-nowrap font-bold leading-none tabular-nums ${i === 0 ? 'text-[clamp(2rem,3.6vw,4.5rem)] text-ink' : 'text-[clamp(1.4rem,2.2vw,2.75rem)] text-ink-soft'}`}>{v === null ? SUPRIMIDO : minus(v)}</dd></div>
           ))}
         </dl>
         <button type="button" onClick={back} className="inline-flex items-center gap-3 rounded-full border-2 border-line-strong px-6 py-2 text-[clamp(1.1rem,1.5vw,1.9rem)] font-semibold text-ink hover:border-accent hover:text-accent" data-drill-back>
@@ -219,8 +243,8 @@ export function Drill({ s, kind, code, open, back }: { s: S; kind: Kind; code: s
               <caption className="pb-2 text-left text-[clamp(1.1rem,1.6vw,2rem)] font-bold">Subcontas</caption>
               <tbody>{kids.map(k => (
                 <tr key={k.code} className="border-t-2 border-line font-medium">
-                  <th scope="row" className="py-[0.8vh] text-left font-[inherit]"><button type="button" data-open={k.code} onClick={() => open(kind, k.code)} className="group flex w-full items-center gap-3 rounded-lg text-left hover:text-accent" aria-label={`Detalhar ${k.name}`}>{k.name}<ChevronRight aria-hidden className="ml-auto size-[1em] text-ink-soft group-hover:text-accent" /></button></th>
-                  <td className={`${num} py-[0.8vh] pl-4`}><Val c={k.cents} current /></td>
+                  <th scope="row" className="py-[0.8vh] text-left font-[inherit]">{k.code === AGRUPADAS || k.cents === null ? k.name : <button type="button" data-open={k.code} onClick={() => open(kind, k.code)} className="group flex w-full items-center gap-3 rounded-lg text-left hover:text-accent" aria-label={`Detalhar ${k.name}`}>{k.name}<ChevronRight aria-hidden className="ml-auto size-[1em] text-ink-soft group-hover:text-accent" /></button>}</th>
+                  <td className={`${num} py-[0.8vh] pl-4`}><Val c={k.cents} /></td>
                 </tr>
               ))}</tbody>
             </table>

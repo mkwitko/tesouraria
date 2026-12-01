@@ -35,11 +35,21 @@ export default function Presentation() {
   const { id = '' } = useParams();
   const go = useNavigate();
   const { data: s, error, loading } = useAsync(() => getSnapshot(id), [id]);
+  if (!s) {
+    return <div className="grid min-h-screen place-items-center bg-white p-6 text-center text-xl text-ink">
+      {loading ? <p role="status">Carregando…</p> : <p role="alert">{error ? `Erro: ${error}` : 'Apresentação não encontrada.'} <Link to="/apresentacoes" className="underline">Voltar</Link></p>}
+    </div>;
+  }
+  return <Deck s={s} id={id} onExit={() => go('/apresentacoes')} />;
+}
+
+/** Os slides em tela cheia. `preview`: rascunho em memória (Revisar → Ver prévia), sem id, nada gravado. */
+export function Deck({ s, id, onExit, preview = false }: { s: PresentationSnapshot; id?: string; onExit: () => void; preview?: boolean }) {
   const [i, setI] = useState(0);
   const [drill, setDrill] = useState<Step[]>([]);
   const touch = useRef<number | null>(null);
   const main = useRef<HTMLElement>(null);
-  const slides = useMemo(() => (s ? slidesOf(s) : []), [s]); // identidade estável: o slide não remonta a cada render
+  const slides = useMemo(() => slidesOf(s), [s]); // identidade estável: o slide não remonta a cada render
   const count = Math.max(1, slides.length);
   const last = count - 1;
   const step = useCallback((d: number) => setI(v => Math.max(0, Math.min(last, v + d))), [last]);
@@ -67,12 +77,12 @@ export default function Presentation() {
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
       else if (e.key === 'Home') setI(0);
       else if (e.key === 'End') setI(last);
-      else if (e.key === 'Escape') { if (!document.fullscreenElement) go('/apresentacoes'); }
+      else if (e.key === 'Escape') { if (!document.fullscreenElement) onExit(); }
       else if (e.key === 'f' || e.key === 'F') fullscreen();
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [step, last, go, drill.length, back]);
+  }, [step, last, onExit, drill.length, back]);
 
   const onEnd = (e: TouchEvent) => {
     const dx = e.changedTouches[0].clientX - (touch.current ?? e.changedTouches[0].clientX);
@@ -80,15 +90,10 @@ export default function Presentation() {
     if (Math.abs(dx) > 50 && !drill.length) step(dx < 0 ? 1 : -1);
   };
 
-  if (!s) {
-    return <div className="grid min-h-screen place-items-center bg-white p-6 text-center text-xl text-ink">
-      {loading ? <p role="status">Carregando…</p> : <p role="alert">{error ? `Erro: ${error}` : 'Apresentação não encontrada.'} <Link to="/apresentacoes" className="underline">Voltar</Link></p>}
-    </div>;
-  }
   const [name, Cur] = slides[i];
   const top = drill[drill.length - 1];
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-white text-ink" onTouchStart={e => { touch.current = e.touches[0].clientX; }} onTouchEnd={onEnd}>
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-white text-ink" onTouchStart={e => { touch.current = e.touches[0].clientX; }} onTouchEnd={onEnd}>
       <div className="h-2 w-full bg-line" role="progressbar" aria-label="Progresso da apresentação" aria-valuemin={1} aria-valuemax={count} aria-valuenow={i + 1}>
         <div className="h-full bg-accent transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${((i + 1) / count) * 100}%` }} />
       </div>
@@ -97,8 +102,9 @@ export default function Presentation() {
       </main>
       <footer className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-10">
         <span className="flex items-center gap-5">
-          <Link to="/apresentacoes" className="rounded text-base font-medium text-ink underline">Sair</Link>
-          {s.version === 2 && <Link to={`/apresentacao/${id}/pdf`} className="hidden items-center gap-2 rounded text-base font-medium text-ink underline sm:inline-flex"><FileDown aria-hidden className="size-4" />PDF</Link>}
+          <button type="button" onClick={onExit} className="rounded text-base font-medium text-ink underline">{preview ? 'Fechar prévia' : 'Sair'}</button>
+          {preview && <span className="rounded-full bg-warn-soft px-3 py-1 text-sm font-semibold text-warn">Prévia: não gravada</span>}
+          {s.version === 2 && id && <Link to={`/apresentacao/${id}/pdf`} className="hidden items-center gap-2 rounded text-base font-medium text-ink underline sm:inline-flex"><FileDown aria-hidden className="size-4" />PDF</Link>}
         </span>
         <div className="flex items-center gap-3 sm:gap-5">
           <button className={nav} onClick={() => step(-1)} disabled={i === 0 || !!top} aria-label="Slide anterior"><ChevronLeft aria-hidden className="size-7" /></button>

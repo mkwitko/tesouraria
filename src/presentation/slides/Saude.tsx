@@ -18,7 +18,8 @@ export default function Saude({ s }: { s: S }) {
           <span className="inline-flex w-fit items-center gap-4 rounded-full border-2 px-9 py-3 text-[clamp(1.75rem,3.4vw,4rem)] font-bold" style={{ background: soft, color, borderColor: color }}><Icon aria-hidden className="size-[1em]" strokeWidth={2.25} />{label}</span>
           <Big label="Superávit próprio" cents={s.summary.surplusCents} tone={s.summary.surplusCents >= 0 ? C.receita : C.cons} />
         </div>
-        <div className="flex flex-col justify-between rounded-3xl bg-[linear-gradient(160deg,var(--color-accent),var(--color-accent-strong))] p-6 text-white lg:p-9">
+        {/* o campo verde só quando a meta foi atingida; abaixo dela, âmbar (a cor de "bom" não pode dizer "abaixo da meta") */}
+        <div className={`flex flex-col justify-between rounded-3xl p-6 text-white lg:p-9 ${below ? 'bg-[linear-gradient(160deg,var(--color-warn),#78350f)]' : 'bg-[linear-gradient(160deg,var(--color-accent),var(--color-accent-strong))]'}`}>
           <p className="text-[clamp(1.1rem,1.6vw,2rem)] font-semibold">Reserva em contas</p>
           <p className="mt-2 text-[clamp(3rem,7vw,8rem)] font-bold leading-none tracking-tight tabular-nums">{reserveMonths === null ? '—' : num(reserveMonths)}<span className="ml-3 text-[clamp(1.5rem,2.6vw,3rem)] font-semibold">{reserveMonths === null ? 'sem despesa fixa' : 'meses'}</span></p>
           <p className="mt-3 text-[clamp(1.25rem,1.9vw,2.25rem)] font-semibold">meta {num(goalMonths)} meses{reserveMonths !== null && (below ? ' · abaixo da meta' : ' · meta atingida')}</p>

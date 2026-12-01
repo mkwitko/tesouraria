@@ -4,7 +4,8 @@ import { formatBRL } from '../../domain/money';
 
 /** Paleta clara de alto contraste para projetor em sala iluminada. */
 export const C = { receita: 'var(--color-accent)', despesa: 'var(--color-muted)', accent: 'var(--color-accent)', saldo: 'var(--color-ink)', warn: 'var(--color-warn)', muted: 'var(--color-ink-soft)', grid: 'var(--color-line-strong)', text: 'var(--color-ink)', cons: 'var(--color-bad)', otim: 'var(--color-blue)', white: 'var(--color-white)' };
-export const brl = (c: number) => formatBRL(c);
+/** R$ preso ao número (espaço inquebrável): não quebra linha entre o símbolo e o valor. */
+export const brl = (c: number) => formatBRL(c).replace('R$ ', 'R$\u00a0');
 /** Legibilidade em sala iluminada: eixos e rótulos ≥ 28px. */
 export const legend = { itemSorter: null, wrapperStyle: { fontSize: 28, fontWeight: 600, color: C.text, paddingTop: 16 } };
 export const axis = { tick: { fontSize: 28, fill: C.muted, fontWeight: 500 }, stroke: C.grid };
