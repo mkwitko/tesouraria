@@ -55,6 +55,19 @@ describe('firestore.rules', () => {
       await assertFails(env.unauthenticatedContext().firestore().doc(p).get());
     }
   });
+  it('scenarios: admin cria, altera e apaga; demais negam', async () => {
+    const ok = as(ADMIN, true), sc = { name: 'Alimentação −10%', adjustments: [], items: [], horizon: 12, updatedAt: '2026-12-01T00:00:00Z' };
+    await assertSucceeds(ok.doc('scenarios/c1').set(sc));
+    await assertSucceeds(ok.doc('scenarios/c1').update({ horizon: 24 }));
+    await assertSucceeds(ok.doc('scenarios/c1').get());
+    for (const db of [as('outro@udv.org.br', true), as(ADMIN, false), env.unauthenticatedContext().firestore()]) {
+      await assertFails(db.doc('scenarios/c1').get());
+      await assertFails(db.doc('scenarios/c2').set(sc));
+      await assertFails(db.doc('scenarios/c1').update({ horizon: 6 }));
+      await assertFails(db.doc('scenarios/c1').delete());
+    }
+    await assertSucceeds(ok.doc('scenarios/c1').delete());
+  });
   it('exportLog: admin só cria (próprio e-mail, hora do servidor); ninguém altera nem apaga', async () => {
     const fs = (email: string, verified = true) => as(email, verified) as unknown as Firestore;
     const ok = fs(ADMIN);
