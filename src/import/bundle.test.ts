@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { completeBundle, groupFilesByMonth, importBlockers, LEGACY_UNMAPPED, lostPayments, sha256, type ParsedFile } from './bundle';
+import { completeBundle, groupFilesByMonth, importBlockers, LEGACY_UNMAPPED, lostPayments, sameSlot, sha256, sourceKey, type ParsedFile } from './bundle';
 import type { Balancete, Expense, Receipt } from '../domain/types';
+import type { Pagamentos } from './pagamentos';
 
 describe('mês já gravado: arquivo sozinho', () => {
   const sbal = { month: '2026-10', totalReceitasCents: 100, totalDespesasCents: 5 } as Balancete;
@@ -137,5 +138,31 @@ describe('Real Valor antigo', () => {
     const b = { month: '2024-01', balancete: bal, receipts: [], expenses: [], attachments: [], problems: [], warnings: [] };
     expect(importBlockers(b, 0)).toContain(LEGACY_UNMAPPED);
     expect(importBlockers({ ...b, balancete: { ...bal, lines: [{ ...bal.lines[0], code: '1.1.1.01.0009' }] } }, 0)).not.toContain(LEGACY_UNMAPPED);
+  });
+});
+
+describe('forma de pagamento antiga: A7 + C3 no mesmo cartão', () => {
+  const f = (name: string, data: Pagamentos): ParsedFile => ({ name, sha256: name, kind: 'pagamentos', month: null, buf: new ArrayBuffer(0), data });
+  const a7: Pagamentos = { month: '2024-02', receitas: [{ number: 'R1', method: 'PIX', cents: 10 }], despesas: [], scope: 'receitas' };
+  const c3: Pagamentos = { month: '2024-02', receitas: [], despesas: [{ date: '2024-02-01', supplier: 's', category: '', method: 'PIX', cents: 5 }], scope: 'despesas' };
+  it('juntam em escopo ambos, sem arquivo duplicado; cada um sozinho segue valendo; dois do mesmo escopo duplicam', () => {
+    const b = groupFilesByMonth([f('a7', a7), f('c3', c3)]).get('2024-02')!;
+    expect(b.problems).not.toContain('arquivo duplicado: pagamentos');
+    expect(b.pagamentos).toMatchObject({ scope: 'ambos', receitas: a7.receitas, despesas: c3.despesas });
+    expect(groupFilesByMonth([f('a7', a7), f('a7b', a7)]).get('2024-02')!.problems).toContain('arquivo duplicado: pagamentos');
+    expect(groupFilesByMonth([f('c3', c3)]).get('2024-02')!.pagamentos!.scope).toBe('despesas');
+  });
+  it('slot e chave de hash: C3 e A7 coexistem; o novo substitui o do mesmo escopo', () => {
+    expect(sameSlot(f('x', a7), f('y', c3))).toBe(false);
+    expect(sameSlot(f('x', a7), f('y', { ...a7 }))).toBe(true);
+    expect(sourceKey(f('c', c3), [f('a', a7), f('c', c3)])).toBe('pagamentos2');
+    expect(sourceKey(f('c', c3), [f('c', c3)])).toBe('pagamentos');
+  });
+  it('lostPayments respeita o escopo', () => {
+    const base = { receipts: [{ number: 'R', totalCents: 1, payments: [{ method: 'PIX', cents: 1 }] } as Receipt], expenses: [{ number: 'D', cents: 1, payments: [{ method: 'PIX', cents: 1 }] } as Expense] };
+    const novo = { month: '2024-02', attachments: [], problems: [], warnings: [], receipts: [{ number: 'R', totalCents: 2 } as Receipt], expenses: [{ number: 'D', cents: 2 } as Expense] };
+    expect(lostPayments({ ...novo, pagamentos: c3 }, base)).toBe(1);
+    expect(lostPayments({ ...novo, pagamentos: a7 }, base)).toBe(1);
+    expect(lostPayments({ ...novo, pagamentos: { ...a7, scope: 'ambos' } }, base)).toBe(0);
   });
 });

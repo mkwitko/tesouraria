@@ -101,10 +101,10 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
   const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
   const oldE = new Map((await Promise.all((b.expenses ?? []).map(e => getDoc(doc(db, 'expenses', e.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Expense]));
   const ruled = applyRules(
-    (b.receipts ?? []).map(r => keepManual(r, oldR.get(r.number), !b.pagamentos)),
+    (b.receipts ?? []).map(r => keepManual(r, oldR.get(r.number), !b.pagamentos || b.pagamentos.scope === 'despesas')),
     (b.expenses ?? []).map(e => {
       const o = oldE.get(e.number);
-      const kept = !b.pagamentos && !e.payments && o?.payments && o.cents === e.cents ? { ...e, payments: o.payments } : e; // reimportação sem relatório de formas preserva as formas já gravadas
+      const kept = (!b.pagamentos || b.pagamentos.scope === 'receitas') && !e.payments && o?.payments && o.cents === e.cents ? { ...e, payments: o.payments } : e; // reimportação sem relatório de formas preserva as formas já gravadas
       return o?.manualCashbox && o.cents === e.cents ? { ...kept, cashboxId: o.cashboxId, manualCashbox: true } : kept;
     }),
     rules, defaultId,
@@ -119,8 +119,10 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
   const prevAt = cur?.importedAtByKind ?? (cur ? Object.fromEntries([...new Set(['balancete', 'receitas', 'despesas', ...Object.keys(cur.sourceHashes ?? {})])].map(k => [k, cur.importedAt])) : {});
   const nowKinds = [input.balancete && 'balancete', input.receipts && 'receitas', input.expenses && 'despesas', input.bank && 'ofx', input.pagamentos && 'pagamentos'].filter(Boolean) as string[];
   sum.importedAtByKind = { ...prevAt, ...Object.fromEntries(nowKinds.map(k => [k, summary.importedAt])) };
-  // forma de pagamento só de receitas (Real Valor antigo): a cobertura confere só receitas; vale até chegar outro relatório
-  if (input.pagamentos ? input.pagamentos.receitasOnly : cur?.paymentsScope === 'receitas') sum.paymentsScope = 'receitas';
+  // forma de pagamento parcial (Real Valor antigo: A7 receitas, C3 despesas): a cobertura confere só o que o escopo cobre; A7 e C3 em importações separadas somam 'ambos'
+  const scope = input.pagamentos ? input.pagamentos.scope : cur?.paymentsScope;
+  const both = input.pagamentos && scope && cur?.paymentsScope && cur.paymentsScope !== scope ? 'ambos' : scope;
+  if (both) sum.paymentsScope = both;
   const members = new Map<string, string>();
   for (const r of merged.receipts) for (const i of r.items) members.set(i.memberSlug, i.beneficiary);
 

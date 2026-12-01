@@ -8,8 +8,39 @@ const isoDate = (v: unknown) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t
 
 export interface PagamentoReceita { number: string; method: string; cents: Cents }
 export interface PagamentoDespesa { date: string; supplier: string; category: string; method: string; cents: Cents }
-/** `receitasOnly`: relatório só de receitas (Real Valor antigo); as despesas não são conferidas. */
-export interface Pagamentos { month: Month; receitas: PagamentoReceita[]; despesas: PagamentoDespesa[]; receitasOnly?: boolean }
+/** Parte do mês que o relatório cobre (Real Valor antigo: A7 = 'receitas', C3 = 'despesas', os dois juntos = 'ambos'); sem `scope`, XLSX completo. */
+export type PaymentsScope = 'receitas' | 'despesas' | 'ambos';
+export interface Pagamentos { month: Month; receitas: PagamentoReceita[]; despesas: PagamentoDespesa[]; scope?: PaymentsScope }
+
+/** Junta A7 (receitas) e C3 (despesas) do mesmo mês num só; null se não são complementares. */
+export function joinPagamentos(a: Pagamentos, b: Pagamentos): Pagamentos | null {
+  if (a.month !== b.month) return null;
+  const [r, d] = a.scope === 'receitas' && b.scope === 'despesas' ? [a, b] : a.scope === 'despesas' && b.scope === 'receitas' ? [b, a] : [];
+  return r && d ? { month: a.month, receitas: r.receitas, despesas: d.despesas, scope: 'ambos' } : null;
+}
+
+const squash = (s: string) => plain(s).replace(/[^a-z0-9]/g, '');
+
+/**
+ * Despesas do Real Valor antigo (C3): casa cada linha do relatório com um lançamento por data + fornecedor normalizado +
+ * valor; sobrando, por data + valor se for único dos dois lados. Sem casamento ou ambíguo vira aviso (nunca bloqueia).
+ */
+function matchLegacy(expenses: Expense[], rows: PagamentoDespesa[], warnings: string[]): Expense[] {
+  const pay = new Map<Expense, Payment[]>(), left = new Set(rows);
+  const take = (e: Expense, r: PagamentoDespesa) => { addTo(pay.get(e) ?? pay.set(e, []).get(e)!, r.method, r.cents); left.delete(r); };
+  const free = (r: PagamentoDespesa, ok: (e: Expense) => boolean) => expenses.filter(e => !pay.has(e) && e.date === r.date && e.cents === r.cents && ok(e));
+  for (const r of rows) { const c = free(r, e => squash(e.supplier) === squash(r.supplier)); if (c.length) take(c[0], r); } // idênticos: um para cada
+  for (const r of [...left]) {
+    const c = free(r, () => true), same = [...left].filter(x => x.date === r.date && x.cents === r.cents);
+    if (c.length === 1 && same.length === 1) take(c[0], r);
+  }
+  for (const r of left) warnings.push(`forma de pagamento: linha de ${r.date} (${r.cents} centavos) sem lançamento correspondente, ou ambígua, nas Despesas`);
+  return expenses.map(e => {
+    const p = pay.get(e);
+    if (!p) { warnings.push(`forma de pagamento: despesa ${e.number} ausente no relatório`); return e; }
+    return { ...e, payments: p.map(x => ({ ...x })) };
+  });
+}
 
 /** Relatório por forma de pagamento: seções RECEITAS / DESPESAS, cada uma com blocos por forma (PIX, Dinheiro…). */
 export function parsePagamentosSheet(rows: unknown[][]): Pagamentos {
@@ -39,7 +70,7 @@ const addTo = (list: Payment[], method: string, cents: Cents) => { const p = lis
 export function mergePayments(receipts: Receipt[] | undefined, expenses: Expense[] | undefined, p: Pagamentos): { receipts?: Receipt[]; expenses?: Expense[]; warnings: string[] } {
   const warnings: string[] = [];
   let outR: Receipt[] | undefined, outE: Expense[] | undefined;
-  if (receipts) {
+  if (receipts && p.scope !== 'despesas') {
     const by = new Map<string, Payment[]>();
     for (const x of p.receitas) addTo(by.get(x.number) ?? by.set(x.number, []).get(x.number)!, x.method, x.cents);
     outR = receipts.map(r => {
@@ -52,7 +83,9 @@ export function mergePayments(receipts: Receipt[] | undefined, expenses: Expense
     const known = new Set(receipts.map(r => r.number));
     for (const n of by.keys()) if (!known.has(n)) warnings.push(`forma de pagamento: recibo ${n} não existe nas Receitas`);
   }
-  if (expenses && p.receitasOnly) outE = expenses; // relatório só de receitas: despesas seguem como vieram
+  else if (receipts) outR = receipts; // relatório só de despesas: receitas seguem como vieram
+  if (expenses && p.scope === 'receitas') outE = expenses; // relatório só de receitas: despesas seguem como vieram
+  else if (expenses && p.scope) outE = matchLegacy(expenses, p.despesas, warnings);
   else if (expenses) {
     const key = (d: string, s: string, c: string) => `${d}|${plain(s)}|${plain(c)}`;
     const by = new Map<string, Payment[]>();

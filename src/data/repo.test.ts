@@ -85,13 +85,20 @@ describe('repo (emulador)', () => {
   });
 
   it('forma de pagamento só de receitas fica registrada no mês até chegar outro relatório', async () => {
-    const pag = { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 30000 }], despesas: [], receitasOnly: true };
+    const pag = { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 30000 }], despesas: [], scope: 'receitas' as const };
     await saveMonthBundle({ ...bundle(), pagamentos: pag }, sum());
     expect((await getMonth('2026-10'))!.paymentsScope).toBe('receitas');
     await saveMonthBundle(bundle(), sum());
     expect((await getMonth('2026-10'))!.paymentsScope).toBe('receitas');
-    await saveMonthBundle({ ...bundle(), pagamentos: { ...pag, receitasOnly: undefined } }, sum());
+    await saveMonthBundle({ ...bundle(), pagamentos: { ...pag, scope: undefined } }, sum());
     expect((await getMonth('2026-10'))!.paymentsScope).toBeUndefined();
+  });
+
+  it('A7 (receitas) e C3 (despesas) importados em separado somam o escopo ambos', async () => {
+    const pag = { month: '2026-10', receitas: [{ number: 'R1', method: 'PIX', cents: 30000 }], despesas: [], scope: 'receitas' as const };
+    await saveMonthBundle({ ...bundle(), pagamentos: pag }, sum());
+    await saveMonthBundle({ ...bundle(), pagamentos: { month: '2026-10', receitas: [], despesas: [], scope: 'despesas' as const } }, sum());
+    expect((await getMonth('2026-10'))!.paymentsScope).toBe('ambos');
   });
 
   it('saveMonthBundle duas vezes não duplica documentos', async () => {

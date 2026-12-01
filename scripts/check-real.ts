@@ -6,7 +6,7 @@ import type { Balancete, Expense, Receipt } from '../src/domain/types';
 import { chartOf, resolveLegacyBundle } from '../src/domain/accounts';
 import { legacyKind } from '../src/import/legacy';
 import { parseFile } from '../src/import/parseFile';
-import type { Pagamentos } from '../src/import/pagamentos';
+import { mergePayments, type Pagamentos } from '../src/import/pagamentos';
 import { leafLines } from '../src/domain/health';
 import { DEFAULT_HEALTH } from '../src/domain/types';
 import { formatBRL } from '../src/domain/money';
@@ -20,6 +20,7 @@ const files = process.argv.slice(2).flatMap(a => (statSync(a).isDirectory() ? re
 let otherPdfs = 0, n = 0;
 // Real Valor antigo: conferência cruzada entre os PDFs do mesmo mês
 const legacy: { balancete?: Balancete; receipts?: Receipt[]; expenses?: Expense[]; pagamentos?: Pagamentos } = {};
+const c3s: Pagamentos[] = [], expensesByMonth = new Map<string, Expense[]>(); // C3 (saída por forma) e C1 de cada mês, para casar por mês do conteúdo
 
 for (const f of files) {
   const ext = extname(f).toLowerCase();
@@ -68,8 +69,11 @@ for (const f of files) {
         const pf = await parseFile(new File([ab(f)], basename(f)));
         if (lk === 'balancete') { const b = legacy.balancete = pf.data as Balancete; console.log(`PDF antigo balancete ${b.month}: ${b.lines.length} linhas, entradas ${formatBRL(b.totalReceitasCents)}, saídas ${formatBRL(b.totalDespesasCents)}, saldo total ${formatBRL(b.totalAccountsCents)} [${b.accounts.map(a => `${a.name} ${formatBRL(a.cents)}`).join(', ')}]`); }
         if (lk === 'receitas') { const r = legacy.receipts = pf.data as Receipt[]; console.log(`PDF antigo entradas: ${r.length} recibos, ${r.reduce((s, x) => s + x.items.length, 0)} itens, total ${formatBRL(r.reduce((s, x) => s + x.totalCents, 0))}`); }
-        if (lk === 'despesas') { const d = legacy.expenses = pf.data as Expense[]; console.log(`PDF antigo saídas: ${d.length} despesas, total ${formatBRL(d.reduce((s, x) => s + x.cents, 0))}`); }
-        if (lk === 'pagamentos') { const p = legacy.pagamentos = pf.data as Pagamentos; const by: Record<string, number> = {}; for (const r of p.receitas) by[r.method] = (by[r.method] ?? 0) + r.cents; console.log(`PDF antigo entrada por forma de pagamento ${p.month}: ${p.receitas.length} linhas, ${Object.keys(by).length} formas (${Object.entries(by).map(([k, v]) => `${k} ${formatBRL(v)}`).join(', ')}), total ${formatBRL(p.receitas.reduce((s, r) => s + r.cents, 0))}`); }
+        if (lk === 'despesas') { const d = legacy.expenses = pf.data as Expense[]; const mm = new Map<string, number>(); for (const x of d) mm.set(x.month, (mm.get(x.month) ?? 0) + 1); expensesByMonth.set([...mm.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '?', d); console.log(`PDF antigo saídas: ${d.length} despesas, total ${formatBRL(d.reduce((s, x) => s + x.cents, 0))}`); }
+        if (lk === 'pagamentos' && (pf.data as Pagamentos).scope === 'despesas') {
+          const p = pf.data as Pagamentos; c3s.push(p); const by: Record<string, number> = {}; for (const r of p.despesas) by[r.method] = (by[r.method] ?? 0) + r.cents;
+          console.log(`PDF antigo saída por forma de pagamento ${p.month}: ${p.despesas.length} linhas, ${Object.keys(by).length} formas (${Object.entries(by).map(([k, v]) => `${k} ${formatBRL(v)}`).join(', ')}), total ${formatBRL(p.despesas.reduce((s, r) => s + r.cents, 0))} (Total Geral e totais dos grupos conferem: o parser bloqueia se divergir)`);
+        } else if (lk === 'pagamentos') { const p = legacy.pagamentos = pf.data as Pagamentos; const by: Record<string, number> = {}; for (const r of p.receitas) by[r.method] = (by[r.method] ?? 0) + r.cents; console.log(`PDF antigo entrada por forma de pagamento ${p.month}: ${p.receitas.length} linhas, ${Object.keys(by).length} formas (${Object.entries(by).map(([k, v]) => `${k} ${formatBRL(v)}`).join(', ')}), total ${formatBRL(p.receitas.reduce((s, r) => s + r.cents, 0))}`); }
         continue;
       }
       if (lines.some(l => /^BALANCETE/i.test(l.trim()))) {
@@ -82,6 +86,12 @@ for (const f of files) {
   } catch (e) {
     console.log(`ERRO em arquivo #${n} (${ext}): ${(e as Error).message.slice(0, 200)}`);
   }
+}
+for (const p of c3s) {
+  const c1 = expensesByMonth.get(p.month);
+  if (!c1) { console.log(`Antigo: C3 ${p.month} sem C1 do mesmo mês entre os arquivos lidos`); continue; }
+  const m = mergePayments(undefined, c1, p), hit = m.expenses!.filter(e => e.payments?.length).length;
+  console.log(`Antigo: C3 ${p.month} x C1 ${p.month}: ${hit} de ${p.despesas.length} linhas da forma casaram com despesas (${c1.length} despesas no C1; ${m.expenses!.filter(e => e.payments?.length && e.payments.reduce((s, x) => s + x.cents, 0) !== e.cents).length} com soma ≠ valor); avisos ${m.warnings.length}`);
 }
 const { balancete: lb, receipts: lr, expenses: le, pagamentos: lp } = legacy;
 const ok = (a: number, b: number) => `${formatBRL(a)} vs balancete ${formatBRL(b)} ${a === b ? 'OK' : 'DIVERGE'}`;

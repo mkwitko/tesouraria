@@ -130,8 +130,13 @@ describe('readableWarning e readableLoadError', () => {
 describe('forma de pagamento só de receitas (Real Valor antigo)', () => {
   const base = { sourceHashes: { pagamentos: 'h' }, importedAt: '2024-02-06', balancete: {}, receitasByMethod: { PIX: 100 }, check: { xlsxReceitasCents: 100, xlsxDespesasCents: 50, receitasMatch: true, despesasMatch: true } };
   it('não é Parcial por faltar forma nas despesas; receitas descobertas ainda são', () => {
-    expect(paymentsPartial({ ...base, paymentsScope: 'receitas' })).toBe(false);
+    expect(paymentsPartial({ ...base, paymentsScope: 'receitas' as const })).toBe(false);
     expect(paymentsPartial(base)).toBe(true);
-    expect(paymentsPartial({ ...base, paymentsScope: 'receitas', receitasByMethod: { PIX: 90 } })).toBe(true);
+    expect(paymentsPartial({ ...base, paymentsScope: 'receitas' as const, receitasByMethod: { PIX: 90 } })).toBe(true);
+    // C3 sozinho: receitas fora do escopo; despesas precisam bater. Ambos: as duas.
+    expect(paymentsPartial({ ...base, paymentsScope: 'despesas' as const, despesasByMethod: { PIX: 50 } })).toBe(false);
+    expect(paymentsPartial({ ...base, paymentsScope: 'despesas' as const, despesasByMethod: { PIX: 40 } })).toBe(true);
+    expect(paymentsPartial({ ...base, paymentsScope: 'ambos' as const, despesasByMethod: { PIX: 50 } })).toBe(false);
+    expect(paymentsPartial({ ...base, paymentsScope: 'ambos' as const })).toBe(true);
   });
 });

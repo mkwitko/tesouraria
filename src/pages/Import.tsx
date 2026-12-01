@@ -12,7 +12,7 @@ import type { Tipo } from '../domain/tipos';
 import type { DuesImport } from '../domain/dues';
 import type { Expense, Month, MonthOverride, MonthSummary, Receipt } from '../domain/types';
 import { formatBRL } from '../domain/money';
-import { completeBundle, detectMonth, groupFilesByMonth, importBlockers, LEGACY_UNMAPPED, lostPayments, type MonthBundle, type ParsedFile } from '../import/bundle';
+import { completeBundle, detectMonth, groupFilesByMonth, importBlockers, LEGACY_UNMAPPED, lostPayments, sameSlot, sourceKey, type MonthBundle, type ParsedFile } from '../import/bundle';
 import { bundleChecklist, DOCS, guessKind, splitErrors, STATE_TEXT, type DocKey, type ReadError } from '../import/checklist';
 import { cardMismatch, confirmations, fileCards, readableLoadError, readableWarning, isMonth, missingLine, monthRange, monthStatus, MONTH_STATUS_TEXT, nextToFill, readableError, type FileCard, type MonthStatus, type Rejection, type StoredDoc } from '../import/coverage';
 import { mimeOf, parseFile, sniffFile } from '../import/parseFile';
@@ -235,7 +235,7 @@ export default function Import() {
       refuse(undefined);
       const mine = { ...p, month: detectMonth(p) ?? month };
       // um arquivo por tipo no mês: o novo substitui o que estava na fila
-      setFiles(prev => [...prev.filter(x => x.sha256 !== mine.sha256 && !(x.kind === card.key && detectMonth(x) === month)), mine]);
+      setFiles(prev => [...prev.filter(x => x.sha256 !== mine.sha256 && !(sameSlot(x, mine) && detectMonth(x) === month)), mine]);
     } finally { setReading(false); }
   }
 
@@ -248,7 +248,7 @@ export default function Import() {
       try {
         const mine = files.filter(f => belongs(f, b));
         const hashes: Record<string, string> = {};
-        for (const f of mine) if (f.kind !== 'anexo') hashes[f.kind] = f.sha256;
+        for (const f of mine) if (f.kind !== 'anexo') hashes[sourceKey(f, mine)] = f.sha256;
         const { warnings } = await saveMonthBundle(b, { sourceHashes: hashes, importedAt: new Date().toISOString() }, overrides);
         let text = warnings.length ? `Importado com ${plural(warnings.length, 'aviso', 'avisos')} na forma de pagamento: ${warnings.slice(0, 2).map(w => readableWarning(w, formatBRL)).join(' ')}${warnings.length > 2 ? ' …' : ''}` : 'Importado.';
         if (filesEnabled()) {

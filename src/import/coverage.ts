@@ -1,6 +1,6 @@
 import { addMonths } from '../components/format';
 import type { Month, MonthSummary } from '../domain/types';
-import { detectMonth, type MonthBundle, type ParsedFile } from './bundle';
+import { detectMonth, sourceKey, type MonthBundle, type ParsedFile } from './bundle';
 import { DOCS, guessKind, type DocKey, type ReadError } from './checklist';
 
 /**
@@ -11,7 +11,7 @@ export function replacedSources(sources: ParsedFile[] | undefined, saved: Record
   return (sources ?? []).filter(f => {
     const d = DOCS.find(x => x.key === f.kind);
     if (!d) return false;
-    const old = saved?.[f.kind];
+    const old = saved?.[sourceKey(f, sources ?? [])];
     return old ? old !== f.sha256 : d.level === 'obrigatório';
   });
 }
@@ -31,7 +31,7 @@ export function confirmations(b: MonthBundle, cur: Saved | null | undefined, doc
   const title = (k: DocKey) => DOCS.find(d => d.key === k)!.title;
   if (b.balancete?.preliminary && !cur.balancete.preliminary) out.push({ kind: 'balancete', reason: 'previo-sobre-final', text: 'O balancete escolhido é prévio e substitui o balancete final já gravado; os totais do mês passam a ser os do prévio.' });
   for (const f of replacedSources(b.sources, cur.sourceHashes)) {
-    const k = f.kind as DocKey, old = cur.sourceHashes?.[k];
+    const k = f.kind as DocKey, old = cur.sourceHashes?.[sourceKey(f, b.sources ?? [])];
     if (out.some(o => o.kind === k)) continue;
     const name = old ? docs[old]?.name : undefined;
     out.push({ kind: k, reason: 'substitui-arquivo', text: `${title(k)}: o arquivo já importado${name ? ` (${name})` : ''} será substituído por ${f.name}.` });
@@ -69,7 +69,7 @@ const total = (r: Record<string, number> | undefined) => Object.values(r ?? {}).
 /** Forma de pagamento importada que não cobre mais receitas/despesas do mês (ex.: Receitas trocadas sozinhas mudaram totais). */
 export function paymentsPartial(s: Stored): boolean {
   if (!s.sourceHashes?.pagamentos || !s.check) return false;
-  return total(s.receitasByMethod) !== s.check.xlsxReceitasCents || (s.paymentsScope !== 'receitas' && total(s.despesasByMethod) !== s.check.xlsxDespesasCents); // relatório só de receitas não cobre despesas
+  return (s.paymentsScope !== 'despesas' && total(s.receitasByMethod) !== s.check.xlsxReceitasCents) || (s.paymentsScope !== 'receitas' && total(s.despesasByMethod) !== s.check.xlsxDespesasCents); // relatório parcial só confere o que cobre
 }
 
 /** Situação do mês gravado. Um mês gravado sempre teve os obrigatórios (saveMonthBundle exige); "completo" pede também os recomendados. */
