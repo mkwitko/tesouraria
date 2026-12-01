@@ -1,12 +1,13 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Check, HeartPulse, ListTree, X } from 'lucide-react';
+import { BookOpen, Check, HeartPulse, ListTree, X } from 'lucide-react';
 import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
-import { Alert, Card, EmptyState, Loading, PageHeader, Summary, Tag, btnPrimary, field, pill } from '../components/ui';
-import { getHealthSettings, listAccountMap, listMonths, saveHealthSettings } from '../data/repo';
-import { chartOf, type AccountMap } from '../domain/accounts';
+import { Alert, Card, EmptyState, Loading, PageHeader, Summary, Tag, btnGhost, btnPrimary, field, pill } from '../components/ui';
+import { getHealthSettings, getRealValorTipos, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos } from '../data/repo';
+import { autoMatch, chartOf, type AccountMap } from '../domain/accounts';
+import { parseTipos, tiposCount, type Tipo } from '../domain/tipos';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
 
@@ -97,13 +98,15 @@ function Form({ initial, month }: { initial: HealthSettings; month?: MonthSummar
 const monthsText = (ms: string[]) => (ms.length <= 4 ? ms.map(monthShort).join(', ') : `${ms.slice(0, 3).map(monthShort).join(', ')} e mais ${ms.length - 3}`);
 
 /** Nomes de conta do Real Valor antigo (sem código) e a conta atual de cada um; pendentes primeiro. */
-function LegacyAccounts({ initial, months }: { initial: AccountMap; months: MonthSummary[] }) {
+function LegacyAccounts({ initial, months, tipos }: { initial: AccountMap; months: MonthSummary[]; tipos: Tipo[] }) {
   const [map, setMap] = useState(initial);
   const [onlyPending, setOnlyPending] = useState(false);
   const [changed, setChanged] = useState<Record<string, true>>({}); // trocados nesta visita, para listar os meses gravados afetados
-  const chart = chartOf(months.flatMap(m => m.balancete.lines));
+  const chart = chartOf(months.flatMap(m => m.balancete.lines), tipos);
   const saved = new Set(months.map(m => m.month));
-  const all = Object.entries(map).sort(([, a], [, b]) => Number(!!a.code) - Number(!!b.code) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pt-BR'));
+  // nome ainda sem escolha: vale o automático (nome idêntico ou descrição do tipo do Real Valor), como na importação
+  const eff = Object.entries(map).map(([k, e]) => { if (e.code) return [k, e] as const; const m = autoMatch(e.kind, e.name, chart); return [k, m.code ? { ...e, ...m, auto: true } : e] as const; });
+  const all = eff.sort(([, a], [, b]) => Number(!!a.code) - Number(!!b.code) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pt-BR'));
   const pending = all.filter(([, e]) => !e.code).length;
   const rows = onlyPending ? all.filter(([, e]) => !e.code) : all;
   return (
@@ -113,7 +116,7 @@ function LegacyAccounts({ initial, months }: { initial: AccountMap; months: Mont
         <details className="group mt-1.5"><Summary className="font-medium text-ink">Como funciona</Summary>
           <div className="mt-1 space-y-1 pl-5.5">
             <p>Os relatórios em PDF do Real Valor antigo trazem só o nome da conta. O código da conta atual vale para as regras de saúde, e o nome da conta atual para as regras de caixa.</p>
-            <p>Nome idêntico a uma conta do plano atual já vem escolhido; os outros ficam pendentes. Meses já gravados não mudam sozinhos: depois de trocar uma conta, a lista mostra quais importar de novo.</p>
+            <p>Nome idêntico a uma conta do plano atual, ou à descrição de um tipo do Real Valor, já vem escolhido; os outros ficam pendentes. Meses já gravados não mudam sozinhos: depois de trocar uma conta, a lista mostra quais importar de novo.</p>
           </div>
         </details>
       </>}>
@@ -134,10 +137,10 @@ function LegacyAccounts({ initial, months }: { initial: AccountMap; months: Mont
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2"><span className="break-words font-medium">{e.name}</span><Tag>{KIND_LABEL[e.kind]}</Tag>{!e.code && <Tag tone="warn" dot>Pendente</Tag>}</p>
                       {seen.length > 0 && <p className="mt-0.5 text-xs text-muted">Aparece em {monthsText(seen)} · <Money cents={total} /></p>}
-                      {e.code && e.auto && <p className="mt-0.5 text-xs text-muted">Escolhida automaticamente: nome idêntico ao plano atual.</p>}
+                      {e.code && e.auto && <p className="mt-0.5 text-xs text-muted">{e.via ? <>Escolhida automaticamente pelo tipo do Real Valor: {e.via}.</> : 'Escolhida automaticamente: nome idêntico ao plano atual.'}</p>}
                       {affected.length > 0 && <p className="mt-1 text-xs text-warn">Importe de novo para usar a nova conta: {affected.map((m, k) => <span key={m}>{k > 0 && ', '}<Link className="font-medium underline underline-offset-2" to={`/importar?month=${m}`}>{monthShort(m)}</Link></span>)}.</p>}
                     </div>
-                    <AccountPicker id={key} entry={e} chart={chart} onSaved={(code, prev) => { setMap(m => ({ ...m, [key]: { ...e, code, auto: false } })); if (prev && prev !== code) setChanged(c => ({ ...c, [key]: true })); }} />
+                    <AccountPicker id={key} entry={e} chart={chart} onSaved={(code, prev) => { setMap(m => ({ ...m, [key]: { ...e, code, auto: false, via: undefined } })); if (prev && prev !== code) setChanged(c => ({ ...c, [key]: true })); }} />
                   </li>
                 );
               })}
@@ -149,14 +152,57 @@ function LegacyAccounts({ initial, months }: { initial: AccountMap; months: Mont
   );
 }
 
+const FILE_LIMIT = 2_000_000;
+
+/** Atualiza os tipos de entrada/saída do Real Valor (descrição → conta) a partir do JSON da API; guarda só 4 campos. */
+function PlanoRealValor({ tipos, onSaved }: { tipos: Tipo[]; onSaved: (t: Tipo[]) => void }) {
+  const [text, setText] = useState(''), [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null), [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const r = text.trim() ? parseTipos(text) : null;
+  const c = tiposCount(tipos);
+  async function save() {
+    if (!r || 'error' in r) return;
+    setBusy(true);
+    try { await saveRealValorTipos(r.tipos); onSaved(r.tipos); setText(''); setMsg({ ok: true, t: `Plano atualizado: ${tiposCount(r.tipos).contas} contas e ${r.tipos.length} descrições.` }); }
+    catch (x) { setMsg({ ok: false, t: `Não foi salvo (${(x as Error).message.slice(0, 80)}).` }); }
+    setBusy(false);
+  }
+  async function upload(f?: File) {
+    if (!f) return;
+    if (f.size > FILE_LIMIT) { setMsg({ ok: false, t: 'Arquivo grande demais para ser a lista de tipos.' }); return; }
+    setText(await f.text()); setMsg(null);
+    if (file.current) file.current.value = '';
+  }
+  return (
+    <section id="plano-real-valor" className="mt-6 scroll-mt-6">
+      <Card icon={BookOpen} title="Plano de contas do Real Valor" note="Contas atuais e descrições (tipos de entrada e saída) que ajudam a escolher a conta dos nomes do Real Valor antigo. Só descrição, tipo, código e nome da conta são guardados.">
+        <p role="status" className="text-sm"><span className="font-medium">{c.contas} contas</span> e <span className="font-medium">{c.apelidos} descrições</span> em uso.</p>
+        <label htmlFor="tipos-json" className="mt-4 block text-sm font-medium">Resposta da API do Real Valor (JSON)</label>
+        <textarea id="tipos-json" rows={4} spellCheck={false} className={`${field} mt-1.5 w-full font-mono text-xs`} value={text} onChange={e => { setText(e.target.value); setMsg(null); }} placeholder='{"success":true,"data":[{"descricao":"…","tipo":"entrada","plano_conta":{"nome":"…","classificacao":"1.1.1.01.0001"}}]}' aria-describedby="tipos-help" />
+        <p id="tipos-help" className="mt-1 text-xs text-muted">Cole o JSON ou envie o arquivo. Nada é gravado até você salvar.</p>
+        {r && ('error' in r
+          ? <div className="mt-3"><Alert tone="bad">{r.error}</Alert></div>
+          : <p role="status" className="mt-3 text-sm">Lido: <span className="font-medium">{tiposCount(r.tipos).contas} contas</span> e <span className="font-medium">{r.tipos.length} descrições</span>{r.ignorados > 0 && <span className="text-warn"> · {r.ignorados} item(ns) sem conta analítica ignorado(s)</span>}.</p>)}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button type="button" className={btnPrimary} disabled={!r || 'error' in r || busy} onClick={() => void save()}>Salvar plano</button>
+          <button type="button" className={btnGhost} onClick={() => file.current?.click()}>Enviar arquivo .json</button>
+          <input ref={file} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label="Arquivo JSON do plano de contas" onChange={e => void upload(e.target.files?.[0])} />
+          {msg && <div className="min-w-0 flex-1"><Alert tone={msg.ok ? 'info' : 'bad'}>{msg.t}</Alert></div>}
+        </div>
+      </Card>
+    </section>
+  );
+}
+
 export default function Settings() {
-  const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[]), listAccountMap()]));
+  const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[]), listAccountMap(), getRealValorTipos()]));
+  const [fresh, setFresh] = useState<Tipo[] | null>(null);
   const { hash } = useLocation();
   useEffect(() => { if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [data, hash]);
   return (
     <>
       <PageHeader title="Configurações" sub="Regras que classificam o balancete do Real Valor para o painel. Os valores do Real Valor não mudam." />
-      {data ? <><Form initial={data[0]} month={data[1].at(-1)} /><LegacyAccounts initial={data[2]} months={data[1]} /></> : <Loading loading={loading} error={error} />}
+      {data ? <><Form initial={data[0]} month={data[1].at(-1)} /><LegacyAccounts initial={data[2]} months={data[1]} tipos={fresh ?? data[3]} /><PlanoRealValor tipos={fresh ?? data[3]} onSaved={setFresh} /></> : <Loading loading={loading} error={error} />}
     </>
   );
 }

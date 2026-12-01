@@ -1,3 +1,4 @@
+import { TIPOS_PADRAO, tipoValido, type Tipo } from './tipos';
 import type { Balancete, BalanceteLine, Cents, Expense, Month, Receipt } from './types';
 
 /**
@@ -24,9 +25,9 @@ export const DEFAULT_CHART: [code: string, name: string][] = [
 export type AccountKind = BalanceteLine['kind'];
 /**
  * Documento accountMap/{id}: nome no Real Valor antigo, tipo e código atual ('' = pendente). `auto`: código veio do nome
- * idêntico no plano (não foi escolhido). `seen`: meses em que o nome apareceu e o valor no mês (contexto para escolher).
+ * idêntico no plano ou, em `via`, da descrição do tipo do Real Valor (não foi escolhido). `seen`: meses em que o nome apareceu e o valor no mês (contexto para escolher).
  */
-export interface AccountMapEntry { name: string; kind: AccountKind; code: string; auto?: boolean; seen?: Record<Month, Cents> }
+export interface AccountMapEntry { name: string; kind: AccountKind; code: string; auto?: boolean; via?: string; seen?: Record<Month, Cents> }
 export type AccountMap = Record<string, AccountMapEntry>;
 
 const norm = (s: string) => s.normalize('NFKC').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -34,10 +35,17 @@ const norm = (s: string) => s.normalize('NFKC').normalize('NFD').replace(/[̀-ͯ
 export const accountKey = (kind: AccountKind, name: string) => `${kind}-${norm(name)}`;
 const kindOf = (code: string): AccountKind => (code.startsWith('1.') ? 'receita' : 'despesa');
 
-/** Plano de contas conhecido: o padrão + linhas com código dos meses gravados (nome do mais recente vence). */
-export function chartOf(extra: BalanceteLine[] = []): Map<string, string> {
-  const m = new Map(DEFAULT_CHART);
+/** Plano de contas (código → nome) com as descrições dos tipos do Real Valor, usadas como apelido de conta. */
+export class Chart extends Map<string, string> { aliases: { kind: AccountKind; descricao: string; code: string }[] = []; }
+
+/**
+ * Plano de contas conhecido: o padrão + linhas com código dos meses gravados (nome do mais recente vence) + contas dos
+ * tipos do Real Valor (nome oficial vence). Tipo e código de tipos diferentes são ignorados.
+ */
+export function chartOf(extra: BalanceteLine[] = [], tipos: Tipo[] = TIPOS_PADRAO): Chart {
+  const m = new Chart(DEFAULT_CHART);
   for (const l of extra) if (l.code) m.set(l.code, l.name);
+  for (const t of tipos) if (tipoValido(t)) { m.set(t[2], t[3]); m.aliases.push({ kind: t[1] === 'entrada' ? 'receita' : 'despesa', descricao: t[0], code: t[2] }); }
   return m;
 }
 
@@ -46,11 +54,25 @@ export function leafAccounts(chart: Map<string, string>, kind: AccountKind): { c
   return [...chart].filter(([c]) => c.split('.').length >= 5 && kindOf(c) === kind).sort(([a], [b]) => a.localeCompare(b)).map(([code, name]) => ({ code, name }));
 }
 
-/** Código pelo nome idêntico (após normalização) a uma conta analítica do mesmo tipo; nunca por semelhança. */
-export function defaultCode(kind: AccountKind, name: string, chart: Map<string, string>): string {
-  const hits = leafAccounts(chart, kind).filter(a => norm(a.name) === norm(name));
-  return hits.length === 1 ? hits[0].code : '';
+/** Chave de comparação: nome normalizado, sem o " Uni" final do PDF antigo e com plural/singular iguais (só o "s" final). */
+const stem = (s: string, uni = false) => (uni ? norm(s).replace(/-uni$/, '') : norm(s)).split('-').map(w => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)).join('-');
+
+/**
+ * Conta de um nome antigo, sem semelhança além de plural/singular e " Uni": nome idêntico a uma conta analítica do mesmo
+ * tipo ou, senão, descrição idêntica de um tipo do Real Valor (`via` = a descrição). Mais de uma conta possível = nada.
+ */
+export function autoMatch(kind: AccountKind, name: string, chart: Map<string, string>): { code: string; via?: string } {
+  const k = stem(name, true);
+  const byName = leafAccounts(chart, kind).filter(a => stem(a.name) === k);
+  if (byName.length === 1) return { code: byName[0].code };
+  if (byName.length) return { code: '' };
+  const hits = ((chart as Chart).aliases ?? []).filter(a => a.kind === kind && stem(a.descricao) === k);
+  const codes = new Set(hits.map(a => a.code));
+  return codes.size === 1 ? { code: hits[0].code, via: hits[0].descricao } : { code: '' };
 }
+
+/** Código pelo nome idêntico (ver autoMatch). */
+export const defaultCode = (kind: AccountKind, name: string, chart: Map<string, string>) => autoMatch(kind, name, chart).code;
 
 /** Nomes do balancete antigo ainda sem código (linhas com code ''), com o id do mapeamento. */
 export const legacyNames = (b: Balancete | undefined) => (b?.lines ?? []).filter(l => !l.code).map(l => ({ key: accountKey(l.kind, l.name), name: l.name, kind: l.kind }));
@@ -64,7 +86,7 @@ export function resolveLegacy(b: Balancete, map: AccountMap, chart: Map<string, 
   const names = legacyNames(b);
   if (!names.length) return { balancete: b, unmapped: [] };
   const codeOf = (n: (typeof names)[number]) => {
-    const c = map[n.key] ? map[n.key].code : defaultCode(n.kind, n.name, chart);
+    const c = map[n.key]?.code || defaultCode(n.kind, n.name, chart); // escolha vale; vazio cai no automático
     return c && kindOf(c) === n.kind && c.split('.').length >= 5 ? c : '';
   };
   const unmapped = names.filter(n => !codeOf(n)).filter((n, i, a) => a.findIndex(x => x.key === n.key) === i);
@@ -107,7 +129,7 @@ export function legacyEntries(b: Parts): (LegacyName & { cents: Cents })[] {
  */
 export function resolveLegacyBundle<B extends Parts>(b: B, map: AccountMap, chart: Map<string, string>): { bundle: B; unmapped: LegacyName[] } {
   const codeOf = (kind: AccountKind, name: string) => {
-    const key = accountKey(kind, name), c = map[key] ? map[key].code : defaultCode(kind, name, chart);
+    const key = accountKey(kind, name), c = map[key]?.code || defaultCode(kind, name, chart);
     return c && kindOf(c) === kind && c.split('.').length >= 5 ? c : '';
   };
   const unmapped = new Map<string, LegacyName>();

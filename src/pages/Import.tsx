@@ -5,9 +5,10 @@ import { Money } from '../components/Money';
 import { ArrowLeft, ArrowRight, ExternalLink, CheckCircle2, AlertTriangle, CalendarRange, Check, ChevronLeft, ChevronRight, CircleDashed, Clock3, FileSpreadsheet, FileText, FileX2, Landmark, UploadCloud, XCircle, type LucideIcon } from 'lucide-react';
 import { Alert, EmptyState, IconTile, PageHeader, Summary, Table, Tag, btnGhost, btnPrimary, field } from '../components/ui';
 import { filesEnabled, uploadFile } from '../data/files';
-import { listAccountMap, noteAccountNames, listAliases, listDocuments, listDuesMonthly, listMembers, listMonths, loadMonthEntries, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
+import { getRealValorTipos, listAccountMap, noteAccountNames, listAliases, listDocuments, listDuesMonthly, listMembers, listMonths, loadMonthEntries, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
 import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
-import { chartOf, defaultCode, legacyEntries, resolveLegacyBundle, type AccountMap, type AccountMapEntry, type LegacyName } from '../domain/accounts';
+import { autoMatch, chartOf, legacyEntries, resolveLegacyBundle, type AccountMap, type AccountMapEntry, type LegacyName } from '../domain/accounts';
+import type { Tipo } from '../domain/tipos';
 import type { DuesImport } from '../domain/dues';
 import type { Expense, Month, MonthOverride, MonthSummary, Receipt } from '../domain/types';
 import { formatBRL } from '../domain/money';
@@ -151,19 +152,21 @@ export default function Import() {
   const [mapErr, setMapErr] = useState(''); // sem o mapeamento o mês antigo fica bloqueado (nunca cai no padrão em silêncio)
   const loadMap = () => listAccountMap().then(m => { setAcctMap(m); setMapErr(''); }, e => { setAcctMap(null); setMapErr((e as { code?: string }).code ?? (e as Error).message); });
   useEffect(() => { void loadMap(); window.addEventListener('focus', loadMap); return () => window.removeEventListener('focus', loadMap); }, []);
-  const chart = useMemo(() => chartOf([...(stored?.values() ?? [])].flatMap(m => m.balancete.lines)), [stored]);
+  const [tipos, setTipos] = useState<Tipo[] | undefined>();
+  useEffect(() => { void getRealValorTipos().then(setTipos); }, []);
+  const chart = useMemo(() => chartOf([...(stored?.values() ?? [])].flatMap(m => m.balancete.lines), tipos), [stored, tipos]);
   const resolved = useMemo(() => rawBundles.map(b => (acctMap ? { b, ...resolveLegacyBundle(b, acctMap, chart) } : { b, bundle: b, unmapped: [] as LegacyName[] })), [rawBundles, acctMap, chart]);
   const bundles = useMemo(() => resolved.map(r => r.bundle), [resolved]);
   const pendingOf = (m: Month) => resolved.find(r => r.b.month === m)?.unmapped ?? [];
   const legacyPanel = (m: Month) => <LegacyPending names={pendingOf(m)} map={acctMap} chart={chart} error={mapErr} onRetry={() => void loadMap()} onSaved={(key, e) => setAcctMap(x => x && { ...x, [key]: e })} />;
   // nomes antigos vistos pela primeira vez entram no mapeamento: com o código do nome idêntico ou pendentes
   useEffect(() => {
-    if (!acctMap) return;
+    if (!acctMap || !tipos) return; // espera os tipos: sem eles o nome entraria como pendente
     // nomes novos e o mês/valor em que aparecem (contexto em Configurações); só grava o que mudou, então não repete
-    const fresh = rawBundles.filter(b => b.month !== 'sem-mes').flatMap(b => legacyEntries(b).map(n => ({ ...n, month: b.month, code: defaultCode(n.kind, n.name, chart) })))
+    const fresh = rawBundles.filter(b => b.month !== 'sem-mes').flatMap(b => legacyEntries(b).map(n => ({ ...n, month: b.month, ...autoMatch(n.kind, n.name, chart) })))
       .filter(n => acctMap[n.key]?.seen?.[n.month] !== n.cents);
     if (fresh.length) void noteAccountNames(fresh).then(loadMap, () => {});
-  }, [rawBundles, acctMap, chart]);
+  }, [rawBundles, acctMap, chart, tipos]);
   const [docs, setDocs] = useState<Record<string, StoredDoc>>({});
   const [loadErr, setLoadErr] = useState('');
   // enquanto o gravado não carrega (ou se falhar) nada é importado: sem ele não há como pedir confirmação de substituição

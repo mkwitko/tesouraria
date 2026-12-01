@@ -55,6 +55,14 @@ describe('firestore.rules', () => {
       await assertFails(env.unauthenticatedContext().firestore().doc(p).get());
     }
   });
+  it('settings/realValorTipos: só admin verificado lê e escreve', async () => {
+    const row = { descricao: 'Preparo', tipo: 'saida', code: '2.1.1.03.0027', nome: 'Preparo' };
+    await assertSucceeds(as(ADMIN, true).doc('settings/realValorTipos').set({ rows: [row] }));
+    await assertSucceeds(as(ADMIN, true).doc('settings/realValorTipos').get());
+    await assertFails(as('outro@udv.org.br', true).doc('settings/realValorTipos').set({ rows: [] }));
+    await assertFails(as(ADMIN, false).doc('settings/realValorTipos').get());
+    await assertFails(env.unauthenticatedContext().firestore().doc('settings/realValorTipos').get());
+  });
   it('scenarios: admin cria, altera e apaga; demais negam', async () => {
     const ok = as(ADMIN, true), sc = { name: 'Alimentação −10%', adjustments: [], items: [], horizon: 12, updatedAt: '2026-12-01T00:00:00Z' };
     await assertSucceeds(ok.doc('scenarios/c1').set(sc));

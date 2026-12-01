@@ -76,7 +76,7 @@ test('Real Valor antigo: conta sem conta atual bloqueia o mês; escolhida no pr�
   await expect(page.getByRole('checkbox', { name: 'Importar mar/24' })).toBeDisabled();
 
   await page.goto('/configuracoes#contas-legado');
-  await expect(page.getByLabel('Conta atual para Mensalidade (Entrada)')).toHaveValue('');
+  await expect(page.getByLabel('Conta atual para Taxa de Inscrição (Entrada)')).toHaveValue('');
   await expect(page.getByLabel('Conta atual para Fundo de Saúde (Saída)')).toHaveValue('2.1.1.02.0002'); // nome idêntico ao plano atual
   await expect(page.getByText('Escolhida automaticamente: nome idêntico ao plano atual.').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Só pendentes (1)' })).toBeVisible();
@@ -85,14 +85,22 @@ test('Real Valor antigo: conta sem conta atual bloqueia o mês; escolhida no pr�
   await page.locator('input[type=file][multiple]').setInputFiles(files);
   const go = page.getByRole('button', { name: 'Importar março de 2024' });
   await expect(go).toBeDisabled();
-  await page.getByLabel('Conta atual para Mensalidade (Entrada)').selectOption('1.1.1.01.0001');
+  await page.getByLabel('Conta atual para Taxa de Inscrição (Entrada)').selectOption('1.1.1.01.0001');
   await expect(go).toBeEnabled();
   await go.click();
   await expect(page.getByRole('status').filter({ hasText: /^Importado\./ })).toBeVisible();
 
   await page.goto('/configuracoes#contas-legado');
-  await expect(page.getByLabel('Conta atual para Mensalidade (Entrada)')).toHaveValue('1.1.1.01.0001');
+  await expect(page.getByLabel('Conta atual para Taxa de Inscrição (Entrada)')).toHaveValue('1.1.1.01.0001');
   await expect(page.getByText(/Aparece em mar\/24/).first()).toBeVisible();
+
+  // plano do Real Valor: cola o JSON da API (com campos a descartar), lê e salva; a conta nova aparece nos seletores
+  const tipos = { success: true, data: [{ id: 9, nucleo_id: 1, descricao: 'Conta Teste', tipo: 'saida', plano_conta: { id: 2, nome: 'Conta Teste Nova', classificacao: '2.1.1.03.0998' } }] };
+  await page.getByLabel('Resposta da API do Real Valor (JSON)').fill(JSON.stringify(tipos));
+  await expect(page.getByText(/Lido: 1 contas e 1 descrições/)).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar plano' }).click();
+  await expect(page.getByText('Plano atualizado: 1 contas e 1 descrições.')).toBeVisible();
+  await expect(page.getByLabel('Conta atual para Fundo de Saúde (Saída)').locator('option', { hasText: '2.1.1.03.0998 · Conta Teste Nova' })).toHaveCount(1);
 });
 
 // Grava direto no emulador (como dono), para o teste de sócios não depender de outro teste.

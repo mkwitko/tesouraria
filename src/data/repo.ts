@@ -3,6 +3,7 @@ import {
   type DocumentData, type Query, type WriteBatch,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { tipoValido, TIPOS_PADRAO, type Tipo } from '../domain/tipos';
 import { hasLegacyPending, type AccountMap, type AccountMapEntry } from '../domain/accounts';
 import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
@@ -213,6 +214,14 @@ export async function reapplyAllRules(): Promise<{ changed: number }> {
 export const getHealthSettings = () => getDoc(doc(db, 'settings', 'health')).then(s => (s.exists() ? (s.data() as HealthSettings) : DEFAULT_HEALTH));
 export const saveHealthSettings = (s: HealthSettings) => setDoc(doc(db, 'settings', 'health'), s);
 
+/** Tipos do Real Valor atualizados em Configurações (só descrição, tipo, código e nome); sem eles vale o JSON do app. */
+export const getRealValorTipos = () => getDoc(doc(db, 'settings', 'realValorTipos')).then(s => {
+  const rows = (s.exists() ? s.data().rows : null) as { descricao: string; tipo: string; code: string; nome: string }[] | null;
+  const ts = (rows ?? []).map(r => [r.descricao, r.tipo, r.code, r.nome]).filter(tipoValido);
+  return ts.length ? ts : TIPOS_PADRAO;
+}, () => TIPOS_PADRAO);
+export const saveRealValorTipos = (ts: Tipo[]) => setDoc(doc(db, 'settings', 'realValorTipos'), { rows: ts.map(([descricao, tipo, code, nome]) => ({ descricao, tipo, code, nome })) });
+
 export const listForecastItems = () => all<ForecastItem>('forecastItems');
 export const saveForecastItem = (i: ForecastItem) => setDoc(doc(db, 'forecastItems', i.id), i);
 export const deleteForecastItem = (id: string) => deleteDoc(doc(db, 'forecastItems', id));
@@ -251,14 +260,14 @@ export const saveAccountCode = (key: string, code: string) => setDoc(doc(db, 'ac
  * Registra os nomes antigos vistos num pacote: nome novo entra com o código do nome idêntico (auto) ou '' pendente; nome
  * já gravado só ganha o mês e o valor em `seen` (nunca perde o código escolhido).
  */
-export async function noteAccountNames(entries: { key: string; name: string; kind: AccountMapEntry['kind']; code: string; month: Month; cents: number }[]): Promise<void> {
+export async function noteAccountNames(entries: { key: string; name: string; kind: AccountMapEntry['kind']; code: string; via?: string; month: Month; cents: number }[]): Promise<void> {
   const by = new Map<string, typeof entries>();
   for (const e of entries) (by.get(e.key) ?? by.set(e.key, []).get(e.key)!).push(e);
   const ops = await Promise.all([...by].map(async ([key, es]) => {
     const ref = doc(db, 'accountMap', key), seen = Object.fromEntries(es.map(e => [e.month, e.cents]));
     if ((await getDoc(ref)).exists()) return (w: WriteBatch) => w.set(ref, { seen }, { merge: true });
-    const { name, kind, code } = es[0];
-    return (w: WriteBatch) => w.set(ref, { name, kind, code, auto: !!code, seen });
+    const { name, kind, code, via } = es[0];
+    return (w: WriteBatch) => w.set(ref, { name, kind, code, auto: !!code, ...(via ? { via } : {}), seen });
   }));
   await commit(ops);
 }
