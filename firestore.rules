@@ -16,7 +16,16 @@ service cloud.firestore {
         && request.resource.data.byEmail == request.auth.token.email && request.resource.data.at == request.time;
       allow update, delete: if false;
     }
-    // regras são aditivas: o curinga não pode liberar escrita em snapshots nem no registro de exportação
-    match /{col}/{document=**} { allow read: if isAdmin(); allow write: if isAdmin() && col != 'snapshots' && col != 'exportLog'; }
+    // arquivamento de apresentação: o snapshot continua imutável; a marca fica ao lado, com quem e quando
+    match /snapshotMeta/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['archived', 'at', 'by']) && request.resource.data.keys().hasAll(['archived', 'at', 'by'])
+        && request.resource.data.archived is bool && request.resource.data.by == request.auth.token.email && request.resource.data.at == request.time
+        && exists(/databases/$(db)/documents/snapshots/$(id));
+      allow delete: if false;
+    }
+    // regras são aditivas: o curinga não pode liberar escrita em snapshots, no registro de exportação nem no arquivamento
+    match /{col}/{document=**} { allow read: if isAdmin(); allow write: if isAdmin() && col != 'snapshots' && col != 'exportLog' && col != 'snapshotMeta'; }
   }
 }

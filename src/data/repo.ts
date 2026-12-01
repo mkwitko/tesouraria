@@ -263,6 +263,13 @@ export async function createSnapshot(s: PresentationSnapshot): Promise<string> {
   return ref.id;
 }
 export const getSnapshot = (id: string) => getDoc(doc(db, 'snapshots', id)).then(s => (s.exists() ? (s.data() as PresentationSnapshot) : null));
+/** Arquivamento (snapshotMeta/{id}): o snapshot não muda; a marca guarda quem e quando. */
+export const listSnapshotMeta = () => getDocs(col('snapshotMeta')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data().archived === true])) as Record<string, boolean>);
+export async function setSnapshotArchived(id: string, archived: boolean): Promise<void> {
+  const by = auth.currentUser?.email;
+  if (!by) throw new Error('Sessão sem e-mail: entre novamente');
+  await setDoc(doc(db, 'snapshotMeta', id), { archived, at: serverTimestamp(), by });
+}
 export const listSnapshots = () => all<PresentationSnapshot>('snapshots').then(a => a.sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
 
 export async function seedDefaults(): Promise<void> {

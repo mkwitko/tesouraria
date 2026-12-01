@@ -41,6 +41,17 @@ describe('firestore.rules', () => {
     await assertFails(db.doc('snapshots/s1').update({ a: 2 }));
     await assertFails(db.doc('snapshots/s1').delete());
   });
+  it('snapshotMeta: admin arquiva e desarquiva com o próprio e-mail e a hora do servidor; nunca apaga', async () => {
+    const db = as(ADMIN, true);
+    await assertSucceeds(setDoc(doc(db, 'snapshots/m1'), { a: 1 }));
+    await assertSucceeds(setDoc(doc(db, 'snapshotMeta/m1'), { archived: true, at: serverTimestamp(), by: ADMIN }));
+    await assertSucceeds(setDoc(doc(db, 'snapshotMeta/m1'), { archived: false, at: serverTimestamp(), by: ADMIN }));
+    await assertFails(setDoc(doc(db, 'snapshotMeta/m1'), { archived: true, at: serverTimestamp(), by: 'outro@udv.org.br' }));
+    await assertFails(setDoc(doc(db, 'snapshotMeta/m1'), { archived: true, at: serverTimestamp(), by: ADMIN, extra: 1 }));
+    await assertFails(setDoc(doc(db, 'snapshotMeta/nao-existe'), { archived: true, at: serverTimestamp(), by: ADMIN }));
+    await assertFails(deleteDoc(doc(db, 'snapshotMeta/m1')));
+    await assertFails(setDoc(doc(as('outro@udv.org.br', true), 'snapshotMeta/m1'), { archived: true, at: serverTimestamp(), by: 'outro@udv.org.br' }));
+  });
   it('snapshot não pode ser sobrescrito nem por não-admin', async () => {
     await assertFails(as('outro@udv.org.br', true).doc('snapshots/s1').set({ a: 3 }));
   });
