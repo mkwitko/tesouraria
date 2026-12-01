@@ -21,7 +21,7 @@ export interface ProjectionPoint { month: Month; receitaCents: Cents; despesaCen
 export interface SnapshotBase {
   id?: string; month: Month; createdAt: string;
   summary: { receitaCents: Cents; despesaCents: Cents; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; accountsCents: Cents };
-  series: { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; accountsCents: Cents }[];
+  series: { month: Month; ownReceitaCents: Cents | null; ownDespesaCents: Cents; accountsCents: Cents }[]; // null: mês com menos de 5 contribuintes (v2)
   health: { status: 'saudavel' | 'atencao' | 'critico'; reserveMonths: number | null; goalMonths: number; goalCents?: Cents }; // goalCents: meta de reserva em centavos (snapshots antigos não têm)
   projection: Record<'conservador' | 'base' | 'otimista', ProjectionPoint[]>;
   contributorsCount: number | null; notes: string;
@@ -41,13 +41,13 @@ export interface SnapLine { code: string; name: string; level: number; cents: Ce
 /** Despesa no drill-down: empresa com data e valor; o resto da conta somado numa linha "Pessoa física / não identificado" com date ''. */
 export interface SnapExpense { code: string; date: string; supplier: string; cents: Cents }
 export interface SnapResumo { month: Month; openingCents: Cents; receitaCents: Cents; despesaCents: Cents; resultCents: Cents; accounts: { name: string; cents: Cents }[]; totalAccountsCents: Cents; preliminary?: true }
-export interface SnapCompare { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; accountsCents: Cents; preliminary?: true }
+export interface SnapCompare { month: Month; ownReceitaCents: Cents | null; ownDespesaCents: Cents; surplusCents: Cents | null; accountsCents: Cents; preliminary?: true }
 /** v2: tabelas completas por categoria, repasses à parte, comparações, pontos de atenção. Só agregados e despesas de fornecedores. */
 export interface PresentationSnapshotV2 extends SnapshotBase {
   version: 2; preliminary: boolean; trendMonths: Month[];
   resumo: { cur: SnapResumo; prev?: SnapResumo };
   receitas: SnapLine[]; despesas: SnapLine[]; expenses: SnapExpense[];
-  repasses: { name: string; receitaCents: Cents; despesaCents: Cents }[];
+  repasses: { name: string; receitaCents: Cents | null; despesaCents: Cents | null }[]; // null: agrupado suprimido
   compare: { cur: SnapCompare; prev?: SnapCompare; yoy?: SnapCompare };
   attention: string[];
 }

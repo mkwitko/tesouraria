@@ -8,16 +8,22 @@ import type {
 
 const MIN_GROUP = 5; // privacidade: contagens de pessoas só a partir de 5
 export const PESSOA_FISICA = 'Pessoa física / não identificado';
-/** Linha que junta as receitas suprimidas (menos de 5 contribuintes) de todas as contas. */
-export const AGRUPADAS = '1.*';
+/**
+ * Contribuições de sócios: contas com contagem de contribuintes (as Receitas Administrativas são vendas e aparecem
+ * normalmente). ponytail: constante; vira configuração se o plano de contas mudar.
+ */
+export const MEMBER_REVENUE = '1.1.1.01';
+/** Linha que junta, no grupo de contribuições, as contas suprimidas (menos de 5 contribuintes). */
+export const AGRUPADAS = `${MEMBER_REVENUE}.*`;
 export const AGRUPADAS_NOME = 'Outras receitas de associados (agrupadas)';
+export const REPASSES_AGRUPADOS = 'Outros repasses (agrupados)';
 
 /** Dados lidos pelo gerador; nada daqui é copiado inteiro para o snapshot. */
 export interface SnapshotInput {
   month: Month; months: MonthSummary[]; settings: HealthSettings; projection: SnapshotBase['projection'];
   expenses: Expense[]; contributors: number | null; prevContributors: number | null; dues?: DuesMonthly | null; now?: string;
-  /** Recibos dos meses mostrados (mês, anterior, ano anterior, 12 meses): só para contar contribuintes distintos por conta. */
-  receipts?: Receipt[]; aliases?: Record<string, string>;
+  /** Recibos de cada mês mostrado, pelo mês do pacote (bundleMonth): só para contar contribuintes distintos por conta. */
+  receiptsByMonth?: Record<Month, Receipt[]>; aliases?: Record<string, string>;
   memberSlugs?: Iterable<string>; // além dos sócios que aparecem em memberTotals
   publicSuppliers?: string[]; // fornecedores que o tesoureiro já liberou (settings/fornecedoresPublicos)
 }
@@ -57,11 +63,15 @@ export function mentionsMember(text: string, slugs: Iterable<string>): boolean {
   return false;
 }
 
-const COMPANY = new Set(['ltda', 'me', 'eireli', 'sa', 'mei', 'epp', 'cia', 'companhia', 'condominio', 'supermercado', 'supermercados', 'mercado', 'atacadao', 'atacarejo', 'posto', 'comercio', 'comercial', 'industria', 'ind', 'distribuidora', 'servicos', 'associacao', 'banco', 'cooperativa', 'instituto', 'fundacao', 'farmacia', 'drogaria', 'padaria', 'papelaria', 'grafica', 'escritorio', 'loja', 'lojas', 'magazine', 'provedor', 'telecom', 'energia', 'saneamento', 'construcao', 'materiais', 'contabil', 'contabilidade', 'transportes', 'engenharia', 'empreendimentos', 'hortifruti', 'tecnologia', 'sistemas', 'prefeitura', 'secretaria', 'receita', 'federal']);
-/** Fornecedor com cara de empresa (LTDA, ME, S/A, CNPJ, "Supermercado", "Posto"…). Pessoa física não passa. */
+const COMPANY = new Set(['cia', 'companhia', 'condominio', 'supermercado', 'supermercados', 'mercado', 'atacadao', 'atacarejo', 'posto', 'comercio', 'comercial', 'industria', 'ind', 'distribuidora', 'servicos', 'associacao', 'banco', 'cooperativa', 'instituto', 'fundacao', 'farmacia', 'drogaria', 'padaria', 'papelaria', 'grafica', 'escritorio', 'loja', 'lojas', 'magazine', 'provedor', 'telecom', 'energia', 'saneamento', 'construcao', 'materiais', 'contabil', 'contabilidade', 'transportes', 'engenharia', 'empreendimentos', 'hortifruti', 'tecnologia', 'sistemas', 'prefeitura', 'secretaria', 'receita', 'federal']);
+/**
+ * Fornecedor com cara de empresa: sufixo LTDA, ME, MEI, EPP, EIRELI, S/A ou S.A. no texto original, CNPJ ou palavra de
+ * comércio ("Supermercado", "Posto"…). "Sá" e "me" soltos não contam (sobrenome). Pessoa física não passa.
+ */
 export function looksLikeCompany(name: string): boolean {
-  const w = words(name);
-  return w.some(x => COMPANY.has(x)) || / s a /.test(` ${w.join(' ')} `) || /\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/.test(name);
+  const t = name.trim();
+  return /(^|[\s,.-])(LTDA|ME|MEI|EPP|EIRELI)\.?$/i.test(t) || /(^|\s)S\s?[./]\s?A\.?$/i.test(t) || /\bLTDA\b|\bEIRELI\b/i.test(t)
+    || /\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/.test(t) || words(t).some(x => COMPANY.has(x));
 }
 
 /** Linhas próprias da tabela (nível ≥ 4, sem repasses); adiantamentos só no nível 4 (as subcontas podem ter nome de pessoa). */
@@ -114,50 +124,76 @@ function context(input: SnapshotInput) {
   return { cur, hist, prev: at(addMonths(input.month, -1)), yoy: at(addMonths(input.month, -12)), h: monthHealth(cur, hist, input.settings) };
 }
 
-function repassesOf(cur: MonthSummary, s: HealthSettings) {
-  const leaves = leafLines(cur.balancete.lines);
-  const side = (kind: 'receita' | 'despesa', prefixes: string[]) => leaves.filter(l => l.kind === kind && l.code && starts(l.code, prefixes))
-    .map(l => ({ key: l.code.slice(prefixes.find(p => l.code.startsWith(p))!.length), l }));
-  const r = side('receita', s.passThroughReceitaPrefixes), d = side('despesa', s.passThroughDespesaPrefixes);
-  const keys = [...new Set([...r, ...d].map(x => x.key))].sort();
-  return keys.map(k => {
-    const a = r.find(x => x.key === k)?.l, b = d.find(x => x.key === k)?.l;
-    return { name: (a ?? b)!.name, receitaCents: a?.cents ?? 0, despesaCents: b?.cents ?? 0 };
-  });
+type Payers = Map<string, Set<string>> | null; // conta folha → contribuintes (canônicos); null = mês sem recibos
+
+/** Contribuintes por conta folha de receita no mês (itens pelo nome da conta), aliases resolvidos. */
+function payersOf(m: MonthSummary, input: SnapshotInput): Payers {
+  const rs = input.receiptsByMonth?.[m.month] ?? [];
+  if (!rs.length) return null;
+  const byName = nameCoder(m, 'receita'), out = new Map<string, Set<string>>();
+  for (const r of rs) for (const i of r.items) {
+    const c = byName(i.category);
+    if (c && i.memberSlug) out.set(c, (out.get(c) ?? new Set()).add(canonicalSlug(i.memberSlug, input.aliases ?? {})));
+  }
+  return out;
+}
+/** Contribuintes distintos no mês, em todas as receitas (M6). */
+function monthPayers(m: MonthSummary, input: SnapshotInput): number {
+  return new Set((input.receiptsByMonth?.[m.month] ?? []).flatMap(r => r.items.filter(i => i.memberSlug).map(i => canonicalSlug(i.memberSlug, input.aliases ?? {})))).size;
 }
 
 /**
- * Receitas de um mês com supressão de grupos pequenos. Átomo = conta folha própria; visível com valor 0 ou ≥ 5
- * contribuintes distintos (aliases resolvidos) nos recibos do mês. Sem recibos no mês: nada visível. Os átomos
- * ocultos (e os que não são linha da tabela) somam na linha agrupada, que só aparece com ≥ 5 contribuintes; senão
- * o menor átomo visível também é ocultado (contra subtração do total). Conta de nível 4 só tem valor se todos os
- * seus átomos estiverem visíveis. `undefined` = mês não importado.
+ * Supressão de um grupo: átomo visível com valor 0 ou ≥ 5 contribuintes (e linha da tabela). Os ocultos somam no
+ * agrupado, que só aparece com ≥ 5 contribuintes; senão o menor visível também entra (contra subtração do pai).
+ * agg: 0 = nada oculto; null = agrupado suprimido.
  */
-function receitaColumn(m: MonthSummary | undefined, rowCodes: string[], s: HealthSettings, receipts: Receipt[], aliases: Record<string, string>): Map<string, Cents | null> {
-  const out = new Map<string, Cents | null>();
-  if (!m) { for (const c of [...rowCodes, AGRUPADAS]) out.set(c, null); return out; }
-  const own = ownLines(m.balancete.lines, 'receita', s), atoms = leafLines(own);
-  const mine = receipts.filter(r => r.month === m.month), byName = nameCoder(m, 'receita');
-  const payers = new Map<string, Set<string>>();
-  for (const r of mine) for (const i of r.items) {
-    const c = byName(i.category);
-    if (c && i.memberSlug) payers.set(c, (payers.get(c) ?? new Set()).add(canonicalSlug(i.memberSlug, aliases)));
-  }
-  const rows = new Set(rowCodes);
-  const vis = new Set(atoms.filter(a => a.cents === 0 || (rows.has(a.code) && mine.length > 0 && (payers.get(a.code)?.size ?? 0) >= MIN_GROUP)).map(a => a.code));
-  const hid = () => atoms.filter(a => !vis.has(a.code));
-  const union = () => new Set(hid().flatMap(a => [...(payers.get(a.code) ?? [])]));
-  if (hid().length && union().size < MIN_GROUP) {
+function suppress(atoms: { code: string; cents: Cents; row: boolean }[], payers: Payers) {
+  const size = (c: string) => payers?.get(c)?.size ?? 0;
+  const vis = new Set(atoms.filter(a => a.cents === 0 || (a.row && payers !== null && size(a.code) >= MIN_GROUP)).map(a => a.code));
+  const hidden = () => atoms.filter(a => !vis.has(a.code));
+  const union = () => new Set(hidden().flatMap(a => [...(payers?.get(a.code) ?? [])])).size;
+  if (hidden().length && union() < MIN_GROUP) {
     const small = atoms.filter(a => vis.has(a.code) && a.cents !== 0).sort((a, b) => a.cents - b.cents)[0];
     if (small) vis.delete(small.code);
   }
-  const shown = hid().length === 0 || union().size >= MIN_GROUP;
-  out.set(AGRUPADAS, hid().length === 0 ? 0 : shown ? hid().reduce((t, a) => t + a.cents, 0) : null);
+  const h = hidden();
+  return { vis, hidden: h, shown: h.length === 0 || union() >= MIN_GROUP };
+}
+
+/** Pares de repasse; fundos com 1–4 contribuintes (entrada e saída) vão juntos para "Outros repasses (agrupados)". */
+function repassesOf(cur: MonthSummary, input: SnapshotInput) {
+  const s = input.settings, leaves = leafLines(cur.balancete.lines);
+  const side = (kind: 'receita' | 'despesa', prefixes: string[]) => leaves.filter(l => l.kind === kind && l.code && starts(l.code, prefixes))
+    .map(l => ({ key: l.code.slice(prefixes.find(p => l.code.startsWith(p))!.length), l }));
+  const r = side('receita', s.passThroughReceitaPrefixes), d = side('despesa', s.passThroughDespesaPrefixes);
+  const funds = [...new Set([...r, ...d].map(x => x.key))].sort().map(k => {
+    const a = r.find(x => x.key === k)?.l, b = d.find(x => x.key === k)?.l;
+    return { code: a?.code ?? `d${k}`, name: (a ?? b)!.name, receitaCents: a?.cents ?? 0, despesaCents: b?.cents ?? 0 };
+  });
+  const { vis, hidden, shown } = suppress(funds.map(f => ({ code: f.code, cents: f.receitaCents, row: true })), payersOf(cur, input));
+  const out: { name: string; receitaCents: Cents | null; despesaCents: Cents | null }[] = funds.filter(f => vis.has(f.code)).map(({ name, receitaCents, despesaCents }) => ({ name, receitaCents, despesaCents }));
+  const hid = funds.filter(f => hidden.some(h => h.code === f.code));
+  if (hid.length) out.push({ name: REPASSES_AGRUPADOS, receitaCents: shown ? hid.reduce((t, f) => t + f.receitaCents, 0) : null, despesaCents: shown ? hid.reduce((t, f) => t + f.despesaCents, 0) : null });
+  return { out, hiddenDiff: hid.some(f => f.receitaCents !== f.despesaCents) };
+}
+
+/**
+ * Receitas de um mês: contribuições (MEMBER_REVENUE) com supressão de grupos < 5 (suppress) e linha agrupada; o grupo
+ * só tem valor quando o agrupado aparece. Demais receitas próprias (vendas) aparecem normalmente. `undefined` = mês não importado.
+ */
+function receitaColumn(m: MonthSummary | undefined, rowCodes: string[], input: SnapshotInput): Map<string, Cents | null> {
+  const out = new Map<string, Cents | null>();
+  if (!m) { for (const c of [...rowCodes, AGRUPADAS]) out.set(c, null); return out; }
+  const own = ownLines(m.balancete.lines, 'receita', input.settings), rows = new Set(rowCodes);
+  const atoms = leafLines(own).filter(a => a.code.startsWith(MEMBER_REVENUE + '.') || a.code === MEMBER_REVENUE);
+  const { vis, hidden, shown } = suppress(atoms.map(a => ({ code: a.code, cents: a.cents, row: rows.has(a.code) })), payersOf(m, input));
+  out.set(AGRUPADAS, hidden.length === 0 ? 0 : shown ? hidden.reduce((t, a) => t + a.cents, 0) : null);
   for (const c of rowCodes) {
     const l = own.find(x => x.code === c);
-    if (!l) { out.set(c, 0); continue; }
-    const under = atoms.filter(a => a.code === c || a.code.startsWith(c + '.'));
-    out.set(c, under.every(a => vis.has(a.code)) ? l.cents : null);
+    if (!l) out.set(c, 0);
+    else if (c === MEMBER_REVENUE && atoms.some(a => a.code !== c)) out.set(c, shown ? l.cents : null);
+    else if (atoms.some(a => a.code === c)) out.set(c, vis.has(c) ? l.cents : null);
+    else out.set(c, l.cents);
   }
   return out;
 }
@@ -178,10 +214,13 @@ export function attentionPoints(input: SnapshotInput): string[] {
   }
   const { contributors: c, prevContributors: p } = input;
   if (c !== null && p !== null && c >= MIN_GROUP && p >= MIN_GROUP && c < p * 0.9) out.push(`Contribuintes no mês caíram de ${p} para ${c} (−${Math.round(((p - c) / p) * 100)}%).`);
-  for (const r of repassesOf(cur, s)) {
+  const rep = repassesOf(cur, input);
+  for (const r of rep.out) {
+    if (r.name === REPASSES_AGRUPADOS || r.receitaCents === null || r.despesaCents === null) continue;
     const d = r.receitaCents - r.despesaCents;
     if (d !== 0) out.push(`Repasse ${r.name}: entrou ${formatBRL(r.receitaCents)} e saiu ${formatBRL(r.despesaCents)} (diferença de ${formatBRL(Math.abs(d))}).`);
   }
+  if (rep.hiddenDiff) out.push('Repasse agrupado com diferença entre entrada e saída.'); // sem valores: fundo com menos de 5 contribuintes
   return out;
 }
 
@@ -202,17 +241,21 @@ export function buildSnapshot(input: SnapshotInput, choices: ReviewChoices): Pre
   }));
 
   const recRows = ownLines(cur.balancete.lines, 'receita', s);
-  const codes = recRows.map(l => l.code), receipts = input.receipts ?? [], aliases = input.aliases ?? {};
+  const codes = recRows.map(l => l.code);
   const col = new Map<string, Map<string, Cents | null>>();
-  const colOf = (m: MonthSummary | undefined, tag: string) => col.get(tag) ?? col.set(tag, receitaColumn(m, codes, s, receipts, aliases)).get(tag)!;
+  const colOf = (m: MonthSummary | undefined, tag: string) => col.get(tag) ?? col.set(tag, receitaColumn(m, codes, input)).get(tag)!;
   const curC = colOf(cur, cur.month), prevC = colOf(prev, 'prev'), yoyC = colOf(yoy, 'yoy'), trendC = window.map(m => colOf(m, m.month));
   const recLine = (code: string, name: string, level: number): SnapLine => ({
     code, name, level, cents: curC.get(code)!, prevCents: prevC.get(code)!, yoyCents: yoyC.get(code)!, trend: trendC.map(c => c.get(code)!), ...noteOf(code),
   });
-  const receitas = recRows.map(l => recLine(l.code, l.name, l.level));
-  const agg = recLine(AGRUPADAS, AGRUPADAS_NOME, 4);
+  // conta suprimida no mês sai da lista (o valor está na linha agrupada); o grupo fica, com valor ou "suprimido"
+  const receitas = recRows.map(l => recLine(l.code, l.name, l.level)).filter(l => l.cents !== null || l.level <= 4);
+  const agg = recLine(AGRUPADAS, AGRUPADAS_NOME, 5);
   const real = [agg.cents, ...(prev ? [agg.prevCents] : []), ...(yoy ? [agg.yoyCents] : []), ...agg.trend]; // meses importados
-  if (real.some(v => v !== 0)) receitas.push(agg);
+  if (real.some(v => v !== 0)) { // no fim do grupo de contribuições
+    const end = receitas.reduce((k, l, i) => (l.code.startsWith(MEMBER_REVENUE) || l.code < MEMBER_REVENUE ? i + 1 : k), 0);
+    receitas.splice(end, 0, agg);
+  }
 
   const code = expenseCoder(cur, s), shown = new Set(choices.shown), slugs = memberSlugsOf(input);
   const mapped = input.expenses.filter(e => e.month === month).map(e => ({ e, c: code(e) })).filter(x => x.c);
@@ -233,9 +276,10 @@ export function buildSnapshot(input: SnapshotInput, choices: ReviewChoices): Pre
     month: m.month, openingCents: m.balancete.openingCents, receitaCents: m.balancete.totalReceitasCents, despesaCents: m.balancete.totalDespesasCents,
     resultCents: m.balancete.resultCents, accounts: m.balancete.accounts.map(a => ({ name: a.name, cents: a.cents })), totalAccountsCents: m.balancete.totalAccountsCents, ...pre(m),
   });
+  const few = (m: MonthSummary) => monthPayers(m, input) < MIN_GROUP; // M6: receita própria de menos de 5 pessoas não sai
   const cmp = (m: MonthSummary): SnapCompare => {
     const x = monthHealth(m, hist, s); // a janela de 12 meses é recortada pelo próprio monthHealth
-    return { month: m.month, ownReceitaCents: x.ownReceitaCents, ownDespesaCents: x.ownDespesaCents, surplusCents: x.surplusCents, accountsCents: m.balancete.totalAccountsCents, ...pre(m) };
+    return { month: m.month, ownReceitaCents: few(m) ? null : x.ownReceitaCents, ownDespesaCents: x.ownDespesaCents, surplusCents: few(m) ? null : x.surplusCents, accountsCents: m.balancete.totalAccountsCents, ...pre(m) };
   };
   const { dues } = input;
   return {
@@ -245,11 +289,11 @@ export function buildSnapshot(input: SnapshotInput, choices: ReviewChoices): Pre
       ownReceitaCents: h.ownReceitaCents, ownDespesaCents: h.ownDespesaCents, surplusCents: h.surplusCents, accountsCents: cur.balancete.totalAccountsCents,
     },
     resumo: { cur: resumo(cur), ...(prev && { prev: resumo(prev) }) },
-    receitas, despesas, expenses, repasses: repassesOf(cur, s),
+    receitas, despesas, expenses, repasses: repassesOf(cur, input).out,
     compare: { cur: cmp(cur), ...(prev && { prev: cmp(prev) }), ...(yoy && { yoy: cmp(yoy) }) },
     series: window.map(m => {
       const x = monthHealth(m, hist, s);
-      return { month: m.month, ownReceitaCents: x.ownReceitaCents, ownDespesaCents: x.ownDespesaCents, accountsCents: m.balancete.totalAccountsCents };
+      return { month: m.month, ownReceitaCents: few(m) ? null : x.ownReceitaCents, ownDespesaCents: x.ownDespesaCents, accountsCents: m.balancete.totalAccountsCents };
     }),
     health: { status: h.status, reserveMonths: h.reserveMonths, goalMonths: s.reserveMonths, ...(h.fixedAvgCents > 0 && { goalCents: Math.round(s.reserveMonths * h.fixedAvgCents) }) },
     projection: {
