@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aging, agingCsv, duesProjection, duesRateBp, memberIndex, movement, overview, regularity, risk, withDuesScenario } from './memberAnalytics';
+import { aging, agingCsv, duesBasis, duesProjection, duesRateBp, memberIndex, movement, overview, regularity, risk, withDuesScenario } from './memberAnalytics';
 import type { DuesDoc, DuesItem, ProjectionPoint } from './types';
 
 const di = (month: string, cents: number, paidCents: number): DuesItem => ({ month, charge: 'Mensalidade', origin: 'Mensal', installment: '1/1', cents, paidCents, openCents: cents - paidCents, status: paidCents < cents ? 'Em aberto' : 'Pago' });
@@ -98,6 +98,11 @@ describe('duesRateBp e projeção', () => {
     expect(duesRateBp(series)).toBe(8000);
     expect(duesRateBp([{ month: '2026-01', expectedCents: 0, paidCents: 0 }])).toBeNull();
   });
+  it('base: previsto do último mês cobrado e taxa média; sem cobrança é nulo', () => {
+    const ix = memberIndex([], { a: doc('A', di('2026-01', 1000, 1000), di('2026-02', 2000, 1000)) }, {});
+    expect(duesBasis(overview(ix, 3))).toEqual({ month: '2026-02', expectedCents: 2000, rateBp: 6667 });
+    expect(duesBasis(overview(memberIndex([{ month: '2026-01', memberTotals: { a: 1 } }], {}, {}), 3))).toBeNull();
+  });
   it('previsto × taxa, centavos inteiros, horizonte a partir do mês dado', () => {
     expect(duesProjection(3333, 8000, '2026-08', 2)).toEqual([{ month: '2026-08', expectedCents: 3333, receivedCents: 2666 }, { month: '2026-09', expectedCents: 3333, receivedCents: 2666 }]);
   });
@@ -121,6 +126,6 @@ describe('regularity', () => {
 describe('agingCsv', () => {
   it('BOM, ponto e vírgula, decimal com vírgula, aspas e proteção contra fórmula', () => {
     const csv = agingCsv([{ slug: 'x', name: '=Ana "A"; B', bucket: '2-3', openMonths: 2, openCents: 123405, lastPaid: '2026-05' }, { slug: 'y', name: 'Bia', bucket: '1', openMonths: 1, openCents: 7, lastPaid: null }]);
-    expect(csv).toBe('﻿Nome;Faixa;Meses em aberto;Em aberto (R$);Último pagamento\r\n"\'=Ana ""A""; B";2–3 meses;2;1234,05;2026-05\r\nBia;1 mês;1;0,07;\r\n');
+    expect(csv).toBe('\uFEFFNome;Faixa;Meses em aberto;Em aberto (R$);Último pagamento\r\n"\'=Ana ""A""; B";2–3 meses;2;1234,05;2026-05\r\nBia;1 mês;1;0,07;\r\n');
   });
 });

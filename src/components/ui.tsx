@@ -226,12 +226,13 @@ export function MonthSelect({ months, value, onChange, label = 'Mês', prelimina
 }
 
 /** Tooltip escuro de gráfico em BRL (valores em centavos). */
-export function BRLTooltip({ active, payload, label, labelFmt }: { active?: boolean; payload?: readonly { name?: string | number; value?: unknown; color?: string }[]; label?: unknown; labelFmt?: (l: string) => string }) {
+/** `fmt`: formata o valor de uma série que não é dinheiro (contagem, %); devolver undefined usa BRL. */
+export function BRLTooltip({ active, payload, label, labelFmt, fmt }: { active?: boolean; payload?: readonly { name?: string | number; value?: unknown; color?: string }[]; label?: unknown; labelFmt?: (l: string) => string; fmt?: (v: number, name: string) => ReactNode }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-xl bg-night px-3.5 py-2.5 text-xs text-white shadow-pop">
       <p className="mb-1.5 font-semibold">{labelFmt ? labelFmt(String(label)) : String(label)}</p>
-      {payload.map((p, i) => <p key={i} className="flex items-center justify-between gap-4"><span className="flex items-center gap-2 text-white/80"><span aria-hidden className="size-2 rounded-full" style={{ background: p.color }} />{p.name}</span><Money cents={Number(p.value)} className="font-medium" /></p>)}
+      {payload.map((p, i) => <p key={i} className="flex items-center justify-between gap-4"><span className="flex items-center gap-2 text-white/80"><span aria-hidden className="size-2 rounded-full" style={{ background: p.color }} />{p.name}</span>{fmt?.(Number(p.value), String(p.name)) ?? <Money cents={Number(p.value)} className="font-medium" />}</p>)}
     </div>
   );
 }

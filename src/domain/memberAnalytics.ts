@@ -141,10 +141,16 @@ export function risk(ix: MemberIndex): RiskRow[] {
 }
 
 /** Adimplência média dos últimos `n` meses cobrados (pago/previsto ponderado), em pontos-base; nulo sem cobrança. */
-export function duesRateBp(series: { expectedCents: Cents; paidCents: Cents }[], n = 6): number | null {
+export function duesRateBp(series: { month?: Month; expectedCents: Cents; paidCents: Cents }[], n = 6): number | null {
   const s = series.filter(p => p.expectedCents > 0).slice(-n);
   const exp = s.reduce((t, p) => t + p.expectedCents, 0);
   return exp > 0 ? Math.round((s.reduce((t, p) => t + p.paidCents, 0) * 10000) / exp) : null;
+}
+
+/** Base da projeção de mensalidades: previsto do último mês cobrado e adimplência média de 6 meses; nulo sem cobrança. */
+export function duesBasis(series: OverviewPoint[]): { month: Month; expectedCents: Cents; rateBp: number } | null {
+  const last = series.filter(p => p.expectedCents > 0).at(-1), rateBp = duesRateBp(series);
+  return last && rateBp !== null ? { month: last.month, expectedCents: last.expectedCents, rateBp } : null;
 }
 
 const atRate = (cents: Cents, bp: number) => Math.round((cents * bp) / 10000);
@@ -182,5 +188,5 @@ const csvMoney = (c: Cents) => `${c < 0 ? '-' : ''}${Math.trunc(Math.abs(c) / 10
 /** CSV da inadimplência (Excel pt-BR: BOM, `;`, vírgula decimal). */
 export function agingCsv(rows: AgingRow[]): string {
   const lines = [['Nome', 'Faixa', 'Meses em aberto', 'Em aberto (R$)', 'Último pagamento'], ...rows.map(r => [r.name, BUCKET_LABEL[r.bucket], String(r.openMonths), csvMoney(r.openCents), r.lastPaid ?? ''])];
-  return `﻿${lines.map(l => l.map(csvCell).join(';')).join('\r\n')}\r\n`;
+  return `\uFEFF${lines.map(l => l.map(csvCell).join(';')).join('\r\n')}\r\n`;
 }

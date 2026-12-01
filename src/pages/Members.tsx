@@ -1,16 +1,23 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertCircle, CalendarClock, GitMerge, ReceiptText, Search, Users } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { GitMerge, Search, Users } from 'lucide-react';
+import { AgingTab, DuesForecastTab, MovementTab, OverviewTab, RiskTab } from './MembersAnalytics';
 import { addMonths, monthShort } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Empty, Kpis, Loading, PageHeader, SortHead, Table, Tag, btnGhost, btnPrimary, field, sortBy, type Sort } from '../components/ui';
-import { listAliases, listDues, listMembers, listMonths, mergeMember } from '../data/repo';
+import { Alert, Card, Empty, Loading, PageHeader, SortHead, Table, Tag, btnGhost, btnPrimary, field, pill, sortBy, type Sort } from '../components/ui';
+import { getDuesTargetBp, getHealthSettings, listAliases, listDues, listForecastItems, listMembers, listMonths, mergeMember } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { openOf } from '../domain/dues';
+import { memberIndex, overview } from '../domain/memberAnalytics';
 import { canonicalSlug } from '../domain/memberStats';
 
+const TABS = [['visao', 'Visão geral'], ['inadimplencia', 'Inadimplência'], ['movimento', 'Movimento'], ['projecao', 'Projeção de mensalidades'], ['risco', 'Risco']] as const;
+type TabKey = (typeof TABS)[number][0];
+
 export default function Members() {
-  const { data, error, loading, reload } = useAsync(() => Promise.all([listMonths(), listMembers(), listAliases(), listDues()]));
+  const { data, error, loading, reload } = useAsync(() => Promise.all([listMonths(), listMembers(), listAliases(), listDues(), getHealthSettings(), listForecastItems(), getDuesTargetBp()]));
+  const [params, setParams] = useSearchParams();
+  const tab: TabKey = TABS.some(([k]) => k === params.get('aba')) ? (params.get('aba') as TabKey) : 'visao';
   const [sort, setSort] = useState<Sort<'name' | 'total' | 'last' | 'without' | 'open'>>(null);
   const [q, setQ] = useState(''), [sel, setSel] = useState<string[]>([]), [msg, setMsg] = useState('');
 
@@ -41,6 +48,12 @@ export default function Members() {
     }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' }));
   }, [data]);
 
+  const an = useMemo(() => {
+    if (!data || !data[0].length) return null;
+    const ix = memberIndex(data[0], data[3], data[2], data[1]);
+    return { ix, ov: overview(ix, 24), noDues: ix.dues.size ? [...ix.receipts.keys()].filter(k => !ix.dues.has(k)).length : 0 };
+  }, [data]);
+
   if (!data) return <><PageHeader title="Sócios" /><Loading loading={loading} error={error} /></>;
   if (!data[0].length) return <><PageHeader title="Sócios" /><Empty /></>;
   const aliases = data[2];
@@ -58,13 +71,18 @@ export default function Members() {
 
   return (
     <>
-      <PageHeader title="Sócios" sub={`Acesso restrito. Contribuições somam os recibos dos últimos ${winSize} meses importados; em aberto vem da planilha de Mensalidades.`} />
-      <div className="space-y-5">
-        <Kpis items={[
-          { label: `Recibos em ${winSize} meses`, icon: ReceiptText, cents: rows.reduce((s, r) => s + r.total12, 0), hint: 'Soma dos itens de recibo' },
-          { label: 'Total em aberto', icon: AlertCircle, value: <span className={openTotal > 0 ? 'text-bad' : ''}><Money cents={openTotal} /></span>, hint: 'Planilha de Mensalidades' },
-          { label: 'Sócios com pendência', icon: CalendarClock, value: withOpen, hint: `de ${rows.length} cadastrados` },
-        ]} />
+      <PageHeader title="Sócios" sub="Acesso restrito ao administrador. Recibos vêm dos meses importados; previsto, pago e em aberto vêm da planilha de Mensalidades. Nada desta página entra na apresentação." />
+      <nav aria-label="Seções de sócios" className="-mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
+          {TABS.map(([k, label]) => <li key={k}><Link to={k === 'visao' ? '/socios' : `/socios?aba=${k}`} aria-current={tab === k ? 'page' : undefined} onClick={e => { e.preventDefault(); setParams(k === 'visao' ? {} : { aba: k }); }} className={pill(tab === k)}>{label}</Link></li>)}
+        </ul>
+      </nav>
+      {an && tab === 'inadimplencia' && <AgingTab ix={an.ix} lastMonth={data[0][data[0].length - 1].month} noDues={an.noDues} />}
+      {an && tab === 'movimento' && <MovementTab ix={an.ix} />}
+      {an && tab === 'projecao' && <DuesForecastTab ov={an.ov} months={data[0]} settings={data[4]} items={data[5]} targetBp={data[6]} onSaved={reload} />}
+      {an && tab === 'risco' && <RiskTab ix={an.ix} noDues={an.noDues} />}
+      {tab === 'visao' && <div className="space-y-5">
+        {an && <OverviewTab ov={an.ov} totalOpen={openTotal} withOpen={withOpen} />}
         <Card icon={Users} title="Cadastro" note="Toque no cabeçalho para ordenar. Marque dois cadastros para mesclar duplicados." actions={
           <label className="relative w-full sm:w-64"><span className="sr-only">Buscar sócio</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} w-full pl-9`} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nome" /></label>
         }>
@@ -93,7 +111,7 @@ export default function Members() {
             ))}
           </Table>
         </Card>
-      </div>
+      </div>}
     </>
   );
 }

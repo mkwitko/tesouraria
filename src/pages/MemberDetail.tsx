@@ -1,10 +1,11 @@
 import { Link, useParams } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { addMonths, dateBR, monthLong, monthShort, tickBRL } from '../components/format';
-import { AlertCircle, BarChart3, CalendarCheck, CalendarClock, CalendarX, PieChart, ReceiptText } from 'lucide-react';
+import { AlertCircle, BarChart3, CalendarCheck, CalendarClock, CalendarX, PieChart, Repeat, ReceiptText } from 'lucide-react';
 import { BRLTooltip, CHART, Card, Empty, Kpis, Loading, PageHeader, Table, Tag } from '../components/ui';
 import { listAliases, listDues, listMembers, listMonths, listReceipts } from '../data/repo';
 import { useAsync } from '../data/useAsync';
+import { regularity } from '../domain/memberAnalytics';
 import { canonicalSlug, memberStats } from '../domain/memberStats';
 import { Money } from '../components/Money';
 import type { DuesItem, Receipt } from '../domain/types';
@@ -34,6 +35,8 @@ export default function MemberDetail() {
   const duesMonths = [...new Set(data.duesItems.map(i => i.month))];
   const open = data.duesItems.reduce((t, i) => t + i.openCents, 0);
   const span = `${monthShort(window[0])} a ${monthShort(last)}`;
+  const reg = regularity(data.duesItems, s.byMonth);
+  const timeline = duesMonths.map(m => { const it = data.duesItems.filter(i => i.month === m); return { month: m, Previsto: it.reduce((t, i) => t + i.cents, 0), Pago: it.reduce((t, i) => t + i.paidCents, 0) }; });
 
   return (
     <>
@@ -43,6 +46,7 @@ export default function MemberDetail() {
           { label: `Recibos em ${window.length} meses`, icon: ReceiptText, cents: s.totalCents, hint: 'Soma dos itens de recibo do sócio' },
           { label: 'Último recibo', icon: CalendarCheck, value: s.lastDate ? dateBR(s.lastDate) : '—' },
           { label: 'Meses sem recibo', icon: CalendarX, value: `${s.monthsWithout.length} de ${window.length}`, hint: 'Meses importados sem item de recibo' },
+          { label: 'Regularidade', icon: Repeat, value: reg.pct === null ? '—' : `${reg.pct}%`, hint: reg.basis === 'mensalidades' ? `${reg.paid} de ${reg.of} meses cobrados quitados` : `${reg.paid} de ${reg.of} meses com recibo (sem planilha de Mensalidades)` },
           ...(data.duesItems.length ? [{ label: 'Em aberto', icon: AlertCircle, value: open > 0 ? <span className="text-bad"><Money cents={open} /></span> : <Money cents={0} />, hint: 'Planilha de Mensalidades' }] : []),
         ]} />
         <Card icon={BarChart3} title="Recibos por mês" note={`Soma dos itens de recibo em cada mês, ${span}. Meses sem recibo aparecem marcados abaixo do gráfico.`}>
@@ -65,7 +69,20 @@ export default function MemberDetail() {
           </ul>
         </Card>
         {data.duesItems.length > 0 && (
-          <Card icon={CalendarClock} title="Mensalidades" note={`Previsto, pago e em aberto por mês, ${monthShort(duesMonths[0])} a ${monthShort(duesMonths[duesMonths.length - 1])} (período da planilha de Mensalidades importada).`}>
+          <Card icon={CalendarClock} title="Mensalidades: previsto × pago" note={`Por mês, ${monthShort(duesMonths[0])} a ${monthShort(duesMonths[duesMonths.length - 1])} (período da planilha de Mensalidades importada).`}>
+            <div role="img" aria-label={`Gráfico de previsto e pago por mês; regularidade ${reg.pct ?? 0}%`} className="mb-4 h-56 w-full">
+              <ResponsiveContainer>
+                <BarChart data={timeline} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
+                  <CartesianGrid vertical={false} stroke={CHART.grid} />
+                  <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
+                  <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={72} />
+                  <Tooltip content={<BRLTooltip labelFmt={monthLong} />} cursor={{ fill: CHART.cursor }} />
+                  <Legend iconType="circle" />
+                  <Bar dataKey="Previsto" fill={CHART.pale} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="Pago" fill={CHART.accent} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
             <Table caption="Mensalidades por mês" head={['Mês', 'Previsto', 'Pago', <span key="a" className="block text-right">Em aberto</span>]}>
               {duesMonths.map(m => {
                 const it = data.duesItems.filter(i => i.month === m), sum = (k: 'cents' | 'paidCents' | 'openCents') => it.reduce((t, i) => t + i[k], 0);
@@ -75,7 +92,7 @@ export default function MemberDetail() {
             </Table>
           </Card>
         )}
-        <Card icon={PieChart} title="Recibos por categoria" note={`Mesma janela, ${span}.`}>
+        <Card icon={PieChart} title="Recibos por categoria" note={`Mesma janela, ${span}. Média por mês = total ÷ ${window.length} meses.`}>
           {cats.length === 0 ? <p className="text-sm text-muted">Sem recibos no período.</p> : (
             <div role="img" aria-label="Gráfico de barras dos recibos por categoria" style={{ height: 40 + cats.length * 40 }} className="w-full">
               <ResponsiveContainer>
@@ -88,6 +105,11 @@ export default function MemberDetail() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+          )}
+          {cats.length > 0 && (
+            <Table className="mt-4" caption="Média de contribuição por categoria" head={['Categoria', 'Total', <span key="m" className="block text-right">Média por mês</span>]}>
+              {cats.map(c => <tr key={c.name}><td>{c.name}</td><td><Money cents={c.Total} /></td><td className="text-right"><Money cents={Math.round(c.Total / window.length)} /></td></tr>)}
+            </Table>
           )}
         </Card>
       </div>

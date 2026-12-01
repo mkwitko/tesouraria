@@ -4,7 +4,7 @@ Status: aprovado pelo usuário em 2026-12-01 (itens 1–4, 7, 8 na apresentaçã
 Referência: demonstrativo antigo da tesouraria (PDF Canva, out/2026): tabela completa de entradas e saídas com observações por linha, resumo mês anterior × atual com caixa/banco, nº de sócios, inadimplência total.
 
 ## Parte A — Apresentação (snapshot imutável, só agregados)
-1. **Drill-down por centro de custo**: tanto por caixa (Núcleo, Jovens, Brechó, Feirinha) quanto por categoria do plano de contas. Clicar abre: categorias/subcategorias, evolução 12 meses, e para despesas a lista de lançamentos com fornecedor (empresa), data e valor. Receitas só agregadas, nunca nome de sócio. Navegação por teclado e voltar.
+1. **Drill-down por categoria do plano de contas** (decisão do usuário 2026-12-01: só por categoria; o slide por caixa sai da apresentação por enquanto — caixas continuam no sistema). Clicar abre: categorias/subcategorias, evolução 12 meses, e para despesas a lista de lançamentos com fornecedor (empresa), data e valor. Receitas só agregadas, nunca nome de sócio. Navegação por teclado e voltar.
 2. **Repasses à parte**: bloco "Repasses (entra e sai)" com os pares 1.1.1.02/2.1.1.02 lado a lado e saldo líquido; receita e despesa próprias sem repasses.
 3. **Observações por linha**: antes de gerar, o tesoureiro pode anotar linhas (ex. "Cesta básica DEBEN"); as notas ficam congeladas no snapshot. Aviso de não escrever nomes de pessoas.
 4. **Comparações**: mês × mês anterior × mesmo mês do ano anterior (quando existir) e tendência 12 meses.
