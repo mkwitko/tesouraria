@@ -104,6 +104,8 @@ export function lostPayments(b: MonthBundle, base: Pick<StoredBase, 'receipts' |
   return r + e;
 }
 
+export const LEGACY_UNMAPPED = 'há contas do Real Valor antigo sem conta atual correspondente';
+
 /** Motivos que impedem gravar o mês (lista vazia = pode importar). `parseErrors` = arquivos que falharam na leitura. */
 /** `finalMonths` = meses já gravados com balancete final (um prévio só os substitui com `previoConfirmed`). */
 /** `savedMonths` = meses já gravados: neles um arquivo pode entrar sozinho (o resto vem do gravado, ver completeBundle). */
@@ -117,6 +119,7 @@ export function importBlockers(b: MonthBundle, parseErrors: number, finalMonths:
     if (!b.expenses) out.push('faltam Despesas');
   }
   if (b.problems.some(p => p.startsWith('arquivo duplicado'))) out.push('arquivo duplicado');
+  if (b.balancete?.lines?.some(l => !l.code)) out.push(LEGACY_UNMAPPED); // Real Valor antigo: nome de conta sem código atual
   if (parseErrors > 0) out.push('há arquivos com erro de leitura');
   return out;
 }

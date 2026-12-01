@@ -8,7 +8,8 @@ const isoDate = (v: unknown) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t
 
 export interface PagamentoReceita { number: string; method: string; cents: Cents }
 export interface PagamentoDespesa { date: string; supplier: string; category: string; method: string; cents: Cents }
-export interface Pagamentos { month: Month; receitas: PagamentoReceita[]; despesas: PagamentoDespesa[] }
+/** `receitasOnly`: relatório só de receitas (Real Valor antigo); as despesas não são conferidas. */
+export interface Pagamentos { month: Month; receitas: PagamentoReceita[]; despesas: PagamentoDespesa[]; receitasOnly?: boolean }
 
 /** Relatório por forma de pagamento: seções RECEITAS / DESPESAS, cada uma com blocos por forma (PIX, Dinheiro…). */
 export function parsePagamentosSheet(rows: unknown[][]): Pagamentos {
@@ -51,7 +52,8 @@ export function mergePayments(receipts: Receipt[] | undefined, expenses: Expense
     const known = new Set(receipts.map(r => r.number));
     for (const n of by.keys()) if (!known.has(n)) warnings.push(`forma de pagamento: recibo ${n} não existe nas Receitas`);
   }
-  if (expenses) {
+  if (expenses && p.receitasOnly) outE = expenses; // relatório só de receitas: despesas seguem como vieram
+  else if (expenses) {
     const key = (d: string, s: string, c: string) => `${d}|${plain(s)}|${plain(c)}`;
     const by = new Map<string, Payment[]>();
     for (const x of p.despesas) addTo(by.get(key(x.date, x.supplier, x.category)) ?? by.set(key(x.date, x.supplier, x.category), []).get(key(x.date, x.supplier, x.category))!, x.method, x.cents);

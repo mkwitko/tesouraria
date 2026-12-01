@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { legacyKind, parseLegacyBalancete, parseLegacyEntradas, parseLegacySaidas } from './legacy';
+import { legacyKind, parseLegacyBalancete, parseLegacyEntradas, parseLegacyPagamentos, parseLegacySaidas } from './legacy';
+import { mergePayments } from './pagamentos';
+import type { Expense } from '../domain/types';
 
 const head = ['01/02/2024, 10:00  Real Valor - Sistema Financeiro UDV', 'Núcleo Teste', '00.000.000/0000-00'];
 const foot = (n: string) => [`https://exemplo.org/imprime.jsp?cod=1  ${n}`];
@@ -94,5 +96,31 @@ describe('saídas antigas', () => {
   it('bloqueia grupo ou total geral divergente', () => {
     expect(() => parseLegacySaidas(sai.map(l => (l === 'Total do Grupo:  150,00' ? 'Total do Grupo:  151,00' : l)))).toThrow(/grupo/);
     expect(() => parseLegacySaidas(sai.map(l => (l.startsWith('Total Geral') ? 'Total Geral:  1,00' : l)))).toThrow(/Total Geral/);
+  });
+});
+
+const pag = [
+  ...head, 'Receitas - mes:  01/2024', 'Forma', 'Recibo  Data  Nome do Sócio Pagante  Valor', 'Pagamento',
+  'Dinheiro  0001/2024  02/01/2024  ANA TESTE  60,00', 'Total Dinheiro:  60,00', ...foot('1/2'), ...head.slice(0, 1),
+  'Associação Teste de', 'PIX  0001/2024  02/01/2024  8,00', 'Desenvolvimento', 'PIX  0003/2024  31/01/2024  CAIO TESTE  10,50', 'Total PIX:  18,50',
+  'Total Geral:  78,50', ...foot('2/2'),
+];
+
+describe('entrada por forma de pagamento antiga', () => {
+  it('detecta pelo cabeçalho (mesmo título das Entradas) e lê só receitas, com número das Entradas', () => {
+    expect(legacyKind(pag)).toBe('pagamentos');
+    expect(legacyKind(ent)).toBe('receitas');
+    const p = parseLegacyPagamentos(pag);
+    expect(p).toEqual({ month: '2024-01', receitasOnly: true, despesas: [], receitas: [
+      { number: '0001-2024', method: 'Dinheiro', cents: 6000 }, { number: '0001-2024', method: 'PIX', cents: 800 }, { number: '0003-2024', method: 'PIX', cents: 1050 },
+    ] });
+    const m = mergePayments(parseLegacyEntradas(ent), [{ number: 'L2024-01-001', cents: 5 } as Expense], p);
+    expect(m.warnings).toEqual([]);
+    expect(m.receipts![0].payments).toEqual([{ method: 'Dinheiro', cents: 6000 }, { method: 'PIX', cents: 800 }]);
+    expect(m.expenses).toEqual([{ number: 'L2024-01-001', cents: 5 }]); // despesas seguem sem forma e sem aviso
+  });
+  it('bloqueia total por forma ou geral divergente', () => {
+    expect(() => parseLegacyPagamentos(pag.map(l => (l.startsWith('Total PIX') ? 'Total PIX:  18,00' : l)))).toThrow(/PIX/);
+    expect(() => parseLegacyPagamentos(pag.map(l => (l.startsWith('Total Geral') ? 'Total Geral:  1,00' : l)))).toThrow(/Total Geral/);
   });
 });

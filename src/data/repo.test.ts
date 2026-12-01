@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { getMonth, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults, setManualCashbox } from './repo';
+import { addAccountNames, getMonth, listAccountMap, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveAccountMap, saveRule, seedDefaults, setManualCashbox } from './repo';
 import { buildMonthSummary } from '../domain/summary';
 import type { Balancete, Expense, Receipt } from '../domain/types';
 import type { MonthBundle, ParsedFile } from '../import/bundle';
@@ -48,6 +48,15 @@ describe('repo (emulador)', () => {
     // totais do mês continuam corretos após reapplyAllRules
     await reapplyAllRules();
     expect((await getMonth('2026-10'))!.check.xlsxReceitasCents).toBe(30000);
+  });
+
+  it('Real Valor antigo: conta sem código não grava; nomes novos entram sem sobrescrever o mapeamento', async () => {
+    const legacy = { ...bal, lines: [{ code: '', name: 'Repasse', level: 0, kind: 'receita' as const, cents: 30000 }] };
+    await expect(saveMonthBundle({ ...bundle(), balancete: legacy }, sum())).rejects.toThrow(/Real Valor antigo/);
+    expect(await getMonth('2026-10')).toBeNull();
+    await saveAccountMap('receita-repasse', { name: 'Repasse', kind: 'receita', code: '1.1.1.01.0009' });
+    await addAccountNames([{ key: 'receita-repasse', name: 'Repasse', kind: 'receita', code: '' }, { key: 'receita-bazar', name: 'Bazar', kind: 'receita', code: '1.1.1.03.0001' }]);
+    expect(await listAccountMap()).toEqual({ 'receita-repasse': { name: 'Repasse', kind: 'receita', code: '1.1.1.01.0009' }, 'receita-bazar': { name: 'Bazar', kind: 'receita', code: '1.1.1.03.0001' } });
   });
 
   it('saveMonthBundle duas vezes não duplica documentos', async () => {

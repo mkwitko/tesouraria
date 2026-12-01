@@ -1,10 +1,11 @@
 import { memberSlug } from '../domain/members';
 import { parseBRL } from '../domain/money';
 import type { Balancete, BalanceteLine, Cents, Expense, Receipt, ReceiptItem } from '../domain/types';
+import type { Pagamentos } from './pagamentos';
 
 /**
  * Relatórios em PDF do Real Valor antigo (até meados de 2026): Balancete de verificação, Relatório de Entradas e
- * Relatório de Saídas. Trabalham sobre as linhas de pdfToLines (itens da mesma altura unidos por dois espaços).
+ * Relatório de Saídas e Entrada por forma de pagamento. Trabalham sobre as linhas de pdfToLines (itens da mesma altura unidos por dois espaços).
  */
 
 const MONEY = String.raw`-?\d{1,3}(?:\.\d{3})*,\d{2}`;
@@ -18,10 +19,12 @@ const money = (s: string): Cents => parseBRL(s);
 const clean = (input: string[]) => input.map(l => l.normalize('NFKC').trim())
   .filter(l => l && !/Real Valor - Sistema Financeiro/i.test(l) && !/^https?:\/\//i.test(l) && !/^Operador:/i.test(l));
 
-export type LegacyKind = 'balancete' | 'receitas' | 'despesas';
+export type LegacyKind = 'balancete' | 'receitas' | 'despesas' | 'pagamentos';
 /** Tipo do relatório antigo pelo título; null se não é do Real Valor antigo. */
 export function legacyKind(lines: string[]): LegacyKind | null {
-  for (const l of lines.slice(0, 15).map(x => x.trim())) {
+  const top = lines.slice(0, 15).map(x => x.trim());
+  if (top.some(l => /^Receitas\s*-\s*m[eê]s:/i.test(l)) && top.some(l => /Nome do S[óo]cio Pagante/i.test(l))) return 'pagamentos'; // mesmo título das Entradas
+  for (const l of top) {
     if (/^BALANCETE\b.*DE VERIFICA[ÇC][ÃA]O\s*-\s*M[ÊE]S:/i.test(l)) return 'balancete';
     if (/^Receitas\s*-\s*m[eê]s:\s*\d{2}\/\d{4}/i.test(l)) return 'receitas';
     if (/^Despesas\s*-\s*m[eê]s:\s*\d{2}\/\d{4}/i.test(l)) return 'despesas';
@@ -176,5 +179,35 @@ export function parseLegacySaidas(input: string[]): Expense[] {
   if (grand === null) throw new Error('Relatório de Saídas: "Total Geral" não encontrado');
   const sum = out.reduce((t, e) => t + e.cents, 0);
   if (sum !== grand) throw new Error(`Relatório de Saídas: soma das despesas (${sum}) difere do Total Geral (${grand})`);
+  return out;
+}
+
+/**
+ * Entrada por forma de pagamento: "<Forma>  <Recibo 0053/2024>  <Data>  <Sócio>  <Valor>", "Total <Forma>:" por forma e
+ * "Total Geral:". Só receitas (receitasOnly: as despesas do mês não são conferidas por este relatório).
+ */
+export function parseLegacyPagamentos(input: string[]): Pagamentos {
+  const lines = clean(input);
+  const hm = lines.map(l => /^Receitas\s*-\s*m[eê]s:\s*(\d{2})\/(\d{4})/i.exec(l)).find(Boolean);
+  if (!hm) throw new Error('Entrada por forma de pagamento: mês não encontrado no título');
+  const out: Pagamentos = { month: `${hm[2]}-${hm[1]}`, receitas: [], despesas: [], receitasOnly: true };
+  const row = new RegExp(`^(.+?)\\s{2,}(\\d+)/(\\d{4})\\s{2,}\\d{2}/\\d{2}/\\d{4}\\b.*?\\s(${MONEY})$`);
+  const byMethod = new Map<string, Cents>();
+  let grand: Cents | null = null;
+  for (const l of lines) {
+    let m: RegExpExecArray | null;
+    if ((m = row.exec(l))) {
+      const method = words(m[1]), cents = money(m[4]);
+      out.receitas.push({ number: `${m[2]}-${m[3]}`, method, cents }); // mesmo número do Relatório de Entradas
+      byMethod.set(method, (byMethod.get(method) ?? 0) + cents);
+    } else if ((m = new RegExp(`^Total Geral:\\s*(${MONEY})$`, 'i').exec(l))) grand = money(m[1]);
+    else if ((m = new RegExp(`^Total (.+?):\\s*(${MONEY})$`, 'i').exec(l))) {
+      const s = byMethod.get(m[1].trim()) ?? 0;
+      if (s !== money(m[2])) throw new Error(`Entrada por forma de pagamento: soma de ${m[1].trim()} (${s}) difere do total (${money(m[2])})`);
+    }
+  }
+  if (grand === null) throw new Error('Entrada por forma de pagamento: "Total Geral" não encontrado');
+  const sum = out.receitas.reduce((s, r) => s + r.cents, 0);
+  if (sum !== grand) throw new Error(`Entrada por forma de pagamento: soma das linhas (${sum}) difere do Total Geral (${grand})`);
   return out;
 }

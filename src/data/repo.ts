@@ -3,6 +3,7 @@ import {
   type DocumentData, type Query, type WriteBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import type { AccountMap, AccountMapEntry } from '../domain/accounts';
 import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
 import { buildMonthSummary } from '../domain/summary';
@@ -92,6 +93,7 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
     b = completeBundle(b, { balancete: cur.balancete, receipts: rs, expenses: es });
   }
   if (!b.balancete || !b.receipts || !b.expenses) throw new Error('Pacote incompleto');
+  if (b.balancete.lines.some(l => !l.code)) throw new Error('Há contas do Real Valor antigo sem conta atual correspondente; mapeie-as em Configurações');
   if (b.balancete.preliminary && cur && !cur.balancete.preliminary && !overrides.some(o => o.reason === 'previo-sobre-final')) throw new Error('O mês já tem balancete final; um balancete prévio não pode substituí-lo');
   const { rules, defaultId } = await cashboxConfig();
   const oldR = new Map((await Promise.all((b.receipts ?? []).map(r => getDoc(doc(db, 'receipts', r.number))))).filter(s => s.exists()).map(s => [s.id, s.data() as Receipt]));
@@ -227,6 +229,15 @@ export async function seedDefaults(): Promise<void> {
   for (const r of DEFAULT_RULES) if (await missing('rules', r.id)) ops.push(w => w.set(doc(db, 'rules', r.id), r));
   if (await missing('settings', 'health')) ops.push(w => w.set(doc(db, 'settings', 'health'), DEFAULT_HEALTH));
   await commit(ops);
+}
+
+/** Mapeamento dos nomes de conta do Real Valor antigo para o código atual (accountMap/{tipo-nome}). */
+export const listAccountMap = () => getDocs(col('accountMap')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data() as AccountMapEntry])) as AccountMap);
+export const saveAccountMap = (key: string, e: AccountMapEntry) => setDoc(doc(db, 'accountMap', key), e);
+/** Registra nomes antigos ainda sem documento (com o código do nome idêntico, ou '' pendente), sem tocar nos já gravados. */
+export async function addAccountNames(entries: (AccountMapEntry & { key: string })[]): Promise<void> {
+  const fresh = (await Promise.all(entries.map(async e => ((await getDoc(doc(db, 'accountMap', e.key))).exists() ? null : e)))).filter(Boolean) as (AccountMapEntry & { key: string })[];
+  await commit(fresh.map(({ key, ...e }) => (w: WriteBatch) => w.set(doc(db, 'accountMap', key), e)));
 }
 
 export const listDues = () => getDocs(col('dues')).then(s => Object.fromEntries(s.docs.map(d => [d.id, d.data() as DuesDoc])) as Record<string, DuesDoc>);

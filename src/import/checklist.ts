@@ -8,15 +8,15 @@ export interface ReadError { name: string; message: string; kind?: DocKey | 'men
 
 export const DOCS: { key: DocKey; label: string; title: string; format: string; accept: string; level: DocStatus['level'] }[] = [
   { key: 'balancete', label: 'Balancete (PDF ou XLSX)', title: 'Balancete', format: 'PDF ou XLSX', accept: '.pdf,.xlsx', level: 'obrigatório' },
-  { key: 'receitas', label: 'Receitas (XLSX)', title: 'Receitas', format: 'XLSX', accept: '.xlsx', level: 'obrigatório' },
-  { key: 'despesas', label: 'Despesas (XLSX)', title: 'Despesas', format: 'XLSX', accept: '.xlsx', level: 'obrigatório' },
+  { key: 'receitas', label: 'Receitas (XLSX ou PDF)', title: 'Receitas', format: 'XLSX ou PDF (Relatório de Entradas)', accept: '.xlsx,.pdf', level: 'obrigatório' },
+  { key: 'despesas', label: 'Despesas (XLSX ou PDF)', title: 'Despesas', format: 'XLSX ou PDF (Relatório de Saídas)', accept: '.xlsx,.pdf', level: 'obrigatório' },
   { key: 'ofx', label: 'Extrato (OFX)', title: 'Extrato', format: 'OFX', accept: '.ofx', level: 'recomendado' },
-  { key: 'pagamentos', label: 'Forma de pagamento (XLSX)', title: 'Forma de pagamento', format: 'XLSX', accept: '.xlsx', level: 'recomendado' },
+  { key: 'pagamentos', label: 'Forma de pagamento (XLSX ou PDF)', title: 'Forma de pagamento', format: 'XLSX ou PDF (Entrada por forma de pagamento)', accept: '.xlsx,.pdf', level: 'recomendado' },
 ];
 
 /** Tipo pelo nome do arquivo (reserva): "forma de pagamento" vence "receitas". */
 export const guessKind = (name: string): DocKey | 'mensalidades' | null =>
-  /pagamento/i.test(name) ? 'pagamentos' : /mensalidade/i.test(name) ? 'mensalidades' : /balancete/i.test(name) ? 'balancete' : /receita/i.test(name) ? 'receitas' : /despesa/i.test(name) ? 'despesas' : /\.ofx$|extrato/i.test(name) ? 'ofx' : null;
+  /pagamento/i.test(name) ? 'pagamentos' : /mensalidade/i.test(name) ? 'mensalidades' : /balancete/i.test(name) ? 'balancete' : /receita|entradas/i.test(name) ? 'receitas' : /despesa|sa[ií]das/i.test(name.normalize('NFC')) ? 'despesas' : /\.ofx$|extrato/i.test(name) ? 'ofx' : null;
 
 /** Erros que pertencem a um mês (mês conhecido) e os sem mês, que ficam na lista de arquivos não reconhecidos. */
 export const splitErrors = (errors: ReadError[]) => ({ withMonth: errors.filter(e => e.month), unplaced: errors.filter(e => !e.month) });

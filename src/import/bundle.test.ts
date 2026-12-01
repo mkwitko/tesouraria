@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeBundle, groupFilesByMonth, importBlockers, lostPayments, sha256, type ParsedFile } from './bundle';
+import { completeBundle, groupFilesByMonth, importBlockers, LEGACY_UNMAPPED, lostPayments, sha256, type ParsedFile } from './bundle';
 import type { Balancete, Expense, Receipt } from '../domain/types';
 
 describe('mês já gravado: arquivo sozinho', () => {
@@ -128,5 +128,14 @@ describe('balancete prévio sobre final', () => {
     expect(importBlockers(b(pre), 0, new Set(['2026-11'])).join()).toMatch(/prévio/);
     expect(importBlockers(b(pre), 0, new Set())).toEqual([]);
     expect(importBlockers(b({ month: '2026-11' } as Balancete), 0, new Set(['2026-11']))).toEqual([]);
+  });
+});
+
+describe('Real Valor antigo', () => {
+  it('balancete com conta sem código bloqueia a importação', () => {
+    const bal = { month: '2024-01', lines: [{ code: '', name: 'Repasse', level: 0, kind: 'receita', cents: 1 }] } as unknown as Balancete;
+    const b = { month: '2024-01', balancete: bal, receipts: [], expenses: [], attachments: [], problems: [], warnings: [] };
+    expect(importBlockers(b, 0)).toContain(LEGACY_UNMAPPED);
+    expect(importBlockers({ ...b, balancete: { ...bal, lines: [{ ...bal.lines[0], code: '1.1.1.01.0009' }] } }, 0)).not.toContain(LEGACY_UNMAPPED);
   });
 });

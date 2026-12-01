@@ -1,4 +1,5 @@
 import { parseBalanceteText } from './balancete';
+import { legacyKind, parseLegacyBalancete, parseLegacyEntradas, parseLegacyPagamentos, parseLegacySaidas } from './legacy';
 import { monthFromName, sha256, type ParsedFile } from './bundle';
 import { guessKind, type ReadError } from './checklist';
 import { parseOfx } from './ofx';
@@ -27,7 +28,7 @@ function parseWorkbookFile(buf: ArrayBuffer): { kind: 'balancete' | 'receitas' |
   throw new Error('Planilha não reconhecida (esperado: Balancete, Receitas, Despesas, Forma de pagamento ou Mensalidades)');
 }
 
-/** Lê um arquivo solto e identifica o tipo. PDFs que não são balancete viram anexos. */
+/** Lê um arquivo solto e identifica o tipo. PDFs que não são balancete nem relatório do Real Valor antigo viram anexos. */
 export async function parseFile(file: File): Promise<ParsedFile> {
   const buf = await file.arrayBuffer();
   const base = { name: file.name, sha256: await sha256(buf), month: null, buf };
@@ -38,6 +39,8 @@ export async function parseFile(file: File): Promise<ParsedFile> {
   if (ext === 'ofx') return { ...base, kind: 'ofx', data: parseOfx(new TextDecoder('windows-1252').decode(buf)) };
   if (ext === 'pdf') {
     const lines = await pdfToLines(buf);
+    const legacy = legacyKind(lines); // Real Valor antigo: mesmos espaços do mês que os XLSX atuais
+    if (legacy) return { ...base, kind: legacy, data: legacy === 'balancete' ? parseLegacyBalancete(lines) : legacy === 'receitas' ? parseLegacyEntradas(lines) : legacy === 'pagamentos' ? parseLegacyPagamentos(lines) : parseLegacySaidas(lines) };
     if (lines.some(l => /^BALANCETE/i.test(l.trim()))) return { ...base, kind: 'balancete', data: parseBalanceteText(lines) };
   }
   return { ...base, kind: 'anexo' };
