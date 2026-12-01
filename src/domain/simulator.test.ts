@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseline, compareRuns, goalEvents, simulate } from './simulator';
+import { baseline, compareRuns, duesDeltaCents, goalEvents, parseScenario, resolveDues, simulate } from './simulator';
 import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
 
 const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: `Conta ${code}`, level: code.split('.').length, kind, cents });
@@ -58,6 +58,20 @@ describe('baseline', () => {
   });
 });
 
+describe('fator sazonal', () => {
+  it('pico pontual (um só ano) não vira padrão; os fatores têm média 1 no ano', () => {
+    // 27 meses (jul a set aparecem 3 vezes); energia sobe em jan nos dois anos; alimentação tem pico só em jun/25
+    const h = Array.from({ length: 27 }, (_, i) => month(ym(i), { energia: i % 12 === 0 ? 45000 : 30000, alim: ym(i) === '2025-06' ? 200000 : 20000 }));
+    const b = baseline(h, S, NOW)!;
+    const year = Array.from({ length: 12 }, (_, k) => `2027-${String(k + 1).padStart(2, '0')}`);
+    expect(b.valueAt('2.1.1.03.0024', '2027-06')).toBe(b.valueAt('2.1.1.03.0024', '2027-05'));
+    expect(b.valueAt('2.1.1.03.0001', '2027-01') / b.valueAt('2.1.1.03.0001', '2027-02')).toBeCloseTo(1.5, 5);
+    // total do ano = 12 × média dos últimos 12 (±arredondamento)
+    const mean12 = h.slice(-12).reduce((t, m) => t + m.balancete.lines.find(l => l.code === '2.1.1.03.0001')!.cents, 0) / 12;
+    expect(Math.abs(year.reduce((t, m) => t + b.valueAt('2.1.1.03.0001', m), 0) - 12 * mean12)).toBeLessThanOrEqual(12);
+  });
+});
+
 describe('simulate', () => {
   const h = Array.from({ length: 12 }, (_, i) => month(ym(i)));
   const b = baseline(h, S, NOW)!;
@@ -83,7 +97,20 @@ describe('simulate', () => {
   it('ajuste nunca deixa a categoria negativa; categoria nova vira linha própria', () => {
     const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03.0024', kind: 'despesa', mode: 'cents', value: -999999 }, { code: '1.1.1.03.0001', kind: 'receita', mode: 'cents', value: 7000 }], items: [] }, 1);
     expect(p[0].ownDespesaCents).toBe(30000);
+    expect(p[0].cappedCents).toBe(999999 - 20000);
     expect(p[0].ownReceitaCents).toBe(107000);
+  });
+  it('R$/mês num grupo reparte na proporção da base (não só na primeira conta)', () => {
+    // 2.1.1.03 = Energia 30000 + Alimentação 20000; −40000 é maior que a primeira conta
+    const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03', kind: 'despesa', mode: 'cents', value: -40000 }], items: [] }, 1);
+    expect(p[0].ownDespesaCents).toBe(10000);
+    expect(p[0].cappedCents).toBe(0);
+    expect(p[0].fixedAvgCents).toBeLessThan(30000); // parte da redução cai na Energia (fixa)
+  });
+  it('redução maior que o total do grupo é limitada ao total e registrada', () => {
+    const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03', kind: 'despesa', mode: 'cents', value: -70000 }], items: [] }, 2);
+    expect(p[0].ownDespesaCents).toBe(0);
+    expect(p.map(x => x.cappedCents)).toEqual([20000, 20000]);
   });
   it('item pontual entra só no mês', () => {
     const p = simulate(b, S, { adjustments: [], items: [{ month: '2025-02', kind: 'despesa', cents: 100000, description: 'Obra' }] }, 3);
@@ -97,7 +124,7 @@ describe('simulate', () => {
 });
 
 describe('goalEvents e compareRuns', () => {
-  const pt = (month: string, balanceCents: number, reserveMonths: number | null) => ({ month, balanceCents, reserveMonths, ownReceitaCents: 0, ownDespesaCents: 0, surplusCents: 0, fixedAvgCents: 0, status: 'atencao' as const });
+  const pt = (month: string, balanceCents: number, reserveMonths: number | null) => ({ month, balanceCents, reserveMonths, ownReceitaCents: 0, ownDespesaCents: 0, surplusCents: 0, fixedAvgCents: 0, status: 'atencao' as const, cappedCents: 0 });
   it('meta atingida e perdida', () => {
     expect(goalEvents(2, [pt('2025-01', 0, 2.5), pt('2025-02', 0, 3), pt('2025-03', 0, 2.9), pt('2025-04', 0, null)], 3)).toEqual([{ month: '2025-02', kind: 'reached' }, { month: '2025-03', kind: 'lost' }]);
     expect(goalEvents(4, [pt('2025-01', 0, 3.5)], 3)).toEqual([]);
@@ -107,5 +134,22 @@ describe('goalEvents e compareRuns', () => {
     expect(c.byMonth).toEqual([50, 100]);
     expect(c.endCents).toBe(100);
     expect(c.endReserve).toBeCloseTo(0.5);
+  });
+});
+
+describe('mensalidades e leitura', () => {
+  it('atalho de mensalidades guarda a taxa e recalcula o valor', () => {
+    expect(duesDeltaCents({ expectedCents: 100000, rateBp: 8000 }, 9500)).toBe(15000);
+    expect(duesDeltaCents(null, 9500)).toBe(0);
+    const sc = resolveDues({ adjustments: [{ code: '1.1.1.01.0001', kind: 'receita', mode: 'cents', value: 1, duesTargetBp: 9000 }], items: [] }, { expectedCents: 200000, rateBp: 8500 });
+    expect(sc.adjustments[0].value).toBe(10000);
+  });
+  it('cenário malformado é recusado na leitura', () => {
+    const ok = { id: 'a', name: 'A', adjustments: [{ code: '2.1.1.03.0024', kind: 'despesa', mode: 'pct', value: -10 }], items: [{ month: '2027-01', kind: 'receita', cents: 500, description: 'x' }], horizon: 99, updatedAt: '' };
+    expect(parseScenario(ok)).toMatchObject({ id: 'a', horizon: 12 });
+    expect(parseScenario({ ...ok, adjustments: [{ ...ok.adjustments[0], value: '-10' }] })).toBeNull();
+    expect(parseScenario({ ...ok, items: [{ ...ok.items[0], cents: 1.5 }] })).toBeNull();
+    expect(parseScenario({ ...ok, adjustments: [{ ...ok.adjustments[0], startMonth: '2027-13' }] })).toBeNull();
+    expect(parseScenario(null)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { leafLines, monthHealth } from './health';
+import { currentMonth } from './memberAnalytics';
 import { addMonths, isNeutral } from './simulator';
 import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary } from './types';
 
@@ -7,12 +8,13 @@ import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary } from '
  * mapa, das médias e das comparações, nunca vira zero.
  */
 
-const closedOf = (months: MonthSummary[]) => months.filter(m => !m.balancete.preliminary);
+/** Fechados: nem prévio nem o mês em andamento (fuso local). */
+const closedOf = (months: MonthSummary[], now: Month) => months.filter(m => !m.balancete.preliminary && m.month < now);
 const mmOf = (m: Month) => Number(m.slice(5, 7));
 
 /** Receita própria, despesa própria (fórmulas da saúde) ou uma conta do plano (código, qualquer nível). */
-export function monthlyValues(months: MonthSummary[], s: HealthSettings, key: 'receita' | 'despesa' | string): Map<Month, Cents> {
-  return new Map(closedOf(months).map(m => {
+export function monthlyValues(months: MonthSummary[], s: HealthSettings, key: 'receita' | 'despesa' | string, now: Month = currentMonth()): Map<Month, Cents> {
+  return new Map(closedOf(months, now).map(m => {
     if (key === 'receita' || key === 'despesa') {
       const h = monthHealth(m, [], s);
       return [m.month, key === 'receita' ? h.ownReceitaCents : h.ownDespesaCents];
@@ -54,12 +56,12 @@ export function yearOverYear(v: Map<Month, Cents>) {
 }
 
 /** Contas folha próprias do tipo com maior amplitude entre as médias dos meses do ano (mais alto − mais baixo). */
-export function categoryVariation(months: MonthSummary[], s: HealthSettings, kind: BalanceteLine['kind'], top = 5) {
-  const closed = closedOf(months);
+export function categoryVariation(months: MonthSummary[], s: HealthSettings, kind: BalanceteLine['kind'], top = 5, now: Month = currentMonth()) {
+  const closed = closedOf(months, now);
   const names = new Map<string, string>();
   for (const m of closed) for (const l of leafLines(m.balancete.lines)) if (l.kind === kind && l.code && !isNeutral(l.code, s)) names.set(l.code, l.name);
   return [...names].map(([code, name]) => {
-    const cal = byCalendarMonth(monthlyValues(closed, s, code)).filter(c => c.n > 0);
+    const cal = byCalendarMonth(monthlyValues(closed, s, code, now)).filter(c => c.n > 0);
     const hi = cal.reduce((a, b) => (b.avg! > a.avg! ? b : a)), lo = cal.reduce((a, b) => (b.avg! < a.avg! ? b : a));
     return { code, name, highMm: hi.mm, highCents: hi.avg!, lowMm: lo.mm, lowCents: lo.avg!, amplitudeCents: hi.avg! - lo.avg!, calendarMonths: cal.length };
   }).filter(x => x.calendarMonths >= 2 && x.amplitudeCents > 0).sort((a, b) => b.amplitudeCents - a.amplitudeCents).slice(0, top);

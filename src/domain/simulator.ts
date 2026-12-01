@@ -1,6 +1,6 @@
 import { leafLines, monthHealth, type HealthStatus } from './health';
 import { currentMonth } from './memberAnalytics';
-import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary, ScenarioAdjustment, ScenarioItem } from './types';
+import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary, Scenario, ScenarioAdjustment, ScenarioItem } from './types';
 
 /**
  * Simulador "e se" (admin): base "como está hoje" por categoria do plano de contas + ajustes do cenário.
@@ -42,20 +42,23 @@ export function baseline(months: MonthSummary[], s: HealthSettings, now: Month =
   const avg = (c: string, ms: MonthSummary[]) => ms.reduce((t, m) => t + (vals.get(m.month)!.get(c) ?? 0), 0) / ms.length;
   const mean = new Map([...codes.keys()].map(c => [c, avg(c, recent)]));
   const seasonal = closed.length >= 24;
-  // fator do mês do ano = média da conta nesse mês do ano / média da conta em todo o histórico fechado
+  // fator do mês do ano: média da conta nesse mês do ano, só se ele se repete (2+ anos, maior ≤ 2× menor; senão foi
+  // pontual e não vira padrão), dividida pela média desses meses (os 12 fatores ficam com média 1 no ano)
   const factor = new Map<string, number[]>();
   if (seasonal) for (const c of codes.keys()) {
-    const all = avg(c, closed);
-    factor.set(c, Array.from({ length: 12 }, (_, k) => {
-      const same = closed.filter(m => Number(m.month.slice(5, 7)) === k + 1);
-      return all > 0 && same.length ? avg(c, same) / all : 1;
-    }));
+    const raw = Array.from({ length: 12 }, (_, k) => {
+      const xs = closed.filter(m => Number(m.month.slice(5, 7)) === k + 1).map(m => vals.get(m.month)!.get(c) ?? 0);
+      return xs.length >= 2 && Math.max(...xs) <= 2 * Math.min(...xs) ? xs.reduce((t, x) => t + x, 0) / xs.length : null;
+    });
+    const known = raw.filter((x): x is number => x !== null), norm = known.reduce((t, x) => t + x, 0) / (known.length || 1);
+    factor.set(c, raw.map(x => (x === null || norm <= 0 ? 1 : x / norm)));
   }
   const valueAt = (c: string, m: Month) => Math.round((mean.get(c) ?? 0) * (factor.get(c)?.[Number(m.slice(5, 7)) - 1] ?? 1));
   return { start, startCents: start.balancete.totalAccountsCents, closed, used: recent.map(m => m.month), seasonal, codes, valueAt };
 }
 
-export interface SimPoint { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; balanceCents: Cents; fixedAvgCents: Cents; reserveMonths: number | null; status: HealthStatus }
+/** `cappedCents`: redução em R$ pedida no mês que não coube (maior que o total da categoria). */
+export interface SimPoint { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; balanceCents: Cents; fixedAvgCents: Cents; reserveMonths: number | null; status: HealthStatus; cappedCents: Cents }
 export interface ScenarioInput { adjustments: ScenarioAdjustment[]; items: ScenarioItem[] }
 
 const inPeriod = (a: ScenarioAdjustment, m: Month) => (!a.startMonth || m >= a.startMonth) && (!a.endMonth || m <= a.endMonth);
@@ -79,17 +82,27 @@ export function simulate(b: Baseline, s: HealthSettings, sc: ScenarioInput, hori
     const lines: BalanceteLine[] = sorted.map(([code, a]) => ({ code, name: a.name, level: a.level, kind: a.kind, cents: b.valueAt(code, m) }));
     const adj = sc.adjustments.filter(a => inPeriod(a, m));
     for (const a of adj) if (a.mode === 'pct') for (const l of lines) if (l.kind === a.kind && under(l.code, a.code)) l.cents = Math.max(0, Math.round(l.cents * (1 + a.value / 100)));
+    let capped = 0;
     for (const a of adj) if (a.mode === 'cents') {
-      // R$/mês: soma na primeira conta da categoria (ou cria a linha, se a categoria não tem histórico)
-      const l = lines.find(x => x.kind === a.kind && under(x.code, a.code)) ?? lines[lines.push({ code: a.code, name: a.code, level: a.code.split('.').length, kind: a.kind, cents: 0 }) - 1];
-      l.cents = Math.max(0, l.cents + Math.round(a.value));
+      // R$/mês: repartido entre as contas da categoria na proporção da base; redução limitada ao total da categoria
+      const group = lines.filter(x => x.kind === a.kind && under(x.code, a.code));
+      const total = group.reduce((t, x) => t + x.cents, 0);
+      let v = Math.round(a.value);
+      if (v < 0 && -v > total) { capped += -v - total; v = -total; }
+      if (total <= 0) { // sem base: só conta única (o editor exige); cria a linha se não existir
+        const l = group[0] ?? lines[lines.push({ code: a.code, name: a.code, level: a.code.split('.').length, kind: a.kind, cents: 0 }) - 1];
+        l.cents += Math.max(0, v);
+        continue;
+      }
+      let left = v;
+      group.forEach((l, n) => { const share = n === group.length - 1 ? left : Math.round((v * l.cents) / total); left -= share; l.cents = Math.max(0, l.cents + share); });
     }
     sc.items.forEach((i, n) => { if (i.month === m) lines.push({ code: `pontual.${n}`, name: i.description, level: 1, kind: i.kind, cents: i.cents }); });
     const sm = synthMonth(m, lines, balance);
     const h = monthHealth(sm, hist, s);
     balance = sm.balancete.totalAccountsCents;
     hist.push(sm);
-    out.push({ month: m, ownReceitaCents: h.ownReceitaCents, ownDespesaCents: h.ownDespesaCents, surplusCents: h.surplusCents, balanceCents: balance, fixedAvgCents: h.fixedAvgCents, reserveMonths: h.reserveMonths, status: h.status });
+    out.push({ month: m, ownReceitaCents: h.ownReceitaCents, ownDespesaCents: h.ownDespesaCents, surplusCents: h.surplusCents, balanceCents: balance, fixedAvgCents: h.fixedAvgCents, reserveMonths: h.reserveMonths, status: h.status, cappedCents: capped });
   }
   return out;
 }
@@ -112,4 +125,25 @@ export function compareRuns(base: SimPoint[], sc: SimPoint[]) {
   const byMonth = sc.map((p, k) => p.balanceCents - (base[k]?.balanceCents ?? 0));
   const a = base.at(-1)?.reserveMonths, z = sc.at(-1)?.reserveMonths;
   return { byMonth, endCents: byMonth.at(-1) ?? 0, endReserve: a != null && z != null ? z - a : null };
+}
+
+/** Diferença mensal das mensalidades numa adimplência alvo contra a taxa atual (mesma conta de withDuesScenario). */
+export const duesDeltaCents = (basis: { expectedCents: Cents; rateBp: number } | null, targetBp: number): Cents =>
+  basis ? Math.max(0, Math.round((basis.expectedCents * targetBp) / 10000) - Math.round((basis.expectedCents * basis.rateBp) / 10000)) : 0;
+/** Ajustes de mensalidade guardam a taxa alvo; o valor em R$ é recalculado com a base atual a cada abertura. */
+export const resolveDues = (sc: ScenarioInput, basis: { expectedCents: Cents; rateBp: number } | null): ScenarioInput =>
+  ({ ...sc, adjustments: sc.adjustments.map(a => (a.duesTargetBp === undefined ? a : { ...a, value: duesDeltaCents(basis, a.duesTargetBp) })) });
+
+const isMonth = (m: unknown): m is Month => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+const isKind = (k: unknown) => k === 'receita' || k === 'despesa';
+/** Documento lido do Firestore: devolve o cenário só se a forma estiver certa (o curinga de admin não valida). */
+export function parseScenario(raw: unknown): Scenario | null {
+  const r = raw as Partial<Record<keyof Scenario, unknown>> | null;
+  if (!r || typeof r.id !== 'string' || typeof r.name !== 'string' || !Array.isArray(r.adjustments) || !Array.isArray(r.items)) return null;
+  const adjOk = r.adjustments.every((a: Partial<ScenarioAdjustment>) => a && typeof a.code === 'string' && isKind(a.kind) && (a.mode === 'pct' || a.mode === 'cents') && Number.isFinite(a.value)
+    && (a.startMonth === undefined || isMonth(a.startMonth)) && (a.endMonth === undefined || isMonth(a.endMonth)) && (a.duesTargetBp === undefined || Number.isInteger(a.duesTargetBp)));
+  const itemsOk = r.items.every((i: Partial<ScenarioItem>) => i && isMonth(i.month) && isKind(i.kind) && Number.isSafeInteger(i.cents) && (i.cents as number) > 0 && typeof i.description === 'string');
+  if (!adjOk || !itemsOk) return null;
+  const horizon = Number.isInteger(r.horizon) && (r.horizon as number) >= 6 && (r.horizon as number) <= 36 ? (r.horizon as number) : 12;
+  return { id: r.id, name: r.name, adjustments: r.adjustments as ScenarioAdjustment[], items: r.items as ScenarioItem[], horizon, updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '' };
 }

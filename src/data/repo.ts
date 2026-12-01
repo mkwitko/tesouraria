@@ -6,6 +6,7 @@ import { auth, db } from './firebase';
 import { hasLegacyPending, type AccountMap, type AccountMapEntry } from '../domain/accounts';
 import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
+import { parseScenario } from '../domain/simulator';
 import { buildMonthSummary } from '../domain/summary';
 import { DEFAULT_HEALTH } from '../domain/types';
 import type {
@@ -217,7 +218,11 @@ export const saveForecastItem = (i: ForecastItem) => setDoc(doc(db, 'forecastIte
 export const deleteForecastItem = (id: string) => deleteDoc(doc(db, 'forecastItems', id));
 
 // simulador: cenários nomeados (admin); o Firestore não aceita undefined, então períodos vazios saem do documento
-export const listScenarios = () => all<Scenario>('scenarios').then(a => a.sort((x, y) => x.name.localeCompare(y.name, 'pt-BR')));
+/** Cenários válidos (ordenados) e quantos documentos malformados foram ignorados. */
+export const listScenarios = () => all<unknown>('scenarios').then(raw => {
+  const ok = raw.map(parseScenario).filter((x): x is Scenario => x !== null).sort((x, y) => x.name.localeCompare(y.name, 'pt-BR'));
+  return { scenarios: ok, skipped: raw.length - ok.length };
+});
 export const saveScenario = (s: Scenario) => setDoc(doc(db, 'scenarios', s.id), JSON.parse(JSON.stringify(s)) as Scenario);
 export const deleteScenario = (id: string) => deleteDoc(doc(db, 'scenarios', id));
 

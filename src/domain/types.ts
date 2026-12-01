@@ -34,7 +34,8 @@ export interface DuesDoc { name: string; items: DuesItem[]; updatedAt: string }
 export interface DuesMonthly { month: Month; expectedCents: Cents; paidCents: Cents; openCents: Cents; membersWithOpen: number; chargedCount: number }
 
 /** Simulador (admin): ajuste por categoria do plano de contas (código ou prefixo), em % ou R$/mês, com período opcional. */
-export interface ScenarioAdjustment { code: string; kind: 'receita' | 'despesa'; mode: 'pct' | 'cents'; value: number; startMonth?: Month; endMonth?: Month }
+/** `duesTargetBp`: atalho de mensalidades; o valor em R$ é recalculado a partir da adimplência alvo (pontos-base). */
+export interface ScenarioAdjustment { code: string; kind: 'receita' | 'despesa'; mode: 'pct' | 'cents'; value: number; startMonth?: Month; endMonth?: Month; duesTargetBp?: number }
 export interface ScenarioItem { month: Month; kind: 'receita' | 'despesa'; cents: Cents; description: string }
 /** Documento scenarios/{id}; nunca entra em snapshot. */
 export interface Scenario { id: string; name: string; adjustments: ScenarioAdjustment[]; items: ScenarioItem[]; horizon: number; updatedAt: string }
