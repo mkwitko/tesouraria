@@ -28,3 +28,10 @@ it('erro descritivo quando STMTTRN não tem TRNAMT, DTPOSTED ou FITID', () => {
   expect(() => parseOfx(mk('<TRNAMT>1.00<FITID>F1'))).toThrow(/DTPOSTED/);
   expect(() => parseOfx(mk('<DTPOSTED>20261002<TRNAMT>1.00'))).toThrow(/FITID/);
 });
+
+it('aceita valor com vírgula decimal (OFX de alguns bancos)', () => {
+  const ofx = '<OFX><BANKTRANLIST><DTSTART>20240101<DTEND>20240131' +
+    '<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20240102000000[-03:BRT]<TRNAMT>115,00<FITID>A</STMTTRN>' +
+    '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20240102000000[-03:BRT]<TRNAMT>-1.700,30<FITID>B</STMTTRN></BANKTRANLIST></OFX>';
+  expect(parseOfx(ofx).txs.map(t => t.cents)).toEqual([11500, -170030]);
+});
