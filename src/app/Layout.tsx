@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
-import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, ChevronRight, FlaskConical, FolderOpen, Landmark, LayoutGrid, LogOut, Menu, Presentation, Settings, TrendingUp, Upload, Users, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, ChevronRight, FlaskConical, FolderOpen, Landmark, LayoutGrid, LogOut, Menu, Presentation, Settings, TrendingUp, Upload, Users, X, type LucideIcon } from 'lucide-react';
 import { auth } from '../data/firebase';
 import { listMonths } from '../data/repo';
 import { MonthSelect, btnPrimary } from '../components/ui';
@@ -10,7 +10,7 @@ import { isMonth, monthRange } from '../import/coverage';
 
 const GROUPS: [string, [string, string, LucideIcon][]][] = [
   ['Principal', [['/', 'Painel', LayoutGrid], ['/meses', 'Meses', CalendarDays], ['/receitas', 'Receitas', ArrowDownToLine], ['/despesas', 'Despesas', ArrowUpFromLine]]],
-  ['Gestão', [['/socios', 'Sócios', Users], ['/caixas', 'Caixas', Wallet], ['/projecao', 'Projeção', TrendingUp], ['/simulador', 'Simulador', FlaskConical]]],
+  ['Gestão', [['/socios', 'Sócios', Users], ['/projecao', 'Projeção', TrendingUp], ['/simulador', 'Simulador', FlaskConical]]],
   ['Dados', [['/importar', 'Importar', Upload], ['/documentos', 'Documentos', FolderOpen], ['/apresentacoes', 'Apresentações', Presentation]]],
   ['Geral', [['/configuracoes', 'Configurações', Settings]]],
 ];

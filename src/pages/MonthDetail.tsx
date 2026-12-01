@@ -1,9 +1,9 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowDownToLine, ArrowUpFromLine, Landmark, Scale, Wallet } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Landmark, Scale } from 'lucide-react';
 import { deltaTone, monthLong, monthShort, addMonths } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, Kpis, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, Table } from '../components/ui';
-import { listCashboxes, listMonths } from '../data/repo';
+import { listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import type { BalanceteLine, MonthSummary } from '../domain/types';
 
@@ -29,9 +29,9 @@ function Delta({ cur, base, kind }: { cur: number; base?: number; kind: Balancet
 
 export default function MonthDetail() {
   const { month: param } = useParams();
-  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), listCashboxes()]));
+  const { data, error, loading } = useAsync(listMonths);
   if (!data) return <><PageHeader title="Meses" /><Loading loading={loading} error={error} /></>;
-  const [months, boxes] = data;
+  const months = data;
   if (!months.length) return <><PageHeader title="Meses" /><Empty /></>;
   const m = months.find(x => x.month === param) ?? months[months.length - 1];
   if (param && m.month !== param) return <><PageHeader title="Meses" /><Alert tone="warn">Mês {/^\d{4}-\d{2}$/.test(param) ? monthShort(param) : param} não importado.</Alert></>;
@@ -39,7 +39,6 @@ export default function MonthDetail() {
   const yoy = months.find(x => x.month === addMonths(m.month, -12));
   const pc = byCode(prev), yc = byCode(yoy);
   const lines = (kind: BalanceteLine['kind']) => m.balancete.lines.filter(l => l.kind === kind);
-  const boxName = (id: string) => boxes.find(b => b.id === id)?.name ?? (id === 'sem-caixa' ? 'Sem caixa' : id);
   const { check } = m;
 
   const section = (kind: BalanceteLine['kind'], title: string) => {
@@ -93,13 +92,6 @@ export default function MonthDetail() {
       <div className="mt-4 space-y-4">
         {section('receita', 'Receitas')}
         {section('despesa', 'Despesas')}
-        <Card icon={Wallet} title="Por caixa" note="Destinação gerencial dos itens do mês. Não é saldo de conta.">
-          <Table caption="Receitas e despesas por caixa" head={['Caixa', 'Receitas', 'Despesas']}>
-            {[...new Set([...Object.keys(m.receitasByCashbox), ...Object.keys(m.despesasByCashbox)])].map(id => (
-              <tr key={id}><td>{boxName(id)}</td><td><Money cents={m.receitasByCashbox[id] ?? 0} /></td><td><Money cents={m.despesasByCashbox[id] ?? 0} /></td></tr>
-            ))}
-          </Table>
-        </Card>
         {m.receitasByMethod && <MethodBreakdown title="Receitas por forma de pagamento" byMethod={m.receitasByMethod} walletCents={m.balancete.accounts.find(a => a.name.toLowerCase() === 'carteira')?.cents} />}
         {m.despesasByMethod && <MethodBreakdown title="Despesas por forma de pagamento" byMethod={m.despesasByMethod} />}
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm"><Link className="font-medium text-accent underline" to={`/receitas?month=${m.month}`}>Ver recibos do mês</Link><Link className="font-medium text-accent underline" to={`/despesas?month=${m.month}`}>Ver despesas do mês</Link></p>

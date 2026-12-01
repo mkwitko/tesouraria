@@ -1,7 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthGate } from './AuthGate';
 import { Layout } from './Layout';
-import Cashboxes from '../pages/Cashboxes';
 import Dashboard from '../pages/Dashboard';
 import Documents from '../pages/Documents';
 import Expenses from '../pages/Expenses';
@@ -32,7 +31,6 @@ export function AppRoutes() {
             <Route path="/despesas" element={<Expenses />} />
             <Route path="/socios" element={<Members />} />
             <Route path="/socios/:slug" element={<MemberDetail />} />
-            <Route path="/caixas" element={<Cashboxes />} />
             <Route path="/projecao" element={<Projection />} />
             <Route path="/simulador" element={<Simulator />} />
             <Route path="/configuracoes" element={<Settings />} />
