@@ -13,7 +13,7 @@ const lines = [
   '1.1.1.02 Receitas Repassadas  R$ 50,00',
   'RECEITAS OPERACIONAIS  R$ 350,00',
   '2.1.1.03 Despesas Fixas  R$ 120,00',
-  'Emitido em: 30/11/2026',
+  'Emitido em: 15/11/2026 às 10:30',
   'DESPESAS  R$ 120,00',
   'RESULTADO DO PERÍODO  R$ 230,00',
   'Receitas',
@@ -30,12 +30,18 @@ const lines = [
   'TOTAL  R$ 1.230,00',
 ];
 
+const emitted = (d: string) => lines.map(l => (l.startsWith('Emitido em') ? `Emitido em: ${d} às 10:30` : l));
 describe('parseBalanceteText', () => {
+  it('prévio só quando emitido até o último dia do mês', () => {
+    expect(parseBalanceteText(emitted('31/10/2026')).preliminary).toBe(true);
+    expect(parseBalanceteText(emitted('05/10/2026')).preliminary).toBe(true);
+    expect(parseBalanceteText(emitted('01/11/2026')).preliminary).toBeUndefined();
+    expect(parseBalanceteText(lines.filter(l => !l.startsWith('Emitido em'))).preliminary).toBeUndefined();
+  });
   it('lê cabeçalho, linhas, totais e contas', () => {
     const b = parseBalanceteText(lines);
     expect(b.month).toBe('2026-10');
-    expect(b.preliminary).toBe(true);
-    expect(parseBalanceteText(['BALANCETE', ...lines.slice(1)]).preliminary).toBeUndefined();
+    expect(b.preliminary).toBeUndefined(); // emitido depois do mês: final, apesar do título "PRÉVIO"
     expect(b.openingCents).toBe(100000);
     expect(b.lines).toHaveLength(5);
     expect(b.lines[0]).toEqual({ code: '1.1.1.01', name: 'Receitas de Associados', level: 4, kind: 'receita', cents: 30000 });

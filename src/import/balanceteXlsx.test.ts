@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseBalanceteSheet } from './balanceteXlsx';
 
-const rows = (title = 'BALANCETE PRÉVIO'): unknown[][] => [
-  ['ENTIDADE TESTE', ''], ['CNPJ: 00', ''], ['', ''], [title, ''], ['Novembro/2026', ''], ['', ''],
+const rows = (emitted = 'Emitido em: 30/11/2026 às 09:00'): unknown[][] => [
+  ['ENTIDADE TESTE', ''], ['CNPJ: 00', ''], ['', ''], ['BALANCETE PRÉVIO', ''], ['Novembro/2026', ''], ['', ''],
   ['SALDO ANTERIOR\n(acumulado do mês anterior: 10/2026)', 100.1], ['', ''], ['MOVIMENTAÇÃO DO PERÍODO', ''],
   ['RECEITAS OPERACIONAIS', 300.3],
   ['1.1.1.01  Receitas de Associados', 300.3],
@@ -18,7 +18,7 @@ const rows = (title = 'BALANCETE PRÉVIO'): unknown[][] => [
   ['    BANCO X S.A.\n    Conta Corrente • Ag: 1 • Conta: 2', 300.1],
   ['Conta Transitória', 0], ['    Conta Transitória\n    Valores adiantados', 0],
   ['Carteira', 50.1], ['    Carteira\n    Valor em mãos', 50.1],
-  ['TOTAL', 350.2], ['', ''], ['Emitido em: 30/11/2026', ''],
+  ['TOTAL', 350.2], ['', ''], [emitted, ''],
 ];
 
 describe('parseBalanceteSheet', () => {
@@ -30,8 +30,9 @@ describe('parseBalanceteSheet', () => {
     expect(b.lines[1].name).toBe('Mensalidades');
     expect(b.accounts).toEqual([{ name: 'BANCO X S.A.', cents: 30010 }, { name: 'Conta Transitória', cents: 0 }, { name: 'Carteira', cents: 5010 }]);
   });
-  it('balancete fechado não é prévio', () => {
-    expect(parseBalanceteSheet(rows('BALANCETE')).preliminary).toBeUndefined();
+  it('título PRÉVIO não basta: emitido depois do mês é final; sem "Emitido em" não é prévio', () => {
+    expect(parseBalanceteSheet(rows('Emitido em: 01/12/2026 às 00:00')).preliminary).toBeUndefined();
+    expect(parseBalanceteSheet(rows('')).preliminary).toBeUndefined();
   });
   it('erra quando soma das contas difere do total', () => {
     const r = rows(); r[30] = ['TOTAL', 999];

@@ -1,4 +1,5 @@
 import { parseBRL } from '../domain/money';
+import { isPreliminary } from './emission';
 import type { Balancete, BalanceteLine, Cents } from '../domain/types';
 
 const MONTHS = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -24,8 +25,8 @@ export function parseBalanceteText(input: string[]): Balancete {
   const mm = hi >= 0 ? /^(\S+)\s+de\s+(\d{4})$/i.exec(lines[hi + 1] ?? '') : null;
   const mi = mm ? MONTHS.indexOf(plain(mm[1])) : -1;
   if (!mm || mi < 0) throw new Error('Balancete: mês não encontrado no título');
-  const preliminary = /PR[ÉE]VIO/i.test(lines[hi]);
   const month = `${mm[2]}-${String(mi + 1).padStart(2, '0')}`;
+  const preliminary = isPreliminary(month, input);
 
   let opening: Cents | null = null, totalR: Cents | null = null, totalD: Cents | null = null, result: Cents | null = null, total: Cents | null = null;
   const bal: BalanceteLine[] = [];

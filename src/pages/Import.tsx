@@ -62,7 +62,7 @@ function FileCardView({ c, refused, saved, confirmLabel, overriddenAt, busy, ove
   const rec = c.level === 'recomendado';
   const detail: ReactNode = {
     importado: c.name ? `${c.name} · importado${date}` : `Importado${date}; o nome do arquivo não foi registrado.`,
-    previo: `${c.name ? `${c.name} · importado${date}` : `Importado${date}`}. Mês aberto: o balancete final substitui.`,
+    previo: `${c.name ? `${c.name} · importado${date}` : `Importado${date}`}. Emitido antes do fim do mês: o balancete final substitui.`,
     faltando: saved ? 'Pode ser importado sozinho: o resto do mês continua como está gravado.' : !rec ? 'Necessário para gravar o mês.' : 'Não bloqueia a importação do mês.',
     selecionado: `${c.name} — aguardando: confirme em “${confirmLabel}”, logo abaixo dos cartões.`,
     parcial: `${c.name ?? 'Relatório importado'}${date ? ` · importado${date}` : ''}. Valores de receitas ou despesas mudaram depois e alguns lançamentos ficaram sem forma de pagamento.`,
@@ -468,7 +468,7 @@ export default function Import() {
                       {probs(b).length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-bad">{probs(b).map(p => <li key={p}>{p}</li>)}</ul>}
                       {!blocks.length && !errs.length && !probs(b).length && <Tag dot tone="ok">Nenhum problema</Tag>}
                       {b.warnings.length > 0 && <details className="group text-warn"><Summary>Avisos ({b.warnings.length})</Summary><ul className="list-disc pl-9">{b.warnings.slice(0, 20).map(w => <li key={w}>{w}</li>)}{b.warnings.length > 20 && <li>… e mais {b.warnings.length - 20}</li>}</ul></details>}
-                      {b.balancete?.preliminary && <p><Tag tone="warn">prévio</Tag> mês aberto: a reimportação do balancete final substitui.</p>}
+                      {b.balancete?.preliminary && <p><Tag tone="warn">prévio</Tag> emitido antes do fim do mês: a reimportação do balancete final substitui.</p>}
                       {r && <p role="status" className={`font-medium ${r.ok ? 'text-ok' : 'text-bad'}`}>{r.text}</p>}
                     </div>
                   </td>

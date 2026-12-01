@@ -1,4 +1,5 @@
 import { fromNumber } from '../domain/money';
+import { isPreliminary } from './emission';
 import type { Balancete, BalanceteLine, Cents } from '../domain/types';
 
 const MONTHS = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -9,14 +10,14 @@ const cents = (v: unknown): Cents => {
   return fromNumber(v);
 };
 
-/** Balancete exportado em XLSX (mesmo resultado do parser de PDF). Título "BALANCETE PRÉVIO" = mês ainda aberto. */
+/** Balancete exportado em XLSX (mesmo resultado do parser de PDF). Prévio = emitido com o mês ainda aberto (ver `isPreliminary`). */
 export function parseBalanceteSheet(rows: unknown[][]): Balancete {
   const hi = rows.findIndex(r => /^BALANCETE/i.test(text(r[0]).trim()));
   const mm = hi >= 0 ? /^(\S+)\s*\/\s*(\d{4})$/.exec(text(rows[hi + 1]?.[0]).trim()) : null;
   const mi = mm ? MONTHS.indexOf(plain(mm[1])) : -1;
   if (!mm || mi < 0) throw new Error('Balancete: mês não encontrado no título');
   const month = `${mm[2]}-${String(mi + 1).padStart(2, '0')}`;
-  const preliminary = /PR[ÉE]VIO/i.test(text(rows[hi][0]));
+  const preliminary = isPreliminary(month, rows.map(r => text(r[0])));
 
   let opening: Cents | null = null, totalR: Cents | null = null, totalD: Cents | null = null, result: Cents | null = null, total: Cents | null = null;
   const bal: BalanceteLine[] = [];

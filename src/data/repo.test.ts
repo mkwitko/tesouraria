@@ -6,7 +6,7 @@ import { auth, db } from './firebase';
 import { getMonth, listBankTx, listDues, listDuesMonthly, saveDues, listExpenses, listReceipts, reapplyAllRules, saveCashbox, saveMonthBundle, saveRule, seedDefaults, setManualCashbox } from './repo';
 import { buildMonthSummary } from '../domain/summary';
 import type { Balancete, Expense, Receipt } from '../domain/types';
-import type { MonthBundle } from '../import/bundle';
+import type { MonthBundle, ParsedFile } from '../import/bundle';
 
 const EMAIL = 'tes.mestrejosecarvalho@udv.org.br', PASS = 'senha-de-teste-123';
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
@@ -185,6 +185,15 @@ describe('repo (emulador)', () => {
     await saveDues(inc(['a'], ['2026-10']), 't2');
     expect(Object.keys(await listDues())).toEqual(['a']);
     expect((await listDuesMonthly())[0]).toMatchObject({ month: '2026-10', openCents: 100, membersWithOpen: 1 });
+  });
+
+  it('reimportar o mesmo arquivo, agora lido como final, limpa o prévio gravado sem confirmação', async () => {
+    const hash = { x: 'h' }, src: ParsedFile[] = [{ name: 'Balancete.pdf', sha256: 'h', kind: 'balancete', month: null, buf: new ArrayBuffer(0) }];
+    const pre = bundle(); pre.balancete = { ...bal, preliminary: true }; pre.sources = src;
+    await saveMonthBundle(pre, { ...sum(), sourceHashes: { balancete: 'h' } });
+    expect((await getMonth('2026-10'))!.balancete.preliminary).toBe(true);
+    await saveMonthBundle({ ...bundle(), sources: src }, { ...sum(), sourceHashes: { balancete: 'h', ...hash } }); // sem overrides
+    expect((await getMonth('2026-10'))!.balancete.preliminary).toBeUndefined();
   });
 
   it('balancete prévio não substitui mês final; final substitui prévio', async () => {

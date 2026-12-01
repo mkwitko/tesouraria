@@ -194,7 +194,7 @@ export function sortBy<T, K extends string>(rows: T[], sort: Sort<K>, get: Recor
 }
 
 export function PreliminaryBadge() {
-  return <span className="inline-flex items-center rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn" title="Mês ainda aberto: o balancete é prévio e será substituído na reimportação">prévio</span>;
+  return <span className="inline-flex items-center rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn" title="Balancete emitido antes do fim do mês: será substituído quando o balancete final for importado">prévio</span>;
 }
 
 /** Formas de pagamento do mês; "Dinheiro" é forma de recebimento, não a conta Carteira. */
