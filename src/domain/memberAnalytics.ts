@@ -20,16 +20,17 @@ export interface MemberIndex {
   imported: Set<Month>;
   ref: Month | null; // mês de referência: último importado, limitado ao mês corrente
   now: Month; // mês corrente (em andamento: fora das taxas)
-  futureItems: number; // itens de mensalidade depois de `ref` (parcelas futuras), ignorados
+  futureItems: number; // itens de mensalidade do mês em andamento ou depois de `ref` (parcelas futuras), ignorados
 }
 
-export const currentMonth = (): Month => new Date().toISOString().slice(0, 7);
+/** Mês corrente no fuso local (não UTC: às 21h do último dia em Brasília o UTC já está no mês seguinte). */
+export const currentMonth = (d = new Date()): Month => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 /** Mês de referência: último mês importado, nunca depois do mês corrente. */
 export const refMonth = (imported: Month[], now: Month): Month | null => { const last = [...imported].sort().at(-1); return last ? (last > now ? now : last) : null; };
 
 /**
- * Índice por sócio canônico. Meses não importados são desconhecidos (não zero). Mensalidades de meses depois da
- * referência (parcelas futuras, mês ainda não importado) ficam fora de tudo.
+ * Índice por sócio canônico. Meses não importados são desconhecidos (não zero). Mensalidades do mês em andamento
+ * (ainda não venceu para todos) e de meses depois da referência (parcelas futuras, mês não importado) ficam fora de tudo.
  */
 export function memberIndex(months: Pick<MonthSummary, 'month' | 'memberTotals'>[], dues: Record<string, DuesDoc>, aliases: Record<string, string>, members: { slug: string; name: string }[] = [], now: Month = currentMonth()): MemberIndex {
   const receipts = new Map<string, Map<Month, Cents>>(), dm = new Map<string, Map<Month, DuesCell>>(), names = new Map<string, string>();
@@ -42,7 +43,7 @@ export function memberIndex(months: Pick<MonthSummary, 'month' | 'memberTotals'>
   for (const [slug, d] of Object.entries(dues)) {
     const k = canonicalSlug(slug, aliases);
     for (const i of d.items) {
-      if (!ref || i.month > ref) { futureItems++; continue; }
+      if (!ref || i.month > ref || i.month >= now) { futureItems++; continue; }
       const mm = dm.get(k) ?? dm.set(k, new Map()).get(k)!, c = mm.get(i.month) ?? { cents: 0, paidCents: 0, openCents: 0 };
       mm.set(i.month, { cents: c.cents + i.cents, paidCents: c.paidCents + i.paidCents, openCents: c.openCents + i.openCents });
     }
@@ -100,14 +101,16 @@ export const BUCKET_LABEL: Record<Bucket, string> = { '1': '1 mês', '2-3': '2�
 const bucketOf = (n: number): Bucket => (n >= 7 ? '7+' : n >= 4 ? '4-6' : n >= 2 ? '2-3' : '1');
 export interface AgingRow { slug: string; name: string; bucket: Bucket; since: Month; openMonths: number; openCents: Cents; lastPaid: Month | null }
 
-/** Devedores por faixa de atraso: meses do mês em aberto mais antigo até a referência (inclusive). Do maior valor ao menor. */
+/** Devedores por faixa de atraso: meses do mês em aberto mais antigo até o último mês fechado (inclusive). Do maior valor ao menor. */
 export function aging(ix: MemberIndex): { rows: AgingRow[]; buckets: { bucket: Bucket; count: number; cents: Cents }[] } {
   const rows: AgingRow[] = [];
-  if (ix.ref) for (const [slug, mm] of ix.dues) {
+  // atraso contado até o último mês fechado: a referência, ou o mês anterior se a referência é o mês em andamento
+  const closed = ix.ref && ix.ref >= ix.now ? addMonths(ix.now, -1) : ix.ref;
+  if (closed) for (const [slug, mm] of ix.dues) {
     const open = [...mm].filter(([, c]) => c.openCents > 0).sort(([a], [b]) => a.localeCompare(b));
     if (!open.length) continue;
     const since = open[0][0];
-    rows.push({ slug, name: nameOf(ix, slug), bucket: bucketOf(idx(ix.ref) - idx(since) + 1), since, openMonths: open.length, openCents: open.reduce((s, [, c]) => s + c.openCents, 0), lastPaid: lastPaid(ix, slug) });
+    rows.push({ slug, name: nameOf(ix, slug), bucket: bucketOf(idx(closed) - idx(since) + 1), since, openMonths: open.length, openCents: open.reduce((s, [, c]) => s + c.openCents, 0), lastPaid: lastPaid(ix, slug) });
   }
   rows.sort((a, b) => b.openCents - a.openCents || a.name.localeCompare(b.name, 'pt-BR'));
   return { rows, buckets: BUCKETS.map(bucket => { const r = rows.filter(x => x.bucket === bucket); return { bucket, count: r.length, cents: r.reduce((s, x) => s + x.openCents, 0) }; }) };

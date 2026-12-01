@@ -51,7 +51,8 @@ export function confirmations(b: MonthBundle, cur: Saved | null | undefined, doc
 /** Primeiro mês da série a preencher. */
 export const FIRST_MONTH: Month = '2024-01';
 export const isMonth = (s: string | null | undefined): s is Month => !!s && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
-export const currentMonth = (d = new Date()): Month => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+import { currentMonth } from '../domain/memberAnalytics';
+export { currentMonth };
 
 /** Meses de `from` a `to`, inclusive, em ordem. */
 export function monthRange(from: Month = FIRST_MONTH, to: Month = currentMonth()): Month[] {

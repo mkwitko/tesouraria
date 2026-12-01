@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aging, agingCsv, duesBasis, duesProjection, duesRateBp, memberIndex, movement, overview, refMonth, regularity, risk, withDuesScenario } from './memberAnalytics';
+import { aging, agingCsv, currentMonth, duesBasis, duesProjection, duesRateBp, memberIndex, movement, overview, refMonth, regularity, risk, withDuesScenario } from './memberAnalytics';
 import type { DuesDoc, DuesItem, ProjectionPoint } from './types';
 
 const di = (month: string, cents: number, paidCents: number, installment = '1/1'): DuesItem => ({ month, charge: 'Mensalidade', origin: 'Mensal', installment, cents, paidCents, openCents: cents - paidCents, status: paidCents < cents ? 'Em aberto' : 'Pago' });
@@ -29,6 +29,23 @@ describe('memberIndex e referência', () => {
     expect(aging(ix).rows).toEqual([{ slug: 'p', name: 'Parcelado', bucket: '2-3', since: '2026-07', openMonths: 2, openCents: 200, lastPaid: '2026-08' }]);
     expect(agingCsv(aging(ix).rows)).toContain('Parcelado;2026-07;2–3 meses;2;2,00;2026-08');
     expect(duesRateBp(overview(ix, 8).filter(p => p.rateBp !== null))).toBe(6667); // mar–ago: 4 de 6 pagos
+  });
+});
+
+describe('mês corrente e mês em andamento', () => {
+  it('mês corrente no fuso local, não UTC', () => {
+    expect(currentMonth(new Date(2026, 10, 30, 23, 30))).toBe('2026-11');
+    expect(currentMonth(new Date(2026, 11, 1, 0, 10))).toBe('2026-12');
+  });
+  it('mensalidade do mês em andamento não é atraso (aging, CSV, em aberto) nem entra na taxa', () => {
+    const now = '2026-11';
+    const ix = memberIndex([mt('2026-10'), mt(now)], { a: doc('A', di('2026-10', 100, 100), di(now, 100, 0)), b: doc('B', di('2026-10', 100, 0), di(now, 100, 0)) }, {}, [], now);
+    expect(ix.ref).toBe(now);
+    expect(ix.futureItems).toBe(2);
+    const a = aging(ix);
+    expect(a.rows.map(r => [r.slug, r.bucket, r.since, r.openMonths, r.openCents])).toEqual([['b', '1', '2026-10', 1, 100]]); // out/26 é o último mês fechado
+    expect(agingCsv(a.rows)).not.toContain('A;');
+    expect(overview(ix, 2).map(p => [p.month, p.openCents, p.rateBp])).toEqual([['2026-10', 100, 5000], [now, null, null]]);
   });
 });
 

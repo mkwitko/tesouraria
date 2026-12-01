@@ -34,7 +34,7 @@ export default function MemberDetail() {
   const cats = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, Total: v }));
   // mensalidades só até o mês de referência (último importado, até o mês corrente): parcelas futuras não contam
   const now = currentMonth(), ref = refMonth(data.months.map(m => m.month), now);
-  const due = data.duesItems.filter(i => ref && i.month <= ref), future = data.duesItems.length - due.length;
+  const due = data.duesItems.filter(i => ref && i.month <= ref && i.month < now), future = data.duesItems.length - due.length; // mês em andamento também fica de fora
   const duesMonths = [...new Set(due.map(i => i.month))];
   const open = due.reduce((t, i) => t + i.openCents, 0);
   const byDuesMonth = duesMonths.map(m => { const it = due.filter(i => i.month === m), sum = (k: 'cents' | 'paidCents' | 'openCents') => it.reduce((t, i) => t + i[k], 0); return { month: m, cents: sum('cents'), paid: sum('paidCents'), open: sum('openCents') }; });
@@ -78,7 +78,7 @@ export default function MemberDetail() {
           )}
         </Card>
         {due.length > 0 && (
-          <Card icon={CalendarClock} title="Mensalidades: previsto × pago" note={`Por mês, ${monthShort(duesMonths[0])} a ${monthShort(duesMonths[duesMonths.length - 1])} (planilha de Mensalidades, até o último mês importado).${future ? ` ${future === 1 ? '1 parcela futura não conta' : `${future} parcelas futuras não contam`}.` : ''}`}>
+          <Card icon={CalendarClock} title="Mensalidades: previsto × pago" note={`Por mês, ${monthShort(duesMonths[0])} a ${monthShort(duesMonths[duesMonths.length - 1])} (planilha de Mensalidades, meses fechados até o último importado).${future ? ` ${future === 1 ? '1 item do mês em andamento ou futuro não conta' : `${future} itens do mês em andamento ou futuros não contam`}.` : ''}`}>
             <div role="img" aria-label={`Gráfico de previsto e pago por mês; regularidade ${reg.pct ?? 0}%`} className="mb-4 h-56 w-full">
               <ResponsiveContainer>
                 <BarChart data={timeline} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
