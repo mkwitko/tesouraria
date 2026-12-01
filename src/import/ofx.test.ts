@@ -35,3 +35,9 @@ it('aceita valor com vírgula decimal (OFX de alguns bancos)', () => {
     '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20240102000000[-03:BRT]<TRNAMT>-1.700,30<FITID>B</STMTTRN></BANKTRANLIST></OFX>';
   expect(parseOfx(ofx).txs.map(t => t.cents)).toEqual([11500, -170030]);
 });
+
+it('extrato salvo sem extensão é reconhecido pelo conteúdo', async () => {
+  const { parseFile } = await import('./parseFile');
+  const r = await parseFile(new File([ofx], 'A2 - Extrato OFX Dezembro'));
+  expect(r.kind).toBe('ofx');
+});

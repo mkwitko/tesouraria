@@ -107,6 +107,17 @@ describe('saídas antigas', () => {
     expect(e[0]).toMatchObject({ number: 'L2024-01-001', date: '2024-01-04', month: '2024-01', docType: 'Nota Fiscal', docNumber: '123' });
     expect(e[4]).toMatchObject({ number: 'L2024-01-005', docType: 'Recibo', docNumber: '' });
   });
+  it('tipo de documento quebrado ("Cupom"/"Fiscal") e linha só com número (tipo e fornecedor quebrados)', () => {
+    const e = parseLegacySaidas([
+      ...head, 'Despesas - mes:  10/2025', 'Tipo', 'Tipo de Despesa  Data  Número  Fornecedor  Valor', 'Docto.',
+      'Nota', 'Alimentação  03/10/2025  70295  Mercado Teste  54,09', 'Fiscal', 'obs um',
+      'Cupom', 'Plantio  01/10/2025  -  Agro Teste  39,50', 'Fiscal',
+      'Nota  Empresa Teste Ltda - Loja', 'Alimentação  14/10/2025  25073  585,17', 'Fiscal  Centro', 'Total do Grupo:  678,76', 'Total Geral:  678,76',
+    ]);
+    expect(e.map(x => [x.docType, x.docNumber, x.supplier, x.notes])).toEqual([
+      ['Nota Fiscal', '70295', 'Mercado Teste', 'obs um'], ['Cupom Fiscal', '', 'Agro Teste', ''], ['Nota Fiscal', '25073', 'Empresa Teste Ltda - Loja Centro', ''],
+    ]);
+  });
   it('bloqueia grupo ou total geral divergente', () => {
     expect(() => parseLegacySaidas(sai.map(l => (l === 'Total do Grupo:  150,00' ? 'Total do Grupo:  151,00' : l)))).toThrow(/grupo/);
     expect(() => parseLegacySaidas(sai.map(l => (l.startsWith('Total Geral') ? 'Total Geral:  1,00' : l)))).toThrow(/Total Geral/);
@@ -150,6 +161,7 @@ const c3 = [
 describe('saída por forma de pagamento antiga (C3)', () => {
   it('é detectada pelo cabeçalho de colunas (mesmo título das Saídas) e lê despesas por forma, com categoria quebrada', () => {
     expect(legacyKind(c3)).toBe('pagamentos');
+    expect(legacyKind(c3.flatMap(l => (l === 'Forma  Tipo' ? ['Forma'] : [l])))).toBe('pagamentos'); // cabeçalho "Forma" sozinho
     expect(legacyKind(sai)).toBe('despesas');
     const p = parseLegacyPagamentos(c3);
     expect(p).toMatchObject({ month: '2024-02', scope: 'despesas', receitas: [] });

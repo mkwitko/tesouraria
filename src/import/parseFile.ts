@@ -36,7 +36,8 @@ export async function parseFile(file: File): Promise<ParsedFile> {
   if (ext === 'xlsx') {
     return { ...base, ...parseWorkbookFile(buf) };
   }
-  if (ext === 'ofx') return { ...base, kind: 'ofx', data: parseOfx(new TextDecoder('windows-1252').decode(buf)) };
+  const isOfx = ext === 'ofx' || (ext !== 'pdf' && ext !== 'xlsx' && /^\s*(OFXHEADER|<OFX>)/i.test(new TextDecoder().decode(buf.slice(0, 64)))); // extrato salvo sem extensão
+  if (isOfx) return { ...base, kind: 'ofx', data: parseOfx(new TextDecoder('windows-1252').decode(buf)) };
   if (ext === 'pdf') {
     const lines = await pdfToLines(buf);
     const legacy = legacyKind(lines); // Real Valor antigo: mesmos espaços do mês que os XLSX atuais

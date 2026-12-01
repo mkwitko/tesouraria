@@ -18,7 +18,7 @@ const money = (s: string): Cents => parseBRL(s);
 
 /** Sem cabeçalho/rodapé de página do navegador; ligaduras ("ﬁ") desfeitas. */
 const HEADERS = [/Real Valor - Sistema Financeiro/i, /^https?:\/\//i, /^Operador:/i, /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/, // cabeçalho/rodapé e CNPJ
-  /^Recibo\s+Tipo de Entrada\s+Valor$/i, /^Forma\s+Tipo$/i, /^Pagamento\s+Docto\.?$/i, /^Tipo de Despesa\s+Data\b/i, /^Recibo\s+Data\s+Nome do S[óo]cio/i]; // cabeçalho das colunas
+  /^Recibo\s+Tipo de Entrada\s+Valor$/i, /^Forma(\s+Tipo)?$/i, /^Pagamento(\s+Docto\.?)?$/i, /^Tipo de Despesa\s+Data\b/i, /^Recibo\s+Data\s+Nome do S[óo]cio/i]; // cabeçalho das colunas
 const clean = (input: string[]) => input.map(l => l.normalize('NFKC').trim()).filter(l => l && !HEADERS.some(h => h.test(l)));
 
 export type LegacyKind = 'balancete' | 'receitas' | 'despesas' | 'pagamentos';
@@ -26,7 +26,7 @@ export type LegacyKind = 'balancete' | 'receitas' | 'despesas' | 'pagamentos';
 export function legacyKind(lines: string[]): LegacyKind | null {
   const top = lines.slice(0, 15).map(x => x.trim());
   if (top.some(l => /^Receitas\s*-\s*m[eê]s:/i.test(l)) && top.some(l => /Nome do S[óo]cio Pagante/i.test(l))) return 'pagamentos'; // mesmo título das Entradas
-  if (top.some(l => /^Despesas\s*-\s*m[eê]s:/i.test(l)) && top.some(l => /^Forma\s+Tipo$/i.test(l))) return 'pagamentos'; // Saída por forma de pagamento (C3): mesmo título das Saídas
+  if (top.some(l => /^Despesas\s*-\s*m[eê]s:/i.test(l)) && top.some(l => /^Forma(\s+Tipo)?$/i.test(l))) return 'pagamentos'; // Saída por forma de pagamento (C3): mesmo título das Saídas
   for (const l of top) {
     if (/^BALANCETE\b.*DE VERIFICA[ÇC][ÃA]O\s*-\s*M[ÊE]S:/i.test(l)) return 'balancete';
     if (/^Receitas\s*-\s*m[eê]s:\s*\d{2}\/\d{4}/i.test(l)) return 'receitas';
@@ -137,9 +137,12 @@ interface Row { i: number; cat: string; date: string; docType: string; docNumber
 function rowOf(l: string, i: number): Row | null {
   const t = l.split(/\s{2,}/);
   const d = t.findIndex(x => DATE.test(x));
-  if (d < 0 || d > 1 || !isMoney(t[t.length - 1]) || t.length - d - 1 < 3) return null;
+  const numOnly = t.length - d - 1 === 2 && /^\d+$/.test(t[d + 1] ?? ''); // tipo de documento e fornecedor quebrados: só o número
+  if (d < 0 || d > 1 || !isMoney(t[t.length - 1]) || (t.length - d - 1 < 3 && !numOnly)) return null;
   const after = t.slice(d + 1), cents = money(after.pop()!);
+  if (numOnly) after.push('');
   const [, dd, mm, yy] = DATE.exec(t[d])!;
+  if (after.length === 2 && /^(\d+|-)$/.test(after[0]) && !/^(\d+|-)$/.test(after[1])) after.unshift(''); // tipo de documento quebrado ("Nota" acima, "Fiscal" abaixo): só número e fornecedor
   return { i, cat: d === 1 ? t[0] : '', date: `${yy}-${mm}-${dd}`, docType: after[0], docNumber: after[1], supplier: after.slice(2).join(' '), cents };
 }
 
@@ -162,7 +165,7 @@ export function parseLegacySaidas(input: string[]): Expense[] {
   for (let i = h + 1; i < lines.length; i++) {
     const r = rows.get(i);
     if (r) {
-      const missing = [!r.cat && 'cat', !r.supplier && 'supplier'].filter(Boolean) as ('cat' | 'supplier')[];
+      const missing = [!r.cat && 'cat', !r.docType && 'docType', !r.supplier && 'supplier'].filter(Boolean) as ('cat' | 'docType' | 'supplier')[]; // ordem das colunas
       if (missing.length) {
         const parts = [i - 1, i + 1].map(j => (free(j) ? lines[j].split(/\s{2,}/) : null));
         if (parts.some(p => p?.length !== missing.length)) throw new Error(`Relatório de Saídas: não consegui ler a linha de ${lines[i]}`);
@@ -170,7 +173,7 @@ export function parseLegacySaidas(input: string[]): Expense[] {
         used.add(i - 1); used.add(i + 1);
       }
       const notes: string[] = [];
-      const wrapped = (j: number) => { const n = rows.get(j); return !!n && (!n.cat || !n.supplier); };
+      const wrapped = (j: number) => { const n = rows.get(j); return !!n && (!n.cat || !n.docType || !n.supplier); };
       for (let j = used.has(i + 1) ? i + 2 : i + 1; free(j) && !wrapped(j + 1); j++) { notes.push(words(lines[j])); used.add(j); }
       group.push({ number: `L${hm[2]}-${hm[1]}-${String(++seq).padStart(3, '0')}`, date: r.date, month: r.date.slice(0, 7), category: '', legacyCategory: words(r.cat), docType: dash(r.docType), docNumber: dash(r.docNumber), supplier: dash(r.supplier), cents: r.cents, notes: notes.join(' ') });
       continue;
