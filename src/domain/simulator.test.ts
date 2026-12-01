@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { baseline, compareRuns, goalEvents, simulate } from './simulator';
+import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
+
+const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: `Conta ${code}`, level: code.split('.').length, kind, cents });
+/** Mês com Mensalidades (receita), repasse (par neutro), Energia (fixa), Alimentação (fixa excluída) e adiantamento. */
+const month = (m: string, o: { rec?: number; energia?: number; alim?: number; pass?: number; adv?: number; accounts?: number; preliminary?: boolean } = {}): MonthSummary => {
+  const { rec = 100000, energia = 30000, alim = 20000, pass = 50000, adv = 0, accounts = 300000, preliminary } = o;
+  const lines = [
+    L('1.1.1.01', 'receita', rec), L('1.1.1.01.0001', 'receita', rec),
+    L('1.1.1.02', 'receita', pass), L('1.1.1.02.0001', 'receita', pass),
+    L('2.1.1.02', 'despesa', pass), L('2.1.1.02.0001', 'despesa', pass),
+    L('2.1.1.03', 'despesa', energia + alim), L('2.1.1.03.0001', 'despesa', energia), L('2.1.1.03.0024', 'despesa', alim),
+    ...(adv ? [L('2.1.1.05', 'despesa', adv), L('2.1.1.05.0003', 'despesa', adv)] : []),
+  ];
+  const r = rec + pass, d = pass + energia + alim + adv;
+  return {
+    month: m, balancete: { month: m, openingCents: 0, lines, totalReceitasCents: r, totalDespesasCents: d, resultCents: r - d, accounts: [], totalAccountsCents: accounts, ...(preliminary && { preliminary }) },
+    receitasByCashbox: {}, despesasByCashbox: {}, receiptCount: 0, memberTotals: {}, check: { xlsxReceitasCents: 0, xlsxDespesasCents: 0, receitasMatch: true, despesasMatch: true }, importedAt: '', sourceHashes: {},
+  };
+};
+const ym = (i: number) => `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+const S = DEFAULT_HEALTH;
+const NOW = '2027-06';
+
+describe('baseline', () => {
+  it('parte do saldo do último mês fechado (prévio e mês corrente ficam fora)', () => {
+    const h = [month('2026-08', { accounts: 1000 }), month('2026-09', { accounts: 2000 }), month('2026-10', { accounts: 9999, preliminary: true }), month('2026-11', { accounts: 7777 })];
+    const b = baseline(h, S, '2026-11')!;
+    expect(b.start.month).toBe('2026-09');
+    expect(b.startCents).toBe(2000);
+    expect(b.closed.map(m => m.month)).toEqual(['2026-08', '2026-09']);
+  });
+  it('sem mês fechado → nulo', () => {
+    expect(baseline([month('2026-10', { preliminary: true })], S, NOW)).toBeNull();
+  });
+  it('média dos últimos 12 meses importados; mês não importado não conta como zero', () => {
+    // 13 meses com lacuna: o mais antigo fica fora; a lacuna não entra na média
+    const h = Array.from({ length: 14 }, (_, i) => month(ym(i), { rec: i === 0 ? 1 : 100000 + (i % 2) * 20000 })).filter(m => m.month !== ym(5));
+    const b = baseline(h, S, NOW)!;
+    expect(b.seasonal).toBe(false);
+    expect(b.used).toHaveLength(12);
+    expect(b.used).not.toContain(ym(0));
+    const rec = h.filter(m => b.used.includes(m.month)).reduce((s, m) => s + m.balancete.lines[1].cents, 0) / 12;
+    expect(b.valueAt('1.1.1.01.0001', '2027-01')).toBe(Math.round(rec));
+  });
+  it('repasses e adiantamentos ficam fora (neutros)', () => {
+    const b = baseline([month('2026-09', { adv: 5000 })], S, NOW)!;
+    expect([...b.codes.keys()].sort()).toEqual(['1.1.1.01.0001', '2.1.1.03.0001', '2.1.1.03.0024']);
+  });
+  it('com 24+ meses aplica fator sazonal por mês do ano', () => {
+    const h = Array.from({ length: 24 }, (_, i) => month(ym(i), { alim: i % 12 === 11 ? 40000 : 20000 })); // dezembro dobrado
+    const b = baseline(h, S, NOW)!;
+    expect(b.seasonal).toBe(true);
+    const dez = b.valueAt('2.1.1.03.0024', '2026-12'), jan = b.valueAt('2.1.1.03.0024', '2027-01');
+    expect(dez / jan).toBeCloseTo(2, 5);
+    expect(Number.isInteger(dez)).toBe(true);
+  });
+});
+
+describe('simulate', () => {
+  const h = Array.from({ length: 12 }, (_, i) => month(ym(i)));
+  const b = baseline(h, S, NOW)!;
+  it('mantendo como está: superávit constante soma ao saldo; saúde pelas funções existentes', () => {
+    const p = simulate(b, S, { adjustments: [], items: [] }, 12);
+    expect(p).toHaveLength(12);
+    expect(p[0]).toMatchObject({ month: '2025-01', ownReceitaCents: 100000, ownDespesaCents: 50000, surplusCents: 50000, balanceCents: 350000 });
+    expect(p[11].balanceCents).toBe(300000 + 12 * 50000);
+    // fixa = Energia (Alimentação excluída) = 30000 → reserva = saldo / 30000
+    expect(p[0].fixedAvgCents).toBe(30000);
+    expect(p[0].reserveMonths).toBeCloseTo(350000 / 30000);
+    expect(p[0].status).toBe('saudavel');
+  });
+  it('Alimentação −10% reduz a despesa só nessa categoria', () => {
+    const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03.0024', kind: 'despesa', mode: 'pct', value: -10 }], items: [] }, 12);
+    expect(p[0].ownDespesaCents).toBe(50000 - 2000);
+    expect(p[11].balanceCents).toBe(300000 + 12 * 52000);
+  });
+  it('ajuste por grupo (prefixo), em R$/mês, com período', () => {
+    const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03', kind: 'despesa', mode: 'cents', value: 10000, startMonth: '2025-03', endMonth: '2025-04' }], items: [] }, 6);
+    expect(p.map(x => x.ownDespesaCents)).toEqual([50000, 50000, 60000, 60000, 50000, 50000]);
+  });
+  it('ajuste nunca deixa a categoria negativa; categoria nova vira linha própria', () => {
+    const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03.0024', kind: 'despesa', mode: 'cents', value: -999999 }, { code: '1.1.1.03.0001', kind: 'receita', mode: 'cents', value: 7000 }], items: [] }, 1);
+    expect(p[0].ownDespesaCents).toBe(30000);
+    expect(p[0].ownReceitaCents).toBe(107000);
+  });
+  it('item pontual entra só no mês', () => {
+    const p = simulate(b, S, { adjustments: [], items: [{ month: '2025-02', kind: 'despesa', cents: 100000, description: 'Obra' }] }, 3);
+    expect(p.map(x => x.surplusCents)).toEqual([50000, -50000, 50000]);
+    expect(p[1].status).toBe('atencao'); // déficit no mês, reserva ainda ≥ 3
+  });
+  it('valores sempre em centavos inteiros', () => {
+    const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03.0001', kind: 'despesa', mode: 'pct', value: -3.3 }], items: [] }, 12);
+    for (const x of p) for (const v of [x.ownReceitaCents, x.ownDespesaCents, x.balanceCents]) expect(Number.isInteger(v)).toBe(true);
+  });
+});
+
+describe('goalEvents e compareRuns', () => {
+  const pt = (month: string, balanceCents: number, reserveMonths: number | null) => ({ month, balanceCents, reserveMonths, ownReceitaCents: 0, ownDespesaCents: 0, surplusCents: 0, fixedAvgCents: 0, status: 'atencao' as const });
+  it('meta atingida e perdida', () => {
+    expect(goalEvents(2, [pt('2025-01', 0, 2.5), pt('2025-02', 0, 3), pt('2025-03', 0, 2.9), pt('2025-04', 0, null)], 3)).toEqual([{ month: '2025-02', kind: 'reached' }, { month: '2025-03', kind: 'lost' }]);
+    expect(goalEvents(4, [pt('2025-01', 0, 3.5)], 3)).toEqual([]);
+  });
+  it('diferença contra a base por mês e no fim', () => {
+    const c = compareRuns([pt('2025-01', 100, 1), pt('2025-02', 200, 2)], [pt('2025-01', 150, 1.5), pt('2025-02', 300, 2.5)]);
+    expect(c.byMonth).toEqual([50, 100]);
+    expect(c.endCents).toBe(100);
+    expect(c.endReserve).toBeCloseTo(0.5);
+  });
+});

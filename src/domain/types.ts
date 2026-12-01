@@ -32,3 +32,9 @@ export interface PresentationSnapshot {
 export interface DuesItem { month: Month; charge: string; origin: string; installment: string; cents: Cents; paidCents: Cents; openCents: Cents; status: string }
 export interface DuesDoc { name: string; items: DuesItem[]; updatedAt: string }
 export interface DuesMonthly { month: Month; expectedCents: Cents; paidCents: Cents; openCents: Cents; membersWithOpen: number; chargedCount: number }
+
+/** Simulador (admin): ajuste por categoria do plano de contas (código ou prefixo), em % ou R$/mês, com período opcional. */
+export interface ScenarioAdjustment { code: string; kind: 'receita' | 'despesa'; mode: 'pct' | 'cents'; value: number; startMonth?: Month; endMonth?: Month }
+export interface ScenarioItem { month: Month; kind: 'receita' | 'despesa'; cents: Cents; description: string }
+/** Documento scenarios/{id}; nunca entra em snapshot. */
+export interface Scenario { id: string; name: string; adjustments: ScenarioAdjustment[]; items: ScenarioItem[]; horizon: number; updatedAt: string }
