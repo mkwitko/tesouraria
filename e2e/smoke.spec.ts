@@ -94,3 +94,29 @@ test('Real Valor antigo: conta sem conta atual bloqueia o mês; escolhida no pr�
   await expect(page.getByLabel('Conta atual para Mensalidade (Entrada)')).toHaveValue('1.1.1.01.0001');
   await expect(page.getByText(/Aparece em mar\/24/).first()).toBeVisible();
 });
+
+test('sócios: exportar a inadimplência em CSV grava o registro de auditoria antes do download', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  // a página de sócios precisa de um mês importado (o primeiro teste importa out/2026) e da planilha de Mensalidades
+  await page.goto('/importar');
+  await page.locator('input[type=file]').setInputFiles(`${OUT}/mensalidades-2026.xlsx`);
+  await page.getByRole('region', { name: 'Mensalidades' }).getByRole('button', { name: 'Importar mensalidades' }).click();
+  await expect(page.getByText('Mensalidades importadas.')).toBeVisible();
+
+  await page.goto('/socios?aba=inadimplencia');
+  await expect(page.getByRole('table', { name: 'Devedores por faixa de atraso' }).getByRole('row')).toHaveCount(5); // cabeçalho + 4 devedores
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^inadimplencia-2026-10\.csv$/);
+  await expect(page.getByText(/exportação ficou registrada/)).toBeVisible();
+
+  const r = await fetch('http://127.0.0.1:8180/v1/projects/demo-tesouraria/databases/(default)/documents/exportLog', { headers: { Authorization: 'Bearer owner' } });
+  const docs = ((await r.json()) as { documents?: { fields: Record<string, Record<string, string>> }[] }).documents ?? [];
+  expect(docs.map(d => [d.fields.kind.stringValue, d.fields.rowCount.integerValue, d.fields.byEmail.stringValue, !!d.fields.at.timestampValue])).toEqual([['inadimplencia-csv', '4', EMAIL, true]]);
+});
