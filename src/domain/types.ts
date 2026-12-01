@@ -33,12 +33,15 @@ export interface PresentationSnapshotV1 extends SnapshotBase {
   byCashbox: { name: string; color: string; receitaCents: Cents; despesaCents: Cents }[];
   topCategories: { name: string; kind: 'receita' | 'despesa'; cents: Cents }[];
 }
-/** Linha do plano de contas no snapshot v2: valor do mês, comparações, tendência (alinhada a `trendMonths`) e observação. */
-export interface SnapLine { code: string; name: string; level: number; cents: Cents; prevCents: Cents | null; yoyCents: Cents | null; trend: Cents[]; note?: string }
-/** Despesa no drill-down: só data, fornecedor (ou "Pessoa física") e valor. */
+/**
+ * Linha do plano de contas no snapshot v2: valor do mês, comparações, tendência (alinhada a `trendMonths`) e observação.
+ * null = mês não importado ou valor suprimido (receita com menos de 5 contribuintes; ver AGRUPADAS).
+ */
+export interface SnapLine { code: string; name: string; level: number; cents: Cents | null; prevCents: Cents | null; yoyCents: Cents | null; trend: (Cents | null)[]; note?: string }
+/** Despesa no drill-down: empresa com data e valor; o resto da conta somado numa linha "Pessoa física / não identificado" com date ''. */
 export interface SnapExpense { code: string; date: string; supplier: string; cents: Cents }
-export interface SnapResumo { month: Month; openingCents: Cents; receitaCents: Cents; despesaCents: Cents; resultCents: Cents; accounts: { name: string; cents: Cents }[]; totalAccountsCents: Cents }
-export interface SnapCompare { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; accountsCents: Cents }
+export interface SnapResumo { month: Month; openingCents: Cents; receitaCents: Cents; despesaCents: Cents; resultCents: Cents; accounts: { name: string; cents: Cents }[]; totalAccountsCents: Cents; preliminary?: true }
+export interface SnapCompare { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; accountsCents: Cents; preliminary?: true }
 /** v2: tabelas completas por categoria, repasses à parte, comparações, pontos de atenção. Só agregados e despesas de fornecedores. */
 export interface PresentationSnapshotV2 extends SnapshotBase {
   version: 2; preliminary: boolean; trendMonths: Month[];
