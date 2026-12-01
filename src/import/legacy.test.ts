@@ -69,6 +69,11 @@ describe('entradas antigas', () => {
     expect(r[0].items[1]).toEqual({ beneficiary: 'ANA TESTE', memberSlug: 'ana-teste', description: 'Fundo de Saúde', category: '', complement: '', cents: 800, legacyCategory: 'Fundo de Saúde' });
     expect(r[1].items.map(i => [i.legacyCategory, i.cents])).toEqual([['Contribuição Eventos/Encontros', 1050]]);
   });
+  it('sócio na linha abaixo do "Nº:" (pdf.js) é o pagador, não parte do tipo', () => {
+    const r = parseLegacyEntradas(ent.flatMap(l => (l === 'Nº: 0001/2024  ANA TESTE' ? ['Nº: 0001/2024', 'ANA TESTE'] : [l])));
+    expect(r[0]).toMatchObject({ payer: 'ANA TESTE', memberSlugs: ['ana-teste'] });
+    expect(r[0].items.map(i => i.legacyCategory)).toEqual(['Mensalidade', 'Fundo de Saúde']);
+  });
   it('bloqueia recibo que não soma e Total Geral divergente', () => {
     expect(() => parseLegacyEntradas(ent.map(l => (l === 'Mensalidade  60,00' ? 'Mensalidade  61,00' : l)))).toThrow(/Recibo 0001-2024/);
     expect(() => parseLegacyEntradas(ent.map(l => (l.startsWith('Total Geral') ? 'Total Geral:  79,00' : l)))).toThrow(/Total Geral/);

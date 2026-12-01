@@ -89,14 +89,15 @@ export function parseLegacyBalancete(input: string[]): Balancete {
 /** Relatório de Entradas: um recibo por "Nº: 0001/2024 <sócio>"; cancelados e reservados ficam de fora. */
 export function parseLegacyEntradas(input: string[]): Receipt[] {
   const out: Receipt[] = [];
-  let cur: { number: string; payer: string; items: ReceiptItem[]; pending: string } | null = null;
+  let cur: { number: string; payer: string; items: ReceiptItem[]; pending: string; needPayer: boolean } | null = null;
   let total: Cents | null = null;
   const noTotal = () => { if (cur?.items.length) throw new Error(`Recibo ${cur.number}: sem a linha "Em:" com o total do recibo`); };
   for (const l of clean(input)) {
     let m: RegExpExecArray | null;
     if ((m = /^N[º°o]\.?:?\s*(\d+)\/(\d{4})\b\s*(.*)$/i.exec(l))) {
       noTotal();
-      cur = { number: `${m[1]}-${m[2]}`, payer: words(m[3]), items: [], pending: '' }; // mesmo formato do Real Valor atual (0001-2024)
+      const payer = words(m[3]); // mesmo formato do Real Valor atual (0001-2024)
+      cur = { number: `${m[1]}-${m[2]}`, payer, items: [], pending: '', needPayer: !payer };
     } else if ((m = new RegExp(`^Total Geral:\\s*(${MONEY})$`, 'i').exec(l))) {
       noTotal(); total = money(m[1]); cur = null;
     } else if (!cur) {
@@ -109,7 +110,10 @@ export function parseLegacyEntradas(input: string[]): Receipt[] {
       if (sum !== totalCents) throw new Error(`Recibo ${cur.number}: soma dos itens (${sum}) difere do total (${totalCents})`);
       out.push({ number: cur.number, date, month: date.slice(0, 7), payer: cur.payer, totalCents, items: cur.items, memberSlugs: [...new Set(cur.items.map(i => i.memberSlug))] });
       cur = null;
+    } else if (cur.needPayer && !VALUED.test(l)) {
+      cur.payer = words(l); cur.needPayer = false; // pdf.js às vezes põe o sócio na linha abaixo do "Nº:"
     } else if ((m = VALUED.exec(l))) {
+      cur.needPayer = false;
       const name = `${cur.pending} ${words(m[1])}`.trim(); // categoria atual vem do mapeamento de contas (resolveLegacyBundle)
       cur.items.push({ beneficiary: cur.payer, memberSlug: memberSlug(cur.payer), description: name, category: '', complement: '', cents: money(m[2]), legacyCategory: name });
       cur.pending = '';
