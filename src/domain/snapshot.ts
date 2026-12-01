@@ -147,9 +147,9 @@ function monthPayers(m: MonthSummary, input: SnapshotInput): number {
  * agrupado, que só aparece com ≥ 5 contribuintes; senão o menor visível também entra (contra subtração do pai).
  * agg: 0 = nada oculto; null = agrupado suprimido.
  */
-function suppress(atoms: { code: string; cents: Cents; row: boolean }[], payers: Payers) {
+function suppress(atoms: { code: string; cents: Cents; row: boolean; forceHidden?: boolean }[], payers: Payers) {
   const size = (c: string) => payers?.get(c)?.size ?? 0;
-  const vis = new Set(atoms.filter(a => a.cents === 0 || (a.row && payers !== null && size(a.code) >= MIN_GROUP)).map(a => a.code));
+  const vis = new Set(atoms.filter(a => !a.forceHidden && (a.cents === 0 || (a.row && payers !== null && size(a.code) >= MIN_GROUP))).map(a => a.code));
   const hidden = () => atoms.filter(a => !vis.has(a.code));
   const union = () => new Set(hidden().flatMap(a => [...(payers?.get(a.code) ?? [])])).size;
   if (hidden().length && union() < MIN_GROUP) {
@@ -160,7 +160,11 @@ function suppress(atoms: { code: string; cents: Cents; row: boolean }[], payers:
   return { vis, hidden: h, shown: h.length === 0 || union() >= MIN_GROUP };
 }
 
-/** Pares de repasse; fundos com 1–4 contribuintes (entrada e saída) vão juntos para "Outros repasses (agrupados)". */
+/**
+ * Pares de repasse. Um fundo só aparece sozinho com os dois lados zerados, ou com ≥ 5 contribuintes no mês e saída ≤
+ * entrada; fora disso (1–4 contribuintes, ou saída de dinheiro de meses anteriores) vai, entrada e saída, para
+ * "Outros repasses (agrupados)".
+ */
 function repassesOf(cur: MonthSummary, input: SnapshotInput) {
   const s = input.settings, leaves = leafLines(cur.balancete.lines);
   const side = (kind: 'receita' | 'despesa', prefixes: string[]) => leaves.filter(l => l.kind === kind && l.code && starts(l.code, prefixes))
@@ -170,11 +174,12 @@ function repassesOf(cur: MonthSummary, input: SnapshotInput) {
     const a = r.find(x => x.key === k)?.l, b = d.find(x => x.key === k)?.l;
     return { code: a?.code ?? `d${k}`, name: (a ?? b)!.name, receitaCents: a?.cents ?? 0, despesaCents: b?.cents ?? 0 };
   });
-  const { vis, hidden, shown } = suppress(funds.map(f => ({ code: f.code, cents: f.receitaCents, row: true })), payersOf(cur, input));
+  const forward = (f: (typeof funds)[number]) => f.despesaCents > f.receitaCents; // repassa mais do que arrecadou no mês
+  const { vis, hidden, shown } = suppress(funds.map(f => ({ code: f.code, cents: f.receitaCents, row: true, forceHidden: forward(f) })), payersOf(cur, input));
   const out: { name: string; receitaCents: Cents | null; despesaCents: Cents | null }[] = funds.filter(f => vis.has(f.code)).map(({ name, receitaCents, despesaCents }) => ({ name, receitaCents, despesaCents }));
   const hid = funds.filter(f => hidden.some(h => h.code === f.code));
   if (hid.length) out.push({ name: REPASSES_AGRUPADOS, receitaCents: shown ? hid.reduce((t, f) => t + f.receitaCents, 0) : null, despesaCents: shown ? hid.reduce((t, f) => t + f.despesaCents, 0) : null });
-  return { out, hiddenDiff: hid.some(f => f.receitaCents !== f.despesaCents) };
+  return { out, hiddenDiff: hid.some(f => f.receitaCents > f.despesaCents), hiddenForward: hid.some(forward) };
 }
 
 /**
@@ -220,7 +225,9 @@ export function attentionPoints(input: SnapshotInput): string[] {
     const d = r.receitaCents - r.despesaCents;
     if (d !== 0) out.push(`Repasse ${r.name}: entrou ${formatBRL(r.receitaCents)} e saiu ${formatBRL(r.despesaCents)} (diferença de ${formatBRL(Math.abs(d))}).`);
   }
-  if (rep.hiddenDiff) out.push('Repasse agrupado com diferença entre entrada e saída.'); // sem valores: fundo com menos de 5 contribuintes
+  // sem valores: fundo com menos de 5 contribuintes ou repasse de dinheiro de meses anteriores
+  if (rep.hiddenForward) out.push('Repasse de meses anteriores entre os repasses agrupados.');
+  if (rep.hiddenDiff) out.push('Repasse agrupado com diferença entre entrada e saída.');
   return out;
 }
 

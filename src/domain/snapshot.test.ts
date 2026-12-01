@@ -197,6 +197,21 @@ describe('contribuições e repasses com menos de 5 contribuintes (C1, C2, M6)',
     expect(a).toContain('Repasse agrupado com diferença entre entrada e saída.');
     expect(a.join(' ')).not.toMatch(/Saúde|50,00|40,00/);
   });
+  it('repasse de meses anteriores (entrou 0, saiu R$ 50): agrupado, sem valor em lugar nenhum (I3)', () => {
+    const fwd = rl({ doa: 40000, out: 3000 }).map(l => (l.code === '1.1.1.02.0001' ? { ...l, cents: 0 } : l.code === '2.1.1.02.0001' ? { ...l, cents: 5000 } : l.code === '1.1.1.02' ? { ...l, cents: 8000 } : l.code === '2.1.1.02' ? { ...l, cents: 13000 } : l));
+    const inp = input({ months: [mk('2026-10', fwd)], receiptsByMonth: { '2026-10': recs('2026-10', { saude: [] }) }, expenses: [] });
+    const s = buildSnapshot(inp, choices);
+    expect(s.repasses).toEqual([{ name: REPASSES_AGRUPADOS, receitaCents: 8000, despesaCents: 13000 }]); // com o Fundo Regional (≥ 5)
+    const text = JSON.stringify({ r: s.repasses, a: attentionPoints(inp) });
+    expect(text).not.toMatch(/Saúde|50,00|"5000"|:5000\b/);
+    expect(attentionPoints(inp)).toContain('Repasse de meses anteriores entre os repasses agrupados.');
+  });
+  it('fundo sozinho, saindo mais do que entrou: agrupado nulo, sem valores', () => {
+    const one = [L('2.1.1.02', 'Despesas com Contribuições', 'despesa', 5000), L('2.1.1.02.0003', 'Fundo Ambiental', 'despesa', 5000), L('2.1.1.03', 'Despesas Administrativas', 'despesa', 1000), L('2.1.1.03.0001', 'Energia Elétrica', 'despesa', 1000)];
+    const inp = input({ months: [mk('2026-10', one)], receiptsByMonth: { '2026-10': recs('2026-10') }, expenses: [] });
+    expect(buildSnapshot(inp, choices).repasses).toEqual([{ name: REPASSES_AGRUPADOS, receitaCents: null, despesaCents: null }]);
+    expect(attentionPoints(inp).join(' ')).not.toMatch(/R\$|Ambiental/);
+  });
   it('repasses com ≥ 5 contribuintes aparecem por fundo', () => {
     expect(snap({ '2026-10': recs('2026-10') }).repasses).toEqual([
       { name: 'Fundo Saúde', receitaCents: 5000, despesaCents: 4000 }, { name: 'Fundo Regional', receitaCents: 8000, despesaCents: 8000 },
