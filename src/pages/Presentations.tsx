@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Archive, ArchiveRestore, Eye, EyeOff, MessageSquareText, MonitorPlay, Presentation as PresentationIcon } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, ChevronRight, Eye, EyeOff, MessageSquareText, MonitorPlay, Presentation as PresentationIcon } from 'lucide-react';
 import { addMonths, dateBR, monthLong } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, EmptyState, Loading, MonthSelect, PageHeader, Tag, btnGhost, btnPrimary, field } from '../components/ui';
@@ -170,8 +170,8 @@ function Generated({ snaps }: { snaps: PresentationSnapshot[] }) {
           <li key={m}>
             <ul><SnapRow s={latest} latest={!archived[latest.id!]} archived={archived[latest.id!]} toggle={archived[latest.id!] ? () => toggle(latest.id!) : undefined} /></ul>
             {older.length > 0 && (
-              <details className="pb-3">
-                <summary className="cursor-pointer text-muted">Versões anteriores de {monthLong(m)} ({older.length})</summary>
+              <details className="group pb-3">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-muted [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" />Versões anteriores de {monthLong(m)} ({older.length})</summary>
                 <ul className="divide-y divide-line pl-4">{older.map(s => <SnapRow key={s.id} s={s} archived={archived[s.id!]} toggle={() => toggle(s.id!)} />)}</ul>
               </details>
             )}

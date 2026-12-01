@@ -47,7 +47,7 @@ export function Big({ label, cents, tone, field }: { label: string; cents: numbe
   return (
     <div className={`rounded-3xl p-6 lg:p-9 ${field ? 'bg-[linear-gradient(160deg,var(--color-accent),var(--color-accent-strong))] text-white' : 'border-2 border-line bg-canvas'}`}>
       <p className={`text-[clamp(1.1rem,1.6vw,2rem)] font-semibold ${field ? 'text-white' : 'text-ink-soft'}`}>{label}</p>
-      <p className="mt-2 whitespace-nowrap text-[clamp(2rem,4vw,5rem)] font-bold leading-none tracking-tight tabular-nums" style={{ color: field ? C.white : tone ?? C.text }} aria-label={brl(cents).replace('R$', 'reais')}>{brl(cents)}</p>
+      <p className="mt-2 whitespace-nowrap text-[clamp(2rem,4vw,5rem)] font-bold leading-none tracking-tight tabular-nums" style={{ color: field ? C.white : tone ?? C.text }} aria-label={brl(cents).replace('R$', 'reais')}>{brl(cents).replace('-', '−')}</p>
     </div>
   );
 }
