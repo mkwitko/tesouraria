@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 're
 import { Link, useSearchParams } from 'react-router-dom';
 import { addMonths, dateBR, monthLong, monthShort } from '../components/format';
 import { Money } from '../components/Money';
-import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, CalendarRange, Check, ChevronLeft, ChevronRight, CircleDashed, Clock3, FileSpreadsheet, FileText, FileX2, Landmark, UploadCloud, XCircle, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, CheckCircle2, AlertTriangle, CalendarRange, Check, ChevronLeft, ChevronRight, CircleDashed, Clock3, FileSpreadsheet, FileText, FileX2, Landmark, UploadCloud, XCircle, type LucideIcon } from 'lucide-react';
 import { Alert, EmptyState, IconTile, PageHeader, Summary, Table, Tag, btnGhost, btnPrimary, field } from '../components/ui';
 import { filesEnabled, uploadFile } from '../data/files';
-import { listAliases, listDocuments, listDuesMonthly, listMembers, listMonths, loadMonthEntries, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
+import { addAccountNames, listAccountMap, listAliases, listDocuments, listDuesMonthly, listMembers, listMonths, loadMonthEntries, saveDues, saveMonthBundle, seedDefaults } from '../data/repo';
+import { accountKey, chartOf, defaultCode, legacyNames, resolveLegacy, type AccountMap } from '../domain/accounts';
 import type { DuesImport } from '../domain/dues';
 import type { Expense, Month, MonthOverride, MonthSummary, Receipt } from '../domain/types';
 import { formatBRL } from '../domain/money';
-import { completeBundle, detectMonth, groupFilesByMonth, importBlockers, lostPayments, type MonthBundle, type ParsedFile } from '../import/bundle';
+import { completeBundle, detectMonth, groupFilesByMonth, importBlockers, LEGACY_UNMAPPED, lostPayments, type MonthBundle, type ParsedFile } from '../import/bundle';
 import { bundleChecklist, DOCS, guessKind, splitErrors, STATE_TEXT, type DocKey, type ReadError } from '../import/checklist';
 import { cardMismatch, confirmations, fileCards, readableLoadError, readableWarning, isMonth, missingLine, monthRange, monthStatus, MONTH_STATUS_TEXT, nextToFill, readableError, type FileCard, type MonthStatus, type Rejection, type StoredDoc } from '../import/coverage';
 import { mimeOf, parseFile, sniffFile } from '../import/parseFile';
@@ -26,6 +27,19 @@ const STATUS_LOOK: Record<MonthStatus, [LucideIcon, string, string]> = { // íco
   vazio: [CircleDashed, 'bg-canvas hover:bg-line', 'text-ink'],
 };
 const PILL_LOOK: Record<MonthStatus, string> = { completo: 'bg-ok-soft', obrigatorios: 'bg-white border border-line', parcial: 'bg-warn-soft', previo: 'bg-warn-soft', vazio: 'bg-white border border-line-strong' };
+/** Nomes do Real Valor antigo sem conta atual: bloqueiam o mês até o mapeamento em Configurações (nova aba, sem perder os arquivos). */
+function LegacyPending({ names }: { names: { key: string; name: string; kind: 'receita' | 'despesa' }[] }) {
+  if (!names.length) return <p role="status" className="text-muted">Conferindo as contas do Real Valor antigo…</p>;
+  return (
+    <div className="rounded-xl bg-bad-soft px-3.5 py-3 text-ink">
+      <p className="font-semibold text-bad">{names.length === 1 ? '1 conta do Real Valor antigo não tem conta atual' : `${names.length} contas do Real Valor antigo não têm conta atual`}</p>
+      <p className="mt-1 text-ink-soft">Os PDFs antigos trazem só o nome da conta; sem o código atual, a saúde financeira do mês sairia errada.</p>
+      <ul className="mt-1.5 flex flex-wrap gap-1.5">{names.map(n => <li key={n.key}><Tag>{n.name} · {n.kind === 'receita' ? 'entrada' : 'saída'}</Tag></li>)}</ul>
+      <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1"><a href="/configuracoes#contas-legado" target="_blank" rel="noopener" className={`${btnGhost} min-h-9 px-3 py-1.5`}>Escolher as contas em Configurações<ExternalLink aria-hidden className="size-4" /></a><span className="text-ink-soft">Abre em outra aba; ao voltar, a importação confere de novo.</span></p>
+    </div>
+  );
+}
+
 const monthName = (m: Month) => { const n = monthLong(m).split(' de ')[0]; return n[0].toUpperCase() + n.slice(1); };
 
 function StatusText({ status, className = '' }: { status: MonthStatus; className?: string }) {
@@ -116,8 +130,22 @@ export default function Import() {
   const duesFiles = files.filter(f => f.kind === 'mensalidades');
   useEffect(() => { if (duesFiles.length && !knownMembers) Promise.all([listMembers(), listAliases()]).then(([m, al]) => setKnownMembers(new Set([...m.map(x => x.slug), ...Object.keys(al)]))).catch(() => setKnownMembers(new Set())); }, [duesFiles.length, knownMembers]);
 
-  const bundles = useMemo(() => [...groupFilesByMonth(files.map(f => (override[f.sha256] ? { ...f, month: override[f.sha256] } : f))).values()].sort((a, b) => a.month.localeCompare(b.month)), [files, override]);
+  const rawBundles = useMemo(() => [...groupFilesByMonth(files.map(f => (override[f.sha256] ? { ...f, month: override[f.sha256] } : f))).values()].sort((a, b) => a.month.localeCompare(b.month)), [files, override]);
   const [stored, setStored] = useState<Map<Month, MonthSummary> | null>(null); // meses gravados
+  // Real Valor antigo: o balancete traz só nomes de conta; o código vem de accountMap (relido ao voltar para a aba)
+  const [acctMap, setAcctMap] = useState<AccountMap | null>(null);
+  const loadMap = () => listAccountMap().then(setAcctMap).catch(() => setAcctMap(m => m ?? {}));
+  useEffect(() => { void loadMap(); window.addEventListener('focus', loadMap); return () => window.removeEventListener('focus', loadMap); }, []);
+  const chart = useMemo(() => chartOf([...(stored?.values() ?? [])].flatMap(m => m.balancete.lines)), [stored]);
+  const resolved = useMemo(() => rawBundles.map(b => (b.balancete && acctMap ? { b, ...resolveLegacy(b.balancete, acctMap, chart) } : { b, balancete: b.balancete, unmapped: [] })), [rawBundles, acctMap, chart]);
+  const bundles = useMemo(() => resolved.map(r => (r.balancete === r.b.balancete ? r.b : { ...r.b, balancete: r.balancete })), [resolved]);
+  const pendingOf = (m: Month) => resolved.find(r => r.b.month === m)?.unmapped ?? [];
+  // nomes antigos vistos pela primeira vez entram no mapeamento: com o código do nome idêntico ou pendentes
+  useEffect(() => {
+    if (!acctMap) return;
+    const fresh = [...new Map(rawBundles.flatMap(b => legacyNames(b.balancete)).filter(n => !acctMap[n.key]).map(n => [n.key, n])).values()];
+    if (fresh.length) void addAccountNames(fresh.map(n => ({ ...n, key: accountKey(n.kind, n.name), code: defaultCode(n.kind, n.name, chart) }))).then(loadMap, () => {});
+  }, [rawBundles, acctMap, chart]);
   const [docs, setDocs] = useState<Record<string, StoredDoc>>({});
   const [loadErr, setLoadErr] = useState('');
   // enquanto o gravado não carrega (ou se falhar) nada é importado: sem ele não há como pedir confirmação de substituição
@@ -350,7 +378,7 @@ export default function Import() {
                 {stored === null ? <p className="text-muted">Verificando o que já está gravado neste mês…</p>
                   : !b && cards.some(c => c.state === 'erro') ? <p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Há um arquivo com erro neste mês: remova-o ou escolha outro no cartão.</p>
                   : !b ? <p className="text-muted">{cur ? 'Escolha um ou mais arquivos para atualizar este mês; cada um pode entrar sozinho.' : 'Escolha Balancete, Receitas e Despesas para gravar o mês.'}</p>
-                  : block.length ? <p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Ainda não dá para importar: {block.join('; ')}.</p>
+                  : block.length ? <><p className="flex items-start gap-1.5 text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Ainda não dá para importar: {block.join('; ')}.</p>{block.includes(LEGACY_UNMAPPED) && <LegacyPending names={pendingOf(sel)} />}</>
                   : <>
                     <p className="flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">{check('Receitas', sumR, bal?.totalReceitasCents)}{check('Despesas', sumD, bal?.totalDespesasCents)}{b.balancete?.preliminary && <span>Balancete prévio: o final substitui depois.</span>}{partial && !b.receipts && !b.expenses && !b.balancete && <span>Receitas, despesas e balancete continuam os gravados.</span>}</p>
                     {conf.length > 0 && (
@@ -388,7 +416,7 @@ export default function Import() {
         <div onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop} className={`rounded-[var(--radius-card)] border-2 border-dashed px-6 py-10 text-center transition-colors ${dragging ? 'border-accent bg-accent-soft' : 'border-line-strong bg-white hover:border-accent'}`}>
           <span aria-hidden className={`mx-auto mb-3 grid size-12 place-items-center rounded-2xl border transition-colors ${dragging ? 'border-accent bg-white text-accent' : 'border-line bg-accent-soft text-accent'}`}><UploadCloud className="size-6" strokeWidth={1.75} /></span>
           <p className="font-semibold">{dragging ? 'Solte para ler os arquivos' : 'Arraste arquivos de um ou vários meses para cá'}</p>
-          <p className="mx-auto mb-4 mt-1 max-w-[60ch] text-sm text-muted">Balancete (PDF ou XLSX), Receitas, Despesas e Forma de pagamento (XLSX), extrato (OFX), Mensalidades (XLSX) e anexos. Cada arquivo vai para o mês dele.</p>
+          <p className="mx-auto mb-4 mt-1 max-w-[60ch] text-sm text-muted">Balancete (PDF ou XLSX), Receitas, Despesas e Forma de pagamento (XLSX, ou os PDFs do Real Valor antigo), extrato (OFX), Mensalidades (XLSX) e anexos. Cada arquivo vai para o mês dele.</p>
           <label className={`${loadErr ? btnGhost : btnPrimary} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
             Escolher arquivos
             {bulkInput}
@@ -428,7 +456,7 @@ export default function Import() {
             {tableBundles.map(b => {
               const xr = b.receipts?.reduce((s, r) => s + r.items.reduce((t, i) => t + i.cents, 0), 0), xd = b.expenses?.reduce((s, e) => s + e.cents, 0);
               const r = results[b.month];
-              const blocks = [...importBlockers(b, 0, finals, saved).filter(x => /prévio/.test(x)), ...(needsConfirm(b) ? ['o mês já está gravado; abra-o para confirmar a substituição'] : [])];
+              const blocks = [...importBlockers(b, 0, finals, saved).filter(x => /prévio/.test(x) || x === LEGACY_UNMAPPED), ...(needsConfirm(b) ? ['o mês já está gravado; abra-o para confirmar a substituição'] : [])];
               const errs = errors.filter(e => e.month === b.month);
               const cmp = (x: number | undefined, bal: number | undefined) => x === undefined ? <span className="text-muted">—</span> : (
                 <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5 sm:justify-start"><Money cents={x} /><span className="text-muted">/</span>{bal === undefined ? '—' : <Money cents={bal} />}{bal !== undefined && (x === bal ? <CheckCircle2 role="img" aria-label="confere" className="size-4 text-ok" /> : <AlertTriangle role="img" aria-label="não confere" className="size-4 text-warn" />)}</span>
@@ -464,6 +492,7 @@ export default function Import() {
                   <td className="m-stack w-[20%]">
                     <div className="space-y-1.5 text-left">
                       {blocks.map(x => <p key={x} role="alert" className="flex items-start gap-1.5 font-semibold text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />Bloqueado: {x}.</p>)}
+                      {blocks.includes(LEGACY_UNMAPPED) && <LegacyPending names={pendingOf(b.month)} />}
                       {errs.length > 0 && <p className="flex items-start gap-1.5 font-semibold text-bad"><XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />{plural(errs.length, 'arquivo', 'arquivos')} com erro de leitura</p>}
                       {probs(b).length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-bad">{probs(b).map(p => <li key={p}>{p}</li>)}</ul>}
                       {!blocks.length && !errs.length && !probs(b).length && <Tag dot tone="ok">Nenhum problema</Tag>}

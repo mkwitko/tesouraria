@@ -1,8 +1,10 @@
-// Uso: pnpm tsx scripts/check-real.ts <pasta|arquivo>...  (imprime contagens e totais; só nomes do plano de contas em topCategories)
+// Uso: pnpm tsx scripts/check-real.ts <pasta|arquivo>...  (imprime contagens e totais; só nomes do plano de contas em topCategories e nas contas pendentes)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import type { DuesImport } from '../src/domain/dues';
-import type { Balancete } from '../src/domain/types';
+import type { Balancete, Expense, Receipt } from '../src/domain/types';
+import { chartOf, resolveLegacy } from '../src/domain/accounts';
+import { legacyKind } from '../src/import/legacy';
 import { parseFile } from '../src/import/parseFile';
 import type { Pagamentos } from '../src/import/pagamentos';
 import { leafLines } from '../src/domain/health';
@@ -16,6 +18,8 @@ import { parseDespesasSheet, parseReceitasSheet, readWorkbook } from '../src/imp
 const ab = (p: string) => { const b = readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 const files = process.argv.slice(2).flatMap(a => (statSync(a).isDirectory() ? readdirSync(a).map(f => join(a, f)) : [a]));
 let otherPdfs = 0, n = 0;
+// Real Valor antigo: conferência cruzada entre os PDFs do mesmo mês
+const legacy: { balancete?: Balancete; receipts?: Receipt[]; expenses?: Expense[]; pagamentos?: Pagamentos } = {};
 
 for (const f of files) {
   const ext = extname(f).toLowerCase();
@@ -59,6 +63,15 @@ for (const f of files) {
       console.log(`OFX: ${o.txs.length} transações, ${o.start}..${o.end}, créditos ${formatBRL(o.txs.filter(t => t.cents > 0).reduce((s, t) => s + t.cents, 0))}, débitos ${formatBRL(o.txs.filter(t => t.cents < 0).reduce((s, t) => s + t.cents, 0))}`);
     } else if (ext === '.pdf') {
       const lines = await pdfToLines(ab(f));
+      const lk = legacyKind(lines);
+      if (lk) {
+        const pf = await parseFile(new File([ab(f)], basename(f)));
+        if (lk === 'balancete') { const b = legacy.balancete = pf.data as Balancete; console.log(`PDF antigo balancete ${b.month}: ${b.lines.length} linhas, entradas ${formatBRL(b.totalReceitasCents)}, saídas ${formatBRL(b.totalDespesasCents)}, saldo total ${formatBRL(b.totalAccountsCents)} [${b.accounts.map(a => `${a.name} ${formatBRL(a.cents)}`).join(', ')}]`); }
+        if (lk === 'receitas') { const r = legacy.receipts = pf.data as Receipt[]; console.log(`PDF antigo entradas: ${r.length} recibos, ${r.reduce((s, x) => s + x.items.length, 0)} itens, total ${formatBRL(r.reduce((s, x) => s + x.totalCents, 0))}`); }
+        if (lk === 'despesas') { const d = legacy.expenses = pf.data as Expense[]; console.log(`PDF antigo saídas: ${d.length} despesas, total ${formatBRL(d.reduce((s, x) => s + x.cents, 0))}`); }
+        if (lk === 'pagamentos') { const p = legacy.pagamentos = pf.data as Pagamentos; const by: Record<string, number> = {}; for (const r of p.receitas) by[r.method] = (by[r.method] ?? 0) + r.cents; console.log(`PDF antigo entrada por forma de pagamento ${p.month}: ${p.receitas.length} linhas, ${Object.keys(by).length} formas (${Object.entries(by).map(([k, v]) => `${k} ${formatBRL(v)}`).join(', ')}), total ${formatBRL(p.receitas.reduce((s, r) => s + r.cents, 0))}`); }
+        continue;
+      }
       if (lines.some(l => /^BALANCETE/i.test(l.trim()))) {
         const b = parseBalanceteText(lines);
         console.log(`Balancete ${b.month}: ${b.lines.length} linhas, receitas ${formatBRL(b.totalReceitasCents)}, despesas ${formatBRL(b.totalDespesasCents)}, resultado ${formatBRL(b.resultCents)}, ${b.accounts.length} contas, total contas ${formatBRL(b.totalAccountsCents)}`);
@@ -70,4 +83,11 @@ for (const f of files) {
     console.log(`ERRO em arquivo #${n} (${ext}): ${(e as Error).message.slice(0, 200)}`);
   }
 }
+const { balancete: lb, receipts: lr, expenses: le, pagamentos: lp } = legacy;
+const ok = (a: number, b: number) => `${formatBRL(a)} vs balancete ${formatBRL(b)} ${a === b ? 'OK' : 'DIVERGE'}`;
+if (lb && lr) console.log(`Antigo: entradas (recibos) ${ok(lr.reduce((s, r) => s + r.totalCents, 0), lb.totalReceitasCents)}`);
+if (lb && le) console.log(`Antigo: saídas (despesas) ${ok(le.reduce((s, e) => s + e.cents, 0), lb.totalDespesasCents)}`);
+if (lb && lp) console.log(`Antigo: forma de pagamento ${ok(lp.receitas.reduce((s, r) => s + r.cents, 0), lb.totalReceitasCents)}`);
+if (lr && lp) { const nums = new Set(lr.map(r => r.number)), miss = lp.receitas.filter(r => !nums.has(r.number)).length; console.log(`Antigo: recibos da forma de pagamento sem recibo nas Entradas: ${miss}; recibos das Entradas sem forma: ${lr.filter(r => !lp.receitas.some(p => p.number === r.number)).length}`); }
+if (lb) { const u = resolveLegacy(lb, {}, chartOf()).unmapped; console.log(`Antigo: contas sem conta atual (nome idêntico) ${u.length}: ${u.map(x => `${x.kind === 'receita' ? 'E' : 'S'}:${x.name}`).join(' | ')}`); }
 console.log(`Outros PDFs (anexos): ${otherPdfs}; arquivos lidos: ${n}`);

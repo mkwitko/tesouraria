@@ -1,9 +1,11 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Check, HeartPulse, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Check, HeartPulse, ListTree, X } from 'lucide-react';
 import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Loading, PageHeader, btnPrimary, field } from '../components/ui';
-import { getHealthSettings, listMonths, saveHealthSettings } from '../data/repo';
+import { Alert, Card, EmptyState, Loading, PageHeader, Tag, btnPrimary, field } from '../components/ui';
+import { getHealthSettings, listAccountMap, listMonths, saveAccountMap, saveHealthSettings } from '../data/repo';
+import { chartOf, leafAccounts, type AccountMap } from '../domain/accounts';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
 
@@ -90,12 +92,58 @@ function Form({ initial, month }: { initial: HealthSettings; month?: MonthSummar
   );
 }
 
+const KIND_TEXT = { receita: 'Entrada', despesa: 'Saída' } as const;
+
+/** Nomes de conta do Real Valor antigo (sem código) e a conta atual de cada um; pendentes primeiro. */
+function LegacyAccounts({ initial, months }: { initial: AccountMap; months: MonthSummary[] }) {
+  const [map, setMap] = useState(initial);
+  const [msg, setMsg] = useState<Record<string, { ok: boolean; t: string }>>({});
+  const chart = chartOf(months.flatMap(m => m.balancete.lines));
+  const rows = Object.entries(map).sort(([, a], [, b]) => Number(!!a.code) - Number(!!b.code) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pt-BR'));
+  const pending = rows.filter(([, e]) => !e.code).length;
+  async function choose(key: string, code: string) {
+    const next = { ...map[key], code };
+    setMsg(m => ({ ...m, [key]: { ok: true, t: 'Salvando…' } }));
+    try { await saveAccountMap(key, next); setMap(m => ({ ...m, [key]: next })); setMsg(m => ({ ...m, [key]: { ok: true, t: 'Salvo' } })); }
+    catch (e) { setMsg(m => ({ ...m, [key]: { ok: false, t: `Não salvou: ${(e as Error).message.slice(0, 80)}` } })); }
+  }
+  return (
+    <section id="contas-legado" className="mt-6 scroll-mt-6">
+      <Card icon={ListTree} title="Contas do Real Valor antigo" note={<>Os relatórios em PDF do Real Valor antigo trazem só o nome da conta. Escolha a conta atual de cada nome: o código vale para as regras de saúde. Nome idêntico ao plano atual já vem escolhido; os outros ficam pendentes e bloqueiam a importação do mês. Meses já gravados não mudam: importe-os de novo para aplicar uma troca.</>}>
+        {rows.length === 0 ? (
+          <EmptyState compact icon={ListTree} title="Nenhum nome do Real Valor antigo ainda">Os nomes aparecem aqui quando um balancete antigo (PDF) é carregado em Importar.</EmptyState>
+        ) : (
+          <>
+            <p role="status" className="mb-3 text-sm">{pending ? <span className="font-medium text-warn">{pending} {pending === 1 ? 'nome pendente' : 'nomes pendentes'}</span> : <span className="inline-flex items-center gap-1 font-medium text-ok"><Check aria-hidden className="size-4" />Todos os nomes têm conta atual</span>}<span className="text-muted"> · {rows.length} no total</span></p>
+            <ul className="divide-y divide-line rounded-xl border border-line">
+              {rows.map(([key, e]) => (
+                <li key={key} className="grid gap-2 px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:gap-4">
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2"><span className="break-words font-medium">{e.name}</span><Tag>{KIND_TEXT[e.kind]}</Tag>{!e.code && <Tag tone="warn" dot>Pendente</Tag>}</p>
+                    {msg[key] && <p role="status" className={`mt-0.5 text-xs ${msg[key].ok ? 'text-muted' : 'font-medium text-bad'}`}>{msg[key].t}</p>}
+                  </div>
+                  <select aria-label={`Conta atual para ${e.name} (${KIND_TEXT[e.kind]})`} className={`${field} w-full min-w-0 ${e.code ? '' : 'border-warn'}`} value={e.code} onChange={x => void choose(key, x.target.value)}>
+                    <option value="" disabled>Escolha a conta atual…</option>
+                    {leafAccounts(chart, e.kind).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Card>
+    </section>
+  );
+}
+
 export default function Settings() {
-  const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[])]));
+  const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[]), listAccountMap()]));
+  const { hash } = useLocation();
+  useEffect(() => { if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [data, hash]);
   return (
     <>
       <PageHeader title="Configurações" sub="Regras que classificam o balancete do Real Valor para o painel. Os valores do Real Valor não mudam." />
-      {data ? <Form initial={data[0]} month={data[1].at(-1)} /> : <Loading loading={loading} error={error} />}
+      {data ? <><Form initial={data[0]} month={data[1].at(-1)} /><LegacyAccounts initial={data[2]} months={data[1]} /></> : <Loading loading={loading} error={error} />}
     </>
   );
 }
