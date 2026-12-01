@@ -61,3 +61,29 @@ test('importar: cartão do mês recusa arquivo de outro tipo e aceita o certo', 
   await page.getByRole('button', { name: 'Mês anterior' }).click();
   await expect(page).toHaveURL(/month=2026-09/);
 });
+
+test('Real Valor antigo: conta sem conta atual bloqueia o mês; depois de escolhida em Configurações, importa', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  const files = ['balancete', 'entradas', 'saidas'].map(k => `${OUT}/legado-${k}-2024-03.pdf`);
+  await page.goto('/importar');
+  await page.locator('input[type=file]').setInputFiles(files);
+  await expect(page.getByText('1 conta do Real Valor antigo não tem conta atual')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Importar mar/24' })).toBeDisabled();
+
+  await page.goto('/configuracoes#contas-legado');
+  const sel = page.getByLabel('Conta atual para Mensalidade (Entrada)');
+  await expect(sel).toHaveValue('');
+  await expect(page.getByLabel('Conta atual para Fundo de Saúde (Saída)')).toHaveValue('2.1.1.02.0002'); // nome idêntico ao plano atual
+  await sel.selectOption('1.1.1.01.0001');
+  await expect(page.getByText('Salvo', { exact: true })).toBeVisible();
+
+  await page.goto('/importar');
+  await page.locator('input[type=file]').setInputFiles(files);
+  await page.getByRole('button', { name: 'Importar 1 mês' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Importado\./ })).toBeVisible();
+});

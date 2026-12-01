@@ -26,6 +26,25 @@ const BALANCETE = [
   'TOTAL  R$ 1.230,00',
 ];
 
+// Real Valor antigo (PDFs de mar/2024, nomes fictícios): "Mensalidade" não existe no plano atual e fica pendente.
+const H = ['01/04/2024, 10:00', 'Real Valor - Sistema Financeiro UDV'];
+const LEGACY = {
+  'legado-balancete-2024-03.pdf': [H, ['BALANCETE (PRÉVIO) DE VERIFICAÇÃO - MÊS:', 'mar/2024'], ['SALDO ANTERIOR', 'VALOR'], ['Saldo em caixa', '100,00'], ['Saldo em banco', '900,00'], ['Saldo Total Anterior', '1.000,00'],
+    ['ENTRADAS', 'VALOR'], ['Mensalidade', '100,00'], ['Fundo de Saúde', '20,00'], ['Total Entradas', '120,00'], ['SAÍDAS', 'VALOR'], ['Fundo de Saúde', '20,00'], ['Total Saídas', '20,00'],
+    ['Entradas do Mês - Saídas do Mês', '100,00'], ['SALDO CAIXA (valor em mãos)', '200,00'], ['SALDO BANCO', '900,00'], ['Saldo Total em:', 'mar/2024', '1.100,00']],
+  'legado-entradas-2024-03.pdf': [H, ['Receitas - mes:', '03/2024'], ['Recibo', 'Tipo de Entrada', 'Valor'], ['Nº: 0001/2024', 'SÓCIO TESTE'], ['Mensalidade', '100,00'], ['Fundo de Saúde', '20,00'],
+    ['Em: 05/03/2024', 'Total do Recibo:', '120,00'], ['Total Geral:', '120,00']],
+  'legado-saidas-2024-03.pdf': [H, ['Despesas - mes:', '03/2024'], ['Tipo de Despesa', 'Data', 'Número', 'Fornecedor', 'Valor'],
+    ['Fundo de Saúde', '10/03/2024', 'Boleto', '-', 'Diretoria Teste', '20,00'], ['Total do Grupo:', '20,00'], ['Total Geral:', '20,00']],
+};
+async function pdfOf(rows: string[][]) {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const page = pdf.addPage([842, 595]);
+  rows.forEach((r, i) => r.forEach((t, j) => page.drawText(t, { x: 30 + j * 150, y: 560 - i * 20, size: 9, font })));
+  return pdf.save();
+}
+
 const book = (name: string, rows: unknown[][]) => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
@@ -73,6 +92,8 @@ export default async function globalSetup() {
   const page = pdf.addPage([595, 842]);
   BALANCETE.forEach((l, i) => page.drawText(l, { x: 40, y: 800 - i * 20, size: 10, font }));
   writeFileSync(`${OUT}/balancete-2026-10.pdf`, await pdf.save());
+
+  for (const [name, rows] of Object.entries(LEGACY)) writeFileSync(`${OUT}/${name}`, await pdfOf(rows));
 
   // admin verificado via REST do emulador (a Auth API pública não verifica e-mail)
   const u = await post('/accounts:signUp?key=demo', { email: EMAIL, password: PASSWORD, returnSecureToken: true });
