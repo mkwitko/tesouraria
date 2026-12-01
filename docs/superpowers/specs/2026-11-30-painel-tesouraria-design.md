@@ -42,6 +42,12 @@ Formato do XLSX de Receitas: linha de cabeçalho do recibo tem data, número, pa
 
 Observação importante: "Mensalidade" no recibo é repartida pelo Real Valor entre Custo Operacional e fundos no balancete. Por isso a classificação contábil oficial vem do balancete; o detalhe por sócio vem do XLSX. Validação na importação: soma dos recibos = total de receitas do balancete; soma das despesas = total de despesas do balancete. Divergência gera aviso, não bloqueio.
 
+### Real Valor antigo (jan/2024 a meados de 2026)
+
+Meses anteriores à troca do Real Valor só existem em PDF do sistema antigo, lidos no navegador (pdf.js) e detectados pelo conteúdo: Balancete de verificação (saldo anterior caixa/banco, entradas e saídas por nome de conta, saldo caixa e banco), Relatório de Entradas (recibos `Nº: 0001/2024` → `0001-2024`; cancelados e reservados ignorados), Relatório de Saídas (agrupado por tipo; sem número, id `L<AAAA-MM>-<ordem>`) e Entrada por forma de pagamento (só receitas; preenche o espaço Forma de pagamento). Cada leitor confere seus totais e bloqueia divergência.
+
+O balancete antigo não tem códigos. `accountMap/{tipo}-{nome normalizado}` = `{ name, kind, code }` dá o código atual; o padrão é o nome idêntico (após normalização, do mesmo tipo) no plano de contas atual (`DEFAULT_CHART` em `src/domain/accounts.ts`, mais os códigos dos meses gravados). Nome sem correspondência exata fica pendente (nunca por semelhança) e bloqueia o mês até ser escolhido em Configurações → Contas do Real Valor antigo. Com tudo mapeado, o balancete vira linhas analíticas e sintéticas de nível 4, e as regras de saúde valem sem mudança. O id inclui o tipo porque o mesmo nome existe em entradas e saídas.
+
 ## Abordagens consideradas
 
 - **A (escolhida): leitura no navegador.** XLSX via SheetJS, balancete PDF via pdf.js, OFX por parser simples. Sem servidor de aplicação. Risco: mudança de layout do PDF do balancete exige ajuste do parser.
