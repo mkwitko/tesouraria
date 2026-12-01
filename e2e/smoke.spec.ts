@@ -137,3 +137,33 @@ test('sócios: exportar a inadimplência em CSV grava o registro de auditoria an
   const docs = ((await r.json()) as { documents?: { fields: Record<string, Record<string, string>> }[] }).documents ?? [];
   expect(docs.map(d => [d.fields.kind.stringValue, d.fields.rowCount.integerValue, d.fields.byEmail.stringValue, !!d.fields.at.timestampValue])).toEqual([['inadimplencia-csv', '3', EMAIL, true]]);
 });
+
+test('simulador: cenário "Alimentação −10%" salvo mostra a diferença contra a base', async ({ page }) => {
+  // mês fechado próprio com Alimentação (dados sintéticos); os demais meses vêm dos testes anteriores
+  const M = '2026-09', L = (code: string, name: string, kind: string, cents: number) => ({ code, name, level: code.split('.').length, kind, cents });
+  await put(`months/${M}`, {
+    month: M, balancete: { month: M, openingCents: 500000, lines: [L('1.1.1.01', 'Receitas de Associados', 'receita', 900000), L('1.1.1.01.0001', 'Mensalidades', 'receita', 900000), L('2.1.1.03', 'Despesas Administrativas', 'despesa', 700000), L('2.1.1.03.0001', 'Energia Elétrica', 'despesa', 100000), L('2.1.1.03.0024', 'Alimentação', 'despesa', 600000)], totalReceitasCents: 900000, totalDespesasCents: 700000, resultCents: 200000, accounts: [{ name: 'Conta Teste', cents: 700000 }], totalAccountsCents: 700000 },
+    receitasByCashbox: {}, despesasByCashbox: {}, receiptCount: 0, memberTotals: {},
+    check: { xlsxReceitasCents: 900000, xlsxDespesasCents: 700000, receitasMatch: true, despesasMatch: true }, importedAt: '2026-10-01T12:00:00Z', sourceHashes: {},
+  });
+
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  await page.goto('/simulador');
+  await expect(page.getByRole('list', { name: 'Respostas' })).toContainText('Mantendo como está');
+  await page.getByRole('button', { name: 'Novo cenário' }).click();
+  await page.getByLabel('Nome').fill('Alimentação −10%');
+  await page.getByRole('button', { name: 'Adicionar ajuste' }).click();
+  await page.getByLabel('Categoria').selectOption('2.1.1.03.0024');
+  await page.getByLabel('Variação (%)').fill('-10');
+  await page.getByRole('button', { name: 'Salvar cenário' }).click();
+
+  const answer = page.getByRole('list', { name: 'Respostas' }).getByRole('listitem').filter({ hasText: 'Com Alimentação −10%' });
+  await expect(answer).toContainText(/\+R\$ [\d.]+,\d{2} no período/);
+  await expect(answer).not.toContainText('+R$ 0,00');
+  await expect(page.getByRole('button', { name: 'Editar Alimentação −10%' })).toBeVisible();
+});

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CheckCircle2, ClipboardList, SlidersHorizontal, Target, TrendingUp } from 'lucide-react';
+import { CheckCircle2, ClipboardList, FlaskConical, SlidersHorizontal, Target, TrendingUp } from 'lucide-react';
 import { dateBR, monthLong, monthShort, niceTicks, num, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, BRLTooltip, CHART, Card, Empty, Loading, PageHeader, Table, btnGhost, btnPrimary, field, pill } from '../components/ui';
@@ -50,7 +50,7 @@ export default function Projection() {
 
   return (
     <>
-      <PageHeader title="Projeção" sub={pts.length ? `Saldo em contas de ${monthShort(pts[0].month)} a ${monthShort(pts[pts.length - 1].month)}, partindo do saldo de ${monthLong(last.month)} (${formatBRL(start)}).` : `Sem projeção a partir de ${monthLong(last.month)}.`} />
+      <PageHeader title="Projeção" actions={<Link to="/simulador" className={btnGhost}><FlaskConical aria-hidden className="size-4" />Simular por categoria</Link>} sub={pts.length ? `Saldo em contas de ${monthShort(pts[0].month)} a ${monthShort(pts[pts.length - 1].month)}, partindo do saldo de ${monthLong(last.month)} (${formatBRL(start)}).` : `Sem projeção a partir de ${monthLong(last.month)}.`} />
       <div className="space-y-5">
         <Card icon={TrendingUp} title="Saldo projetado" note="Soma de contas (custódia). A linha tracejada é a meta de reserva." actions={
           <div className="flex flex-wrap gap-2" role="group" aria-label="Cenário em destaque">

@@ -14,6 +14,7 @@ import Presentations from '../pages/Presentations';
 import Projection from '../pages/Projection';
 import Receipts from '../pages/Receipts';
 import Settings from '../pages/Settings';
+import Simulator from '../pages/Simulator';
 import Login from '../pages/Login';
 
 export function AppRoutes() {
@@ -32,6 +33,7 @@ export function AppRoutes() {
             <Route path="/socios/:slug" element={<MemberDetail />} />
             <Route path="/caixas" element={<Cashboxes />} />
             <Route path="/projecao" element={<Projection />} />
+            <Route path="/simulador" element={<Simulator />} />
             <Route path="/configuracoes" element={<Settings />} />
             <Route path="/documentos" element={<Documents />} />
             <Route path="/importar" element={<Import />} />
