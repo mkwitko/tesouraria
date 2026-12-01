@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legacyKind, parseLegacyBalancete, parseLegacyEntradas, parseLegacyPagamentos, parseLegacySaidas } from './legacy';
+import { legacyKind, legacyTitleMonth, parseLegacyBalancete, parseLegacyEntradas, parseLegacyPagamentos, parseLegacySaidas } from './legacy';
 import { mergePayments } from './pagamentos';
 import type { Expense } from '../domain/types';
 
@@ -117,6 +117,11 @@ describe('saídas antigas', () => {
     expect(e.map(x => [x.docType, x.docNumber, x.supplier, x.notes])).toEqual([
       ['Nota Fiscal', '70295', 'Mercado Teste', 'obs um'], ['Cupom Fiscal', '', 'Agro Teste', ''], ['Nota Fiscal', '25073', 'Empresa Teste Ltda - Loja Centro', ''],
     ]);
+  });
+  it('mês do relatório vem do título, não das datas dos lançamentos', () => {
+    expect(legacyTitleMonth(sai)).toBe('2024-01');
+    expect(legacyTitleMonth(ent)).toBe('2024-01');
+    expect(legacyTitleMonth(bal)).toBeNull();
   });
   it('bloqueia grupo ou total geral divergente', () => {
     expect(() => parseLegacySaidas(sai.map(l => (l === 'Total do Grupo:  150,00' ? 'Total do Grupo:  151,00' : l)))).toThrow(/grupo/);

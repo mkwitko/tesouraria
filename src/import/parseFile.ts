@@ -1,5 +1,5 @@
 import { parseBalanceteText } from './balancete';
-import { legacyKind, parseLegacyBalancete, parseLegacyEntradas, parseLegacyPagamentos, parseLegacySaidas } from './legacy';
+import { legacyKind, legacyTitleMonth, parseLegacyBalancete, parseLegacyEntradas, parseLegacyPagamentos, parseLegacySaidas } from './legacy';
 import { monthFromName, sha256, type ParsedFile } from './bundle';
 import { guessKind, type ReadError } from './checklist';
 import { parseOfx } from './ofx';
@@ -41,7 +41,7 @@ export async function parseFile(file: File): Promise<ParsedFile> {
   if (ext === 'pdf') {
     const lines = await pdfToLines(buf);
     const legacy = legacyKind(lines); // Real Valor antigo: mesmos espaços do mês que os XLSX atuais
-    if (legacy) return { ...base, kind: legacy, data: legacy === 'balancete' ? parseLegacyBalancete(lines) : legacy === 'receitas' ? parseLegacyEntradas(lines) : legacy === 'pagamentos' ? parseLegacyPagamentos(lines) : parseLegacySaidas(lines) };
+    if (legacy) return { ...base, ...((legacy === 'receitas' || legacy === 'despesas') && { month: legacyTitleMonth(lines) }), kind: legacy, data: legacy === 'balancete' ? parseLegacyBalancete(lines) : legacy === 'receitas' ? parseLegacyEntradas(lines) : legacy === 'pagamentos' ? parseLegacyPagamentos(lines) : parseLegacySaidas(lines) };
     if (lines.some(l => /^BALANCETE/i.test(l.trim()))) return { ...base, kind: 'balancete', data: parseBalanceteText(lines) };
   }
   return { ...base, kind: 'anexo' };

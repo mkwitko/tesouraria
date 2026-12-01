@@ -35,6 +35,12 @@ export function legacyKind(lines: string[]): LegacyKind | null {
   return null;
 }
 
+/** Mês do título ("Receitas/Despesas - mes: 05/2025"): o relatório é do mês do título mesmo com lançamentos datados no mês seguinte. */
+export function legacyTitleMonth(lines: string[]): string | null {
+  const m = lines.slice(0, 15).map(l => /^(?:Receitas|Despesas)\s*-\s*m[eê]s:\s*(\d{2})\/(\d{4})/i.exec(l.trim())).find(Boolean);
+  return m ? `${m[2]}-${m[1]}` : null;
+}
+
 /**
  * Balancete antigo: linhas só com o nome da conta (code '' e level 0) até o mapeamento de contas dar o código
  * (ver resolveLegacy em domain/accounts). Prévio pela data de impressão do cabeçalho (ver isPreliminary).
