@@ -9,6 +9,10 @@ const rows = [['Data','Número','Nome','Descrição','Valor'],
   ['02/10/2026','0002-2026','Caio Teste','Total',45],['','','','Bazar - brecho',45],['','','','','']];
 
 describe('receitas', () => {
+  it('número repetido de despesa dividida vira um só', () => {
+    const d = parseDespesasSheet([['h'], ['D9-2026 / D9-2026', '21/10/2026', 'A, B', 'Recibo', 'N/A', 'Forn', 10, 'Abrir', '-']]);
+    expect(d[0].number).toBe('D9-2026');
+  });
   it('atribui itens ao beneficiário correto', () => {
     const r = parseReceitasSheet(rows);
     expect(r).toHaveLength(2);

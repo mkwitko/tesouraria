@@ -46,3 +46,31 @@ describe('mergePayments', () => {
     expect(w).toMatch(/2-2026 não existe/);
   });
 });
+
+describe('mergePayments: casos do Real Valor', () => {
+  const r = (date: string, supplier: string, category: string, method: string, v: number) => [date, '', supplier, category, v, method];
+  const sheet = (despesas: unknown[][]) => parsePagamentosSheet([['Novembro/2026'], ['DESPESAS'], ['PIX'], ['Data', '', 'Fornecedor', 'Categoria', 'Valor'], ...despesas.filter(d => d[5] === 'PIX').map(d => d.slice(0, 5)), ['Dinheiro'], ...despesas.filter(d => d[5] === 'Dinheiro').map(d => d.slice(0, 5))]);
+  it('ignora maiúsculas, acentos e espaços na chave', () => {
+    const m = mergePayments(undefined, [exp(1250)], sheet([r('03/11/2026', 'MERCADO  X', 'ALIMENTAÇÃO', 'PIX', 12.5)]));
+    expect(m.warnings).toEqual([]);
+    expect(m.expenses![0].payments).toEqual([{ method: 'PIX', cents: 1250 }]);
+  });
+  it('despesa dividida em categorias: soma das linhas com mesma data e fornecedor', () => {
+    const e = { ...exp(3000), category: 'Fundo A, Fundo B' };
+    const m = mergePayments(undefined, [e], sheet([r('03/11/2026', 'Mercado X', 'Fundo A', 'PIX', 10), r('03/11/2026', 'Mercado X', 'Fundo B', 'Dinheiro', 20)]));
+    expect(m.warnings).toEqual([]);
+    expect(m.expenses![0].payments).toEqual([{ method: 'PIX', cents: 1000 }, { method: 'Dinheiro', cents: 2000 }]);
+  });
+  it('divisão que não soma o valor continua como ausente', () => {
+    const e = { ...exp(3100), category: 'Fundo A, Fundo B' };
+    const m = mergePayments(undefined, [e], sheet([r('03/11/2026', 'Mercado X', 'Fundo A', 'PIX', 10), r('03/11/2026', 'Mercado X', 'Fundo B', 'PIX', 20)]));
+    expect(m.warnings).toEqual(['forma de pagamento: despesa D1 ausente no relatório']);
+  });
+  it('lançamentos idênticos na chave: desempata pelo valor; sem valor único, avisa ambiguidade', () => {
+    const a = { ...exp(1000), number: 'D1' }, b = { ...exp(2000), number: 'D2' }, c = { ...exp(2000), number: 'D3' };
+    const sh = sheet([r('03/11/2026', 'Mercado X', 'Alimentação', 'PIX', 10), r('03/11/2026', 'Mercado X', 'Alimentação', 'Dinheiro', 20), r('03/11/2026', 'Mercado X', 'Alimentação', 'Dinheiro', 20)]);
+    const m = mergePayments(undefined, [a, b, c], sh);
+    expect(m.expenses![0].payments).toEqual([{ method: 'PIX', cents: 1000 }]);
+    expect(m.warnings.map(w => w.slice(0, 40))).toEqual(['forma de pagamento: despesa D2 ambígua (', 'forma de pagamento: despesa D3 ambígua (']);
+  });
+});
