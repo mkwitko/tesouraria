@@ -136,17 +136,15 @@ export function fileCards(month: Month, stored: Stored | null | undefined, docs:
   });
 }
 
-const KIND_TEXT: Record<ParsedFile['kind'], string> = { balancete: 'um Balancete', receitas: 'uma planilha de Receitas', despesas: 'uma planilha de Despesas', ofx: 'um extrato OFX', pagamentos: 'uma planilha de Forma de pagamento', mensalidades: 'a planilha de Mensalidades', anexo: 'um arquivo que não é do Real Valor' };
+const KIND_TEXT: Record<ParsedFile['kind'], string> = { balancete: 'um Balancete', receitas: 'um relatório de Receitas', despesas: 'um relatório de Despesas', ofx: 'um extrato OFX', pagamentos: 'um relatório de Forma de pagamento', mensalidades: 'a planilha de Mensalidades', anexo: 'um arquivo que não é do Real Valor' };
 
-/** Motivo para recusar um arquivo solto num cartão (outro tipo, relatório do outro lado da forma de pagamento ou outro mês); null = serve. */
+/**
+ * Motivo para recusar um arquivo solto num cartão; null = serve. Arquivo do Real Valor do mesmo mês solto no cartão
+ * errado vai para o cartão do seu tipo (a fila agrupa por tipo); só recusa outro mês, anexo ou Mensalidades.
+ */
 export function cardMismatch(card: { key: CardKey; title: string }, month: Month, found: { kind?: ParsedFile['kind'] | null; month?: Month | null; scope?: string | null }, monthLabel: (m: Month) => string): string | null {
-  if (found.kind && found.kind !== docKey(card.key)) return `É ${KIND_TEXT[found.kind]}${found.month ? ` de ${monthLabel(found.month)}` : ''}; este cartão espera ${card.title} de ${monthLabel(month)}. O arquivo não foi usado.`;
-  const want = card.key === 'pagamentos' ? 'receitas' : card.key === 'pagamentos2' ? 'despesas' : null;
-  if (found.kind === 'pagamentos' && want && (found.scope === 'receitas' || found.scope === 'despesas') && found.scope !== want) {
-    const other = PAG_CARDS[want === 'receitas' ? 'pagamentos2' : 'pagamentos'];
-    return `É a ${found.scope === 'despesas' ? 'Saída (C3)' : 'Entrada (A7)'} por forma de pagamento; envie no cartão ${other.title}. O arquivo não foi usado.`;
-  }
-  if (found.month && found.month !== month) return `É de ${monthLabel(found.month)}; este cartão espera ${card.title} de ${monthLabel(month)}. O arquivo não foi usado.`;
+  if (found.kind === 'anexo' || found.kind === 'mensalidades') return `É ${KIND_TEXT[found.kind]}; este cartão espera ${card.title} de ${monthLabel(month)}. O arquivo não foi usado.`;
+  if (found.month && found.month !== month) return `É ${found.kind ? `${KIND_TEXT[found.kind]} ` : ''}de ${monthLabel(found.month)}; este cartão espera ${card.title} de ${monthLabel(month)}. O arquivo não foi usado.`;
   return null;
 }
 

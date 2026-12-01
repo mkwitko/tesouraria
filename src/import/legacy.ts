@@ -114,7 +114,9 @@ export function parseLegacyEntradas(input: string[]): Receipt[] {
       const date = `${m[3]}-${m[2]}-${m[1]}`, totalCents = money(m[4]);
       const sum = cur.items.reduce((s, i) => s + i.cents, 0);
       if (sum !== totalCents) throw new Error(`Recibo ${cur.number}: soma dos itens (${sum}) difere do total (${totalCents})`);
-      out.push({ number: cur.number, date, month: date.slice(0, 7), payer: cur.payer, totalCents, items: cur.items, memberSlugs: [...new Set(cur.items.map(i => i.memberSlug))] });
+      const payer = cur.payer || 'Não identificado'; // recibo impresso sem sócio (ex.: dízimo anônimo): slug vazio quebraria o id
+      const items = cur.items.map(i => (i.beneficiary ? i : { ...i, beneficiary: payer, memberSlug: memberSlug(payer) }));
+      out.push({ number: cur.number, date, month: date.slice(0, 7), payer, totalCents, items, memberSlugs: [...new Set(items.map(i => i.memberSlug))] });
       cur = null;
     } else if (cur.needPayer && !VALUED.test(l)) {
       cur.payer = words(l); cur.needPayer = false; // pdf.js às vezes põe o sócio na linha abaixo do "Nº:"

@@ -99,9 +99,10 @@ describe('fileCards', () => {
 
 describe('cardMismatch', () => {
   const card = { key: 'despesas' as const, title: 'Despesas' }, lbl = (m: string) => m;
-  it('outro tipo ou outro mês recusa; mesmo tipo e mês (ou mês desconhecido) serve', () => {
-    expect(cardMismatch(card, '2026-10', { kind: 'receitas', month: '2026-10' }, lbl)).toMatch(/planilha de Receitas de 2026-10; este cartão espera Despesas/);
-    expect(cardMismatch(card, '2026-10', { kind: 'despesas', month: '2026-09' }, lbl)).toMatch(/^É de 2026-09/);
+  it('outro mês, anexo ou Mensalidades recusa; outro tipo do mesmo mês vai para o cartão dele', () => {
+    expect(cardMismatch(card, '2026-10', { kind: 'receitas', month: '2026-10' }, lbl)).toBeNull();
+    expect(cardMismatch(card, '2026-10', { kind: 'anexo', month: null }, lbl)).toMatch(/não é do Real Valor/);
+    expect(cardMismatch(card, '2026-10', { kind: 'despesas', month: '2026-09' }, lbl)).toMatch(/^É um relatório de Despesas de 2026-09/);
     expect(cardMismatch(card, '2026-10', { kind: 'despesas', month: '2026-10' }, lbl)).toBeNull();
     expect(cardMismatch(card, '2026-10', { kind: 'despesas', month: null }, lbl)).toBeNull();
   });
@@ -181,11 +182,11 @@ describe('forma de pagamento antiga só de um lado', () => {
   it('erro de leitura de forma de pagamento aparece nos dois cartões', () => {
     expect(st(fileCards('2026-10', null, {}, [], [{ name: 'f.pdf', message: 'm', kind: 'pagamentos', month: '2026-10' }]))).toMatchObject({ pagamentos: 'erro', pagamentos2: 'erro' });
   });
-  it('A7 solto no cartão Despesas e C3 no Receitas são recusados com o cartão certo; XLSX serve aos dois', () => {
+  it('A7 solto no cartão Despesas e C3 no Receitas vão para o cartão certo; XLSX serve aos dois', () => {
     const lbl = (m: string) => m;
     const d = { key: 'pagamentos2' as const, title: 'Forma de pagamento — Despesas' }, r = { key: 'pagamentos' as const, title: 'Forma de pagamento — Receitas' };
-    expect(cardMismatch(d, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'receitas' }, lbl)).toMatch(/Entrada \(A7\).*Forma de pagamento — Receitas/);
-    expect(cardMismatch(r, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'despesas' }, lbl)).toMatch(/Saída \(C3\).*Forma de pagamento — Despesas/);
+    expect(cardMismatch(d, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'receitas' }, lbl)).toBeNull(); // vai para o cartão de Receitas
+    expect(cardMismatch(r, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'despesas' }, lbl)).toBeNull();
     expect(cardMismatch(d, '2026-10', { kind: 'pagamentos', month: '2026-10' }, lbl)).toBeNull();
     expect(cardMismatch(r, '2026-10', { kind: 'pagamentos', month: '2026-10' }, lbl)).toBeNull();
     expect(cardMismatch(d, '2026-10', { kind: 'pagamentos', month: '2026-10', scope: 'despesas' }, lbl)).toBeNull();

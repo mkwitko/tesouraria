@@ -227,7 +227,7 @@ export default function Import() {
         const s = await sniffFile(f), message = (e as Error).message.slice(0, 120);
         const why = cardMismatch(card, month, s, monthShort);
         if (why) refuse({ name: f.name, message: why });
-        else { refuse(undefined); setErrors(prev => [...prev, { name: f.name, message, kind: docKey(card.key), month }]); }
+        else { refuse(undefined); setErrors(prev => [...prev, { name: f.name, message, kind: s.kind ?? docKey(card.key), month }]); }
         return;
       }
       const why = cardMismatch(card, month, { kind: p.kind, month: p.kind === 'anexo' ? null : detectMonth(p), scope: (p.data as { scope?: string } | undefined)?.scope }, monthShort);
