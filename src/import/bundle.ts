@@ -54,6 +54,8 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
     const m = detectMonth(f);
     if (!m) { orphans.push(f); continue; }
     const b = get(m);
+    // mesmo relatório baixado de novo ("x (1).xlsx", "x (2).xlsx"): bytes diferentes, conteúdo igual; fica o primeiro
+    if (f.kind !== 'anexo' && b.sources?.some(s => sameSlot(s, f) && JSON.stringify(s.data) === JSON.stringify(f.data))) continue;
     const joined = f.kind === 'pagamentos' && b.pagamentos ? joinPagamentos(b.pagamentos, f.data as Pagamentos) : null; // A7 + C3 do mesmo mês
     if (f.kind !== 'anexo' && !joined && b[SLOT[f.kind]]) b.problems.push(`arquivo duplicado: ${f.kind}`);
     if (f.kind !== 'anexo') (b.sources ??= []).push(f);

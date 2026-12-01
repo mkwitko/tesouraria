@@ -56,8 +56,13 @@ const receipt = (date: string) => ({ date, month: date.slice(0, 7) });
 
 describe('groupFilesByMonth', () => {
   it('dois arquivos do mesmo tipo no mesmo mês geram problema', () => {
-    const m = groupFilesByMonth([f({ kind: 'balancete', data: bal }), f({ kind: 'balancete', data: bal })]);
+    const m = groupFilesByMonth([f({ kind: 'balancete', data: bal }), f({ kind: 'balancete', data: { ...bal, totalReceitasCents: 1 } })]);
     expect(m.get('2026-10')!.problems).toContain('arquivo duplicado: balancete');
+  });
+  it('mesmo relatório baixado duas vezes (bytes diferentes, conteúdo igual) não é duplicado', () => {
+    const b = groupFilesByMonth([f({ name: 'r (1).xlsx', sha256: 'h1', kind: 'pagamentos', data: { month: '2026-10', receitas: [], despesas: [] } }), f({ name: 'r (2).xlsx', sha256: 'h2', kind: 'pagamentos', data: { month: '2026-10', receitas: [], despesas: [] } })]).get('2026-10')!;
+    expect(b.problems).not.toContain('arquivo duplicado: pagamentos');
+    expect(b.sources).toHaveLength(1);
   });
   it('balancete sem receitas gera problema', () => {
     const m = groupFilesByMonth([f({ kind: 'balancete', data: bal })]);
@@ -149,7 +154,7 @@ describe('forma de pagamento antiga: A7 + C3 no mesmo cartão', () => {
     const b = groupFilesByMonth([f('a7', a7), f('c3', c3)]).get('2024-02')!;
     expect(b.problems).not.toContain('arquivo duplicado: pagamentos');
     expect(b.pagamentos).toMatchObject({ scope: 'ambos', receitas: a7.receitas, despesas: c3.despesas });
-    expect(groupFilesByMonth([f('a7', a7), f('a7b', a7)]).get('2024-02')!.problems).toContain('arquivo duplicado: pagamentos');
+    expect(groupFilesByMonth([f('a7', a7), f('a7b', { ...a7, receitas: [] })]).get('2024-02')!.problems).toContain('arquivo duplicado: pagamentos');
     expect(groupFilesByMonth([f('c3', c3)]).get('2024-02')!.pagamentos!.scope).toBe('despesas');
   });
   it('slot e chave de hash: C3 e A7 coexistem; o novo substitui o do mesmo escopo', () => {
