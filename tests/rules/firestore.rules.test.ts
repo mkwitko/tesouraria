@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, type Firestore } from 'firebase/firestore';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 
 const ADMIN = 'tes.mestrejosecarvalho@udv.org.br';
@@ -53,5 +54,25 @@ describe('firestore.rules', () => {
       await assertFails(as(ADMIN, false).doc(p).get());
       await assertFails(env.unauthenticatedContext().firestore().doc(p).get());
     }
+  });
+  it('exportLog: admin só cria (próprio e-mail, hora do servidor); ninguém altera nem apaga', async () => {
+    const fs = (email: string, verified = true) => as(email, verified) as unknown as Firestore;
+    const ok = fs(ADMIN);
+    const log = (byEmail = ADMIN, extra = {}) => ({ kind: 'inadimplencia-csv', at: serverTimestamp(), rowCount: 3, byEmail, ...extra });
+    await assertSucceeds(setDoc(doc(ok, 'exportLog/e1'), log()));
+    await assertSucceeds(getDoc(doc(ok, 'exportLog/e1')));
+    await assertFails(updateDoc(doc(ok, 'exportLog/e1'), { rowCount: 9 }));
+    await assertFails(setDoc(doc(ok, 'exportLog/e1'), log()));
+    await assertFails(deleteDoc(doc(ok, 'exportLog/e1')));
+    await assertFails(setDoc(doc(ok, 'exportLog/e2'), log('outro@udv.org.br')));
+    await assertFails(setDoc(doc(ok, 'exportLog/e3'), { ...log(), at: '2020-01-01T00:00:00Z' }));
+    await assertFails(setDoc(doc(ok, 'exportLog/e4'), log(ADMIN, { nomes: ['Ana'] })));
+    await assertFails(setDoc(doc(ok, 'exportLog/e8'), log(ADMIN, { kind: 'outro' })));
+    await assertFails(setDoc(doc(ok, 'exportLog/e9'), log(ADMIN, { rowCount: -1 })));
+    await assertFails(setDoc(doc(ok, 'exportLog/e10'), log(ADMIN, { rowCount: 1.5 })));
+    await assertFails(setDoc(doc(ok, 'exportLog/e5'), { kind: 'x', at: serverTimestamp(), byEmail: ADMIN }));
+    await assertFails(setDoc(doc(fs('outro@udv.org.br'), 'exportLog/e6'), log('outro@udv.org.br')));
+    await assertFails(setDoc(doc(fs(ADMIN, false), 'exportLog/e7'), log()));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as unknown as Firestore, 'exportLog/e1')));
   });
 });

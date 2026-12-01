@@ -1,8 +1,8 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, writeBatch,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where, writeBatch,
   type DocumentData, type Query, type WriteBatch,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { hasLegacyPending, type AccountMap, type AccountMapEntry } from '../domain/accounts';
 import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
@@ -267,4 +267,15 @@ export async function saveDues(inc: DuesImport, now = new Date().toISOString()):
     ...Object.keys(merged).filter(s => inc.members.has(s) || !same(before[s], merged[s])).map(slug => (w: WriteBatch) => w.set(doc(db, 'dues', slug), merged[slug])),
     ...agg.map(a => (w: WriteBatch) => w.set(doc(db, 'duesMonthly', a.month), a)),
   ]);
+}
+
+/** Meta de adimplência das mensalidades (pontos-base), usada como cenário na projeção. */
+export const getDuesTargetBp = () => getDoc(doc(db, 'settings', 'dues')).then(s => (s.exists() ? (s.data().targetBp as number) : 9500));
+export const saveDuesTargetBp = (targetBp: number) => setDoc(doc(db, 'settings', 'dues'), { targetBp });
+
+/** Registro de auditoria de uma exportação; gravado antes do download (as regras exigem o próprio e-mail e a hora do servidor). */
+export async function logExport(kind: string, rowCount: number): Promise<void> {
+  const byEmail = auth.currentUser?.email;
+  if (!byEmail) throw new Error('Sessão sem e-mail: entre novamente para exportar');
+  await addDoc(col('exportLog'), { kind, at: serverTimestamp(), rowCount, byEmail });
 }

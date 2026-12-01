@@ -278,7 +278,14 @@ Soft, consistent rounding in three steps: 0.75rem on controls, tiles, tables and
 ### Segmented Pills
 - **Style:** full pills, 36px min height, used with `aria-pressed`. On: green fill and border, white text. Off: white with Hairline Strong border.
 
-### Tags and Status Badges
+### Section Tabs (Sócios)
+- A `<nav aria-label="Seções de sócios">` of segmented pills that are links (`/socios?aba=…`), the current one with `aria-current="page"` and the On pill style. One row on desktop; on mobile the row scrolls sideways inside the gutter (never the page). Sections: Visão geral (with the Cadastro list), Inadimplência, Movimento, Projeção de mensalidades, Risco.
+
+### Aging Bucket Tiles (Inadimplência)
+- Card "Em atraso desde": the band is measured from the member's oldest open month to the reference month (last imported, capped at the current month); "meses em aberto" is a separate column. One card holding four inset Cool Canvas tiles (2×2 on mobile, 4-up from `lg`), no borders of their own (no nested cards): bucket name (1 mês, 2–3, 4–6, 7+ meses) with a count tag (warn for 1–3 months, bad for 4+), then the open value in Crisis Red at Stat size. Each tile is a toggle button (`aria-pressed`) that filters the debtor list; On adds an accent border and Mint Wash.
+- The debtor list carries a ghost "Exportar CSV" action; every export writes an audit record (`exportLog`) before the file is offered, and a muted line under the table says so.
+
+
 - **Tag:** small pill, Cool Canvas fill or a semantic soft fill with its strong text; optional 8px colour dot for caixas/categories.
 - **Status badge:** larger semibold pill with a 16px state icon and the state word.
 
@@ -332,6 +339,20 @@ Reserve months drawn as 12px rounded segments, one per month of fixed expense, a
 
 ### Cash-Flow Bars (signature)
 Pale Mint gradient bars; the selected month lifts into a deep green gradient (opacity fade-in, 0.6s) with a white dot ringed in green at its top, and a Night readout/tooltip reports receita, despesa and resultado. Negative months use a pale red bar, or Crisis Red when selected.
+
+### Cadastro (Sócios)
+- Desktop: sortable table; the tag column is headed "Mensalidades" (source of the tag). Below `sm`: compact rows (name link, one muted line "Último recibo · N de 12 sem recibo", the tag), not stacked row cards. Merge checkboxes appear only in "Mesclar cadastros" mode.
+
+### Unknown Months
+- A month that was never imported is unknown, not zero: charts leave a gap and the tooltip says "não importado"; movement and risk only compute over fully imported windows.
+
+### Chart Legends
+- Legend text is always Graphite (`formatter` on recharts' Legend), never the series colour: pale series (Pale Mint, bad-pale) would otherwise fail contrast. The swatch carries the colour.
+- Movimento: Novos Deep Ledger Green, Reativados Ink, Pararam Crisis Red (state); y-axis capped at max + 1.
+- Count and percentage series use the dark tooltip with a `fmt` formatter instead of BRL.
+
+### Dues Scenario Line (Projeção)
+- "Base + mensalidades a X%": a round-dotted Deep Ledger Green line (never dashed: dashed dark is the reserve goal), with its own green endpoint label opposite the selected scenario's label, over the existing scenarios, explained in one sentence under the chart with a link to where the target is set. It adds only the difference against the current 6-month rate; the projection formula itself is unchanged.
 
 ## Do's and Don'ts
 

@@ -94,3 +94,46 @@ test('Real Valor antigo: conta sem conta atual bloqueia o mês; escolhida no pr�
   await expect(page.getByLabel('Conta atual para Mensalidade (Entrada)')).toHaveValue('1.1.1.01.0001');
   await expect(page.getByText(/Aparece em mar\/24/).first()).toBeVisible();
 });
+
+// Grava direto no emulador (como dono), para o teste de sócios não depender de outro teste.
+const FS = 'http://127.0.0.1:8180/v1/projects/demo-tesouraria/databases/(default)/documents';
+type V = string | number | boolean | V[] | { [k: string]: V };
+const enc = (v: V): unknown => typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
+async function put(path: string, obj: { [k: string]: V }) {
+  const r = await fetch(`${FS}/${path}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ fields: (enc(obj) as { mapValue: { fields: unknown } }).mapValue.fields }) });
+  if (!r.ok) throw new Error(`seed ${path}: ${r.status}`);
+}
+
+test('sócios: exportar a inadimplência em CSV grava o registro de auditoria antes do download', async ({ page }) => {
+  // dados próprios (nomes fictícios): um mês importado e mensalidades com 3 devedores e 1 em dia
+  const M = '2026-08';
+  await put(`months/${M}`, {
+    month: M, balancete: { month: M, openingCents: 100000, lines: [], totalReceitasCents: 0, totalDespesasCents: 0, resultCents: 0, accounts: [{ name: 'Conta Teste', cents: 100000 }], totalAccountsCents: 100000 },
+    receitasByCashbox: {}, despesasByCashbox: {}, receiptCount: 0, memberTotals: { 'gil-e2e': 15000, 'julia-e2e': 15000 },
+    check: { xlsxReceitasCents: 0, xlsxDespesasCents: 0, receitasMatch: true, despesasMatch: true }, importedAt: '2026-09-01T12:00:00Z', sourceHashes: {},
+  });
+  const item = (month: string, paid: boolean) => ({ month, charge: 'Mensalidade', origin: 'Mensal', installment: '1/1', cents: 15000, paidCents: paid ? 15000 : 0, openCents: paid ? 0 : 15000, status: paid ? 'Pago' : 'Em aberto' });
+  const ms = ['2026-06', '2026-07', '2026-08'];
+  for (const [slug, name, open] of [['gil-e2e', 'Gil E2E', ['2026-06']], ['hana-e2e', 'Hana E2E', ['2026-07', '2026-08']], ['ivo-e2e', 'Ivo E2E', ms], ['julia-e2e', 'Júlia E2E', []]] as const)
+    await put(`dues/${slug}`, { name, items: ms.map(m => item(m, !(open as readonly string[]).includes(m))), updatedAt: '2026-09-01T12:00:00Z' });
+
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  await page.goto('/socios?aba=inadimplencia');
+  const table = page.getByRole('table', { name: 'Devedores por faixa de atraso' });
+  await expect(table.getByRole('row')).toHaveCount(4); // cabeçalho + 3 devedores
+  await expect(table.getByRole('link', { name: 'Júlia E2E' })).toHaveCount(0);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^inadimplencia-\d{4}-\d{2}\.csv$/);
+  await expect(page.getByText(/exportação ficou registrada/)).toBeVisible();
+
+  const r = await fetch(`${FS}/exportLog`, { headers: { Authorization: 'Bearer owner' } });
+  const docs = ((await r.json()) as { documents?: { fields: Record<string, Record<string, string>> }[] }).documents ?? [];
+  expect(docs.map(d => [d.fields.kind.stringValue, d.fields.rowCount.integerValue, d.fields.byEmail.stringValue, !!d.fields.at.timestampValue])).toEqual([['inadimplencia-csv', '3', EMAIL, true]]);
+});
