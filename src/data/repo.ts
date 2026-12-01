@@ -113,6 +113,7 @@ export async function saveMonthBundle(input: MonthBundle, summary: Pick<MonthSum
   const merged = { receipts: fromR ? b.receipts : ruled.receipts, expenses: fromE ? b.expenses : ruled.expenses };
   // arquivos de origem: os novos substituem os do mesmo tipo; os demais continuam valendo
   const sum: MonthSummary = buildMonthSummary(b.balancete, merged.receipts, merged.expenses, { ...cur?.sourceHashes, ...summary.sourceHashes }, summary.importedAt);
+  if (input.pagamentos && !input.pagamentos.scope) delete sum.sourceHashes.pagamentos2; // XLSX completo substitui também o C3
   const allOverrides = [...(cur?.overrides ?? []), ...overrides];
   if (allOverrides.length) sum.overrides = allOverrides;
   // data de importação por tipo: só os tipos deste pacote ganham data nova (meses antigos herdam a data do mês)

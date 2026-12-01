@@ -11,7 +11,8 @@ export function replacedSources(sources: ParsedFile[] | undefined, saved: Record
   return (sources ?? []).filter(f => {
     const d = DOCS.find(x => x.key === f.kind);
     if (!d) return false;
-    const old = saved?.[sourceKey(f, sources ?? [])];
+    const old = saved?.[sourceKey(f)];
+    if (f.kind === 'pagamentos' && !(f.data as { scope?: string } | undefined)?.scope && saved?.pagamentos2) return true; // XLSX completo também cobre o C3 gravado
     return old ? old !== f.sha256 : d.level === 'obrigatório';
   });
 }
@@ -31,7 +32,7 @@ export function confirmations(b: MonthBundle, cur: Saved | null | undefined, doc
   const title = (k: DocKey) => DOCS.find(d => d.key === k)!.title;
   if (b.balancete?.preliminary && !cur.balancete.preliminary) out.push({ kind: 'balancete', reason: 'previo-sobre-final', text: 'O balancete escolhido é prévio e substitui o balancete final já gravado; os totais do mês passam a ser os do prévio.' });
   for (const f of replacedSources(b.sources, cur.sourceHashes)) {
-    const k = f.kind as DocKey, old = cur.sourceHashes?.[sourceKey(f, b.sources ?? [])];
+    const k = f.kind as DocKey, old = cur.sourceHashes?.[sourceKey(f)];
     if (out.some(o => o.kind === k)) continue;
     const name = old ? docs[old]?.name : undefined;
     out.push({ kind: k, reason: 'substitui-arquivo', text: `${title(k)}: o arquivo já importado${name ? ` (${name})` : ''} será substituído por ${f.name}.` });
@@ -65,10 +66,12 @@ export type MonthStatus = 'completo' | 'obrigatorios' | 'parcial' | 'previo' | '
 export const MONTH_STATUS_TEXT: Record<MonthStatus, string> = { completo: 'Completo', obrigatorios: 'Obrigatórios ok', parcial: 'Parcial', previo: 'Prévio', vazio: 'Vazio' };
 type Stored = Pick<MonthSummary, 'sourceHashes' | 'importedAt'> & Partial<Pick<MonthSummary, 'importedAtByKind' | 'receitasByMethod' | 'despesasByMethod' | 'check' | 'paymentsScope'>> & { balancete: { preliminary?: boolean } };
 
+/** Forma de pagamento gravada só com C3 (chave 'pagamentos2') também conta como 'pagamentos'. */
+const eff = (h: Record<string, string> | undefined) => (h?.pagamentos2 && !h.pagamentos ? { ...h, pagamentos: h.pagamentos2 } : h);
 const total = (r: Record<string, number> | undefined) => Object.values(r ?? {}).reduce((s, c) => s + c, 0);
 /** Forma de pagamento importada que não cobre mais receitas/despesas do mês (ex.: Receitas trocadas sozinhas mudaram totais). */
 export function paymentsPartial(s: Stored): boolean {
-  if (!s.sourceHashes?.pagamentos || !s.check) return false;
+  if (!eff(s.sourceHashes)?.pagamentos || !s.check) return false;
   return (s.paymentsScope !== 'despesas' && total(s.receitasByMethod) !== s.check.xlsxReceitasCents) || (s.paymentsScope !== 'receitas' && total(s.despesasByMethod) !== s.check.xlsxDespesasCents); // relatório parcial só confere o que cobre
 }
 
@@ -77,7 +80,7 @@ export function monthStatus(s: Stored | null | undefined): MonthStatus {
   if (!s) return 'vazio';
   if (s.balancete.preliminary) return 'previo';
   if (paymentsPartial(s)) return 'parcial'; // forma de pagamento gravada não cobre mais os totais: não conta como completo
-  return DOCS.every(d => s.sourceHashes?.[d.key]) ? 'completo' : 'obrigatorios';
+  return DOCS.every(d => eff(s.sourceHashes)?.[d.key]) ? 'completo' : 'obrigatorios';
 }
 
 /** Mais antigo mês vazio da série (ou null se todos têm dados). */
@@ -99,11 +102,12 @@ export function fileCards(month: Month, stored: Stored | null | undefined, docs:
     if (r) return { ...base, state: 'erro', name: r.name, message: r.message };
     const q = queued.find(f => f.kind === key && detectMonth(f) === month);
     if (q) return { ...base, state: 'selecionado', name: q.name };
-    const sha = stored?.sourceHashes?.[key];
+    const h = eff(stored?.sourceHashes), sha = h?.[key];
     if (stored && (sha || level === 'obrigatório')) {
       const d = sha ? docs[sha] : undefined;
+      const names = key === 'pagamentos' ? [stored.sourceHashes.pagamentos, stored.sourceHashes.pagamentos2].filter(Boolean).map(x => docs[x!]?.name).filter(Boolean).join(' + ') : d?.name;
       const state: CardState = key === 'balancete' && stored.balancete.preliminary ? 'previo' : key === 'pagamentos' && paymentsPartial(stored) ? 'parcial' : 'importado';
-      return { ...base, state, name: d?.name, date: (stored.importedAtByKind?.[key] ?? d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
+      return { ...base, state, name: names || undefined, date: (stored.importedAtByKind?.[key] ?? d?.importedAt ?? stored.importedAt)?.slice(0, 10) };
     }
     return { ...base, state: 'faltando' };
   });
@@ -122,7 +126,7 @@ const SHORT: Partial<Record<DocKey, string>> = { ofx: 'Extrato', pagamentos: 'Fo
 /** Recomendados que faltam num mês gravado, em texto curto ("falta Extrato"); null se nada falta. */
 export function missingLine(s: Stored | null | undefined): string | null {
   if (!s) return null;
-  const miss = DOCS.filter(d => d.level === 'recomendado' && !s.sourceHashes?.[d.key]).map(d => SHORT[d.key]!);
+  const miss = DOCS.filter(d => d.level === 'recomendado' && !eff(s.sourceHashes)?.[d.key]).map(d => SHORT[d.key]!);
   return miss.length === 0 ? null : miss.length === 1 ? `falta ${miss[0]}` : `faltam ${miss.length} recomendados`;
 }
 

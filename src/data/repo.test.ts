@@ -7,7 +7,7 @@ import { getMonth, listAccountMap, noteAccountNames, listBankTx, listDues, listD
 import { buildMonthSummary } from '../domain/summary';
 import { chartOf, resolveLegacyBundle } from '../domain/accounts';
 import type { Balancete, Expense, Receipt } from '../domain/types';
-import type { MonthBundle, ParsedFile } from '../import/bundle';
+import { sourceKey, type MonthBundle, type ParsedFile } from '../import/bundle';
 
 const EMAIL = 'tes.mestrejosecarvalho@udv.org.br', PASS = 'senha-de-teste-123';
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
@@ -99,6 +99,21 @@ describe('repo (emulador)', () => {
     await saveMonthBundle({ ...bundle(), pagamentos: pag }, sum());
     await saveMonthBundle({ ...bundle(), pagamentos: { month: '2026-10', receitas: [], despesas: [], scope: 'despesas' as const } }, sum());
     expect((await getMonth('2026-10'))!.paymentsScope).toBe('ambos');
+  });
+
+  it('A7, C3 sozinho, A7 de novo e XLSX por cima: hashes por escopo e confirmação só no XLSX', async () => {
+    const pg = (scope?: 'receitas' | 'despesas') => ({ month: '2026-10', receitas: [], despesas: [], scope });
+    const src = (name: string, sha256: string, scope?: 'receitas' | 'despesas') => ({ name, sha256, kind: 'pagamentos' as const, month: '2026-10' as const, data: pg(scope), buf: new ArrayBuffer(0) });
+    const save = (a: ReturnType<typeof src>, o: { kind: 'pagamentos'; reason: 'substitui-arquivo'; at: string }[] = []) => saveMonthBundle({ ...bundle(), pagamentos: a.data, sources: [a] }, { ...sum(), sourceHashes: { [sourceKey(a)]: a.sha256 } }, o as never);
+    await save(src('A7.pdf', 'hA7', 'receitas'));
+    await save(src('C3.pdf', 'hC3', 'despesas')); // sem confirmação
+    expect((await getMonth('2026-10'))!.sourceHashes).toMatchObject({ pagamentos: 'hA7', pagamentos2: 'hC3' });
+    await save(src('A7.pdf', 'hA7', 'receitas')); // mesmo A7: sem confirmação
+    await expect(save(src('X.xlsx', 'hX'))).rejects.toThrow(/confirme a substituição/);
+    await save(src('X.xlsx', 'hX'), [{ kind: 'pagamentos', reason: 'substitui-arquivo', at: '' }]);
+    const h = (await getMonth('2026-10'))!.sourceHashes;
+    expect(h.pagamentos).toBe('hX');
+    expect(h.pagamentos2).toBeUndefined();
   });
 
   it('saveMonthBundle duas vezes não duplica documentos', async () => {

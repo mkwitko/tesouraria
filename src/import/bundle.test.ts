@@ -155,8 +155,8 @@ describe('forma de pagamento antiga: A7 + C3 no mesmo cartão', () => {
   it('slot e chave de hash: C3 e A7 coexistem; o novo substitui o do mesmo escopo', () => {
     expect(sameSlot(f('x', a7), f('y', c3))).toBe(false);
     expect(sameSlot(f('x', a7), f('y', { ...a7 }))).toBe(true);
-    expect(sourceKey(f('c', c3), [f('a', a7), f('c', c3)])).toBe('pagamentos2');
-    expect(sourceKey(f('c', c3), [f('c', c3)])).toBe('pagamentos');
+    expect(sourceKey(f('c', c3))).toBe('pagamentos2');
+    expect(sourceKey(f('a', a7))).toBe('pagamentos');
   });
   it('lostPayments respeita o escopo', () => {
     const base = { receipts: [{ number: 'R', totalCents: 1, payments: [{ method: 'PIX', cents: 1 }] } as Receipt], expenses: [{ number: 'D', cents: 1, payments: [{ method: 'PIX', cents: 1 }] } as Expense] };

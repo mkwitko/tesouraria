@@ -248,7 +248,7 @@ export default function Import() {
       try {
         const mine = files.filter(f => belongs(f, b));
         const hashes: Record<string, string> = {};
-        for (const f of mine) if (f.kind !== 'anexo') hashes[sourceKey(f, mine)] = f.sha256;
+        for (const f of mine) if (f.kind !== 'anexo') hashes[sourceKey(f)] = f.sha256;
         const { warnings } = await saveMonthBundle(b, { sourceHashes: hashes, importedAt: new Date().toISOString() }, overrides);
         let text = warnings.length ? `Importado com ${plural(warnings.length, 'aviso', 'avisos')} na forma de pagamento: ${warnings.slice(0, 2).map(w => readableWarning(w, formatBRL)).join(' ')}${warnings.length > 2 ? ' …' : ''}` : 'Importado.';
         if (filesEnabled()) {
@@ -357,7 +357,7 @@ export default function Import() {
         // pacote parcial: completa com os lançamentos gravados para mostrar avisos e perdas antes de confirmar
         const baseReady = !partial || base?.month === sel;
         const full = partial && b && cur && base?.month === sel ? completeBundle(b, { balancete: cur.balancete, receipts: base.receipts, expenses: base.expenses }) : b;
-        const lost = cur?.sourceHashes?.pagamentos && b && base?.month === sel ? lostPayments(b, base) : 0;
+        const lost = (cur?.sourceHashes?.pagamentos || cur?.sourceHashes?.pagamentos2) && b && base?.month === sel ? lostPayments(b, base) : 0;
         const warns = full?.warnings ?? [];
         const bal = b?.balancete ?? cur?.balancete;
         const res = results[sel];

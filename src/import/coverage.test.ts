@@ -22,6 +22,13 @@ describe('confirmations (substituição em mês gravado)', () => {
     expect(c.map(x => x.reason)).toEqual(['substitui-arquivo', 'nao-confere']);
     expect(c[1].text).toContain('as despesas (R$ 70) não conferem com o balancete (R$ 50)');
   });
+  it('A7 e C3 em separado: sem confirmação; XLSX sobre os dois confirma', () => {
+    const pg = (sha: string, scope?: string) => ({ ...src('pagamentos', sha), data: { scope } }) as ParsedFile;
+    const both = { ...(fin as object), sourceHashes: { balancete: 'b0', receitas: 'r0', despesas: 'd0', pagamentos: 'hA', pagamentos2: 'hC' } } as never;
+    expect(confirmations(B({ sources: [pg('hC', 'despesas')] }), both, {}, brl)).toEqual([]);
+    expect(confirmations(B({ sources: [pg('hA', 'receitas')] }), both, {}, brl)).toEqual([]);
+    expect(confirmations(B({ sources: [pg('hX')] }), both, {}, brl).map(x => x.reason)).toEqual(['substitui-arquivo']);
+  });
   it('balancete prévio sobre final pede confirmação', () => {
     const c = confirmations(B({ sources: [src('balancete', 'b9')], balancete: { month: '2026-10', preliminary: true, totalReceitasCents: 100, totalDespesasCents: 50 } }), fin, {}, brl);
     expect(c.map(x => [x.kind, x.reason])).toEqual([['balancete', 'previo-sobre-final']]); // um aviso só: o de prévio já diz que o final será substituído

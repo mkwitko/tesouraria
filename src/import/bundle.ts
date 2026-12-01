@@ -81,8 +81,8 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
 const scopeOf = (f: ParsedFile) => (f.kind === 'pagamentos' ? (f.data as Pagamentos | undefined)?.scope : undefined);
 /** Mesmo lugar no mês (um novo substitui o outro): mesmo tipo e, em forma de pagamento, mesmo escopo (ou um deles completo). */
 export const sameSlot = (a: ParsedFile, b: ParsedFile) => a.kind === b.kind && (a.kind !== 'pagamentos' || !scopeOf(a) || !scopeOf(b) || scopeOf(a) === scopeOf(b));
-/** Chave do hash do arquivo em sourceHashes: o C3 junto com o A7 vai em 'pagamentos2' (a chave 'pagamentos' fica com o A7). */
-export const sourceKey = (f: ParsedFile, siblings: ParsedFile[]) => (scopeOf(f) === 'despesas' && siblings.some(s => scopeOf(s) === 'receitas') ? 'pagamentos2' : f.kind);
+/** Chave do hash do arquivo em sourceHashes, por escopo: o C3 (despesas) fica sempre em 'pagamentos2'; A7 e XLSX completo em 'pagamentos'. */
+export const sourceKey = (f: ParsedFile) => (scopeOf(f) === 'despesas' ? 'pagamentos2' : f.kind);
 
 export interface StoredBase { balancete: Balancete; receipts: Receipt[]; expenses: Expense[] }
 /**
