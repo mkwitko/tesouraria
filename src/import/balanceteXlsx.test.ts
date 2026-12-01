@@ -38,6 +38,16 @@ describe('parseBalanceteSheet', () => {
     const r = rows(); r[30] = ['TOTAL', 999];
     expect(() => parseBalanceteSheet(r)).toThrow(/total/i);
   });
+  it('investimentos/imobilizado entram nas saídas (despesas do balancete)', () => {
+    const r = rows();
+    r.splice(18, 0, ['INVESTIMENTOS / IMOBILIZADO', 10], ['2.1.1.07  Imobilizado: Bens Imóveis', 10], ['    2.1.1.07.0001  Construções em Andamento', 10], ['        Construções em Andamento', 10]);
+    const res = r.findIndex(x => x[0] === 'RESULTADO DO PERÍODO'); r[res] = ['RESULTADO DO PERÍODO', 240.1]; r.splice(res + 3, 0, ['        Investimentos / Imobilizado', -10]); // linha do resultado não soma de novo
+    const bank = r.findIndex(x => x[0] === 'Contas Bancárias'); r[bank] = ['Contas Bancárias', 290.1]; r[bank + 1] = [r[bank + 1][0], 290.1];
+    const tot = r.findIndex(x => x[0] === 'TOTAL'); r[tot] = ['TOTAL', 340.2];
+    const b = parseBalanceteSheet(r);
+    expect(b).toMatchObject({ totalDespesasCents: 6020, resultCents: 24010 });
+    expect(b.lines.find(l => l.code === '2.1.1.07')).toMatchObject({ kind: 'despesa', level: 4, cents: 1000 });
+  });
   it('erra sem mês no título', () => {
     const r = rows(); r[4] = ['???', ''];
     expect(() => parseBalanceteSheet(r)).toThrow(/mês/);

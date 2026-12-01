@@ -32,7 +32,7 @@ export function parseBalanceteText(input: string[]): Balancete {
   const bal: BalanceteLine[] = [];
   const accounts: { name: string; cents: Cents }[] = [];
   const seenGroup = new Set<string>();
-  let inAccounts = false;
+  let inAccounts = false, invest = 0;
 
   for (const l of lines) {
     if (/^SALDO FINAL EM CONTAS/i.test(l)) { inAccounts = true; continue; }
@@ -51,6 +51,7 @@ export function parseBalanceteText(input: string[]): Balancete {
     if ((v = valueOf(l, /SALDO ANTERIOR/)) !== null) opening = v;
     else if ((v = valueOf(l, /RECEITAS OPERACIONAIS/)) !== null) totalR = v;
     else if ((v = valueOf(l, /DESPESAS/)) !== null && /^DESPESAS\b/.test(l)) totalD = v;
+    else if (/^INVESTIMENTOS\b/.test(l) && (v = valueOf(l, /INVESTIMENTOS[^R]*/)) !== null) invest += v; // grupo 2.1.1.07: saída fora do total "DESPESAS"
     else if ((v = valueOf(l, /RESULTADO DO PER[ÍI]ODO/)) !== null) result = v;
     else {
       const m = new RegExp(`^(\\d(?:\\.\\d+)+)\\s+(.+?)\\s+${VALUE}`).exec(l);
@@ -59,6 +60,7 @@ export function parseBalanceteText(input: string[]): Balancete {
   }
 
   if (opening === null || totalR === null || totalD === null || result === null || total === null) throw new Error('Balancete: campos obrigatórios ausentes (saldo anterior, totais, resultado ou TOTAL)');
+  totalD += invest; // saídas = despesas + investimentos, como a planilha de despesas e o "Saídas" do resultado
   const sum = (k: 'receita' | 'despesa') => bal.filter(b => b.level === 4 && b.kind === k).reduce((s, b) => s + b.cents, 0);
   if (sum('receita') !== totalR) throw new Error(`Balancete: soma das receitas (${sum('receita')}) difere do total (${totalR})`);
   if (sum('despesa') !== totalD) throw new Error(`Balancete: soma das despesas (${sum('despesa')}) difere do total (${totalD})`);

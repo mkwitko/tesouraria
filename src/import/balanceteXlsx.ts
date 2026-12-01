@@ -22,7 +22,7 @@ export function parseBalanceteSheet(rows: unknown[][]): Balancete {
   let opening: Cents | null = null, totalR: Cents | null = null, totalD: Cents | null = null, result: Cents | null = null, total: Cents | null = null;
   const bal: BalanceteLine[] = [];
   const accounts: { name: string; cents: Cents }[] = [];
-  let inAccounts = false;
+  let inAccounts = false, invest = 0;
 
   for (const r of rows.slice(hi + 2)) {
     const raw = text(r[0]), label = raw.trim();
@@ -36,6 +36,7 @@ export function parseBalanceteSheet(rows: unknown[][]): Balancete {
     if (/^SALDO ANTERIOR/i.test(label)) opening = cents(r[1]);
     else if (/^RECEITAS OPERACIONAIS$/i.test(label)) totalR = cents(r[1]);
     else if (label === 'DESPESAS') totalD = cents(r[1]);
+    else if (/^INVESTIMENTOS\b/.test(label)) invest += cents(r[1]); // grupo 2.1.1.07: saída fora do total "DESPESAS"
     else if (/^RESULTADO DO PER[ÍI]ODO/i.test(label)) result = cents(r[1]);
     else {
       const m = /^(\d(?:\.\d+)+)\s+(.+)$/.exec(label);
@@ -44,6 +45,7 @@ export function parseBalanceteSheet(rows: unknown[][]): Balancete {
   }
 
   if (opening === null || totalR === null || totalD === null || result === null || total === null) throw new Error('Balancete: campos obrigatórios ausentes (saldo anterior, totais, resultado ou TOTAL)');
+  totalD += invest; // saídas = despesas + investimentos, como a planilha de despesas e o "Saídas" do resultado
   const sum = (k: 'receita' | 'despesa') => bal.filter(b => b.level === 4 && b.kind === k).reduce((s, b) => s + b.cents, 0);
   if (sum('receita') !== totalR) throw new Error(`Balancete: soma das receitas (${sum('receita')}) difere do total (${totalR})`);
   if (sum('despesa') !== totalD) throw new Error(`Balancete: soma das despesas (${sum('despesa')}) difere do total (${totalD})`);

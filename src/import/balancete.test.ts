@@ -52,6 +52,12 @@ describe('parseBalanceteText', () => {
     expect(b.accounts).toEqual([{ name: 'BANCO TESTE S.A.', cents: 100000 }, { name: 'Conta Transitória', cents: 0 }, { name: 'Carteira', cents: 23000 }]);
     expect(b.totalAccountsCents).toBe(123000);
   });
+  it('investimentos/imobilizado entram nas saídas (despesas do balancete)', () => {
+    const inv = lines.flatMap(l => (l.startsWith('RESULTADO') ? ['INVESTIMENTOS / IMOBILIZADO  R$ 30,00', '2.1.1.07 Imobilizado: Bens Imóveis  R$ 30,00', 'RESULTADO DO PERÍODO  R$ 200,00'] : l.startsWith('Saídas') ? [l, 'Investimentos / Imobilizado  -R$ 30,00'] : l.startsWith('Carteira') ? ['Carteira  R$ 200,00'] : l.startsWith('TOTAL') ? ['TOTAL  R$ 1.200,00'] : [l]));
+    const b = parseBalanceteText(inv);
+    expect(b.totalDespesasCents).toBe(15000);
+    expect(b.lines.find(l => l.code === '2.1.1.07')).toMatchObject({ kind: 'despesa', cents: 3000 });
+  });
   it('junta rótulo e valor quebrados em linhas separadas', () => {
     const split = lines.flatMap(l => {
       const m = /^(SALDO ANTERIOR|BANCO TESTE S\.A\.|Carteira) {2}(R\$ .+)$/.exec(l);
