@@ -1,6 +1,6 @@
 import { hasLegacyPending } from '../domain/accounts';
 import type { Balancete, BankTx, Expense, Month, Receipt } from '../domain/types';
-import { mergePayments, type Pagamentos } from './pagamentos';
+import { joinPagamentos, mergePayments, type Pagamentos } from './pagamentos';
 
 export interface ParsedFile { name: string; sha256: string; kind: 'balancete' | 'receitas' | 'despesas' | 'pagamentos' | 'mensalidades' | 'ofx' | 'anexo'; month: Month | null; data?: unknown; buf: ArrayBuffer }
 export interface MonthBundle {
@@ -54,12 +54,13 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
     const m = detectMonth(f);
     if (!m) { orphans.push(f); continue; }
     const b = get(m);
-    if (f.kind !== 'anexo' && b[SLOT[f.kind]]) b.problems.push(`arquivo duplicado: ${f.kind}`);
+    const joined = f.kind === 'pagamentos' && b.pagamentos ? joinPagamentos(b.pagamentos, f.data as Pagamentos) : null; // A7 + C3 do mesmo mês
+    if (f.kind !== 'anexo' && !joined && b[SLOT[f.kind]]) b.problems.push(`arquivo duplicado: ${f.kind}`);
     if (f.kind !== 'anexo') (b.sources ??= []).push(f);
     if (f.kind === 'balancete') b.balancete = f.data as Balancete;
     else if (f.kind === 'receitas') b.receipts = f.data as Receipt[];
     else if (f.kind === 'despesas') b.expenses = f.data as Expense[];
-    else if (f.kind === 'pagamentos') b.pagamentos = f.data as Pagamentos;
+    else if (f.kind === 'pagamentos') b.pagamentos = joined ?? (f.data as Pagamentos);
     else if (f.kind === 'ofx') b.bank = f.data as MonthBundle['bank'];
     else b.attachments.push(f);
   }
@@ -75,6 +76,13 @@ export function groupFilesByMonth(files: ParsedFile[]): Map<Month, MonthBundle> 
   if (orphans.length) out.set('sem-mes', { month: 'sem-mes', attachments: orphans, problems: orphans.map(o => `escolha o mês: ${o.name}`), warnings: [] });
   return out;
 }
+
+/** Forma de pagamento: A7 (receitas) e C3 (despesas) do mesmo mês ocupam o mesmo cartão, um de cada escopo. */
+const scopeOf = (f: ParsedFile) => (f.kind === 'pagamentos' ? (f.data as Pagamentos | undefined)?.scope : undefined);
+/** Mesmo lugar no mês (um novo substitui o outro): mesmo tipo e, em forma de pagamento, mesmo escopo (ou um deles completo). */
+export const sameSlot = (a: ParsedFile, b: ParsedFile) => a.kind === b.kind && (a.kind !== 'pagamentos' || !scopeOf(a) || !scopeOf(b) || scopeOf(a) === scopeOf(b));
+/** Chave do hash do arquivo em sourceHashes: o C3 junto com o A7 vai em 'pagamentos2' (a chave 'pagamentos' fica com o A7). */
+export const sourceKey = (f: ParsedFile, siblings: ParsedFile[]) => (scopeOf(f) === 'despesas' && siblings.some(s => scopeOf(s) === 'receitas') ? 'pagamentos2' : f.kind);
 
 export interface StoredBase { balancete: Balancete; receipts: Receipt[]; expenses: Expense[] }
 /**
@@ -98,10 +106,10 @@ export function completeBundle(b: MonthBundle, base: StoredBase): MonthBundle {
  * quando o valor não mudou (mesma regra de saveMonthBundle). Conta receitas e despesas novas cujo valor mudou.
  */
 export function lostPayments(b: MonthBundle, base: Pick<StoredBase, 'receipts' | 'expenses'>): number {
-  if (b.pagamentos) return 0;
+  const coverR = !!b.pagamentos && b.pagamentos.scope !== 'despesas', coverE = !!b.pagamentos && b.pagamentos.scope !== 'receitas';
   const oldR = new Map(base.receipts.map(r => [r.number, r])), oldE = new Map(base.expenses.map(e => [e.number, e]));
-  const r = (b.receipts ?? []).filter(x => { const o = oldR.get(x.number); return !x.payments && !!o?.payments?.length && o.totalCents !== x.totalCents; }).length;
-  const e = (b.expenses ?? []).filter(x => { const o = oldE.get(x.number); return !x.payments && !!o?.payments?.length && o.cents !== x.cents; }).length;
+  const r = coverR ? 0 : (b.receipts ?? []).filter(x => { const o = oldR.get(x.number); return !x.payments && !!o?.payments?.length && o.totalCents !== x.totalCents; }).length;
+  const e = coverE ? 0 : (b.expenses ?? []).filter(x => { const o = oldE.get(x.number); return !x.payments && !!o?.payments?.length && o.cents !== x.cents; }).length;
   return r + e;
 }
 

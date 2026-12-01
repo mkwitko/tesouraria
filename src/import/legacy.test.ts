@@ -120,7 +120,7 @@ describe('entrada por forma de pagamento antiga', () => {
     expect(legacyKind(pag)).toBe('pagamentos');
     expect(legacyKind(ent)).toBe('receitas');
     const p = parseLegacyPagamentos(pag);
-    expect(p).toEqual({ month: '2024-01', receitasOnly: true, despesas: [], receitas: [
+    expect(p).toEqual({ month: '2024-01', scope: 'receitas', despesas: [], receitas: [
       { number: '0001-2024', method: 'Dinheiro', cents: 6000 }, { number: '0001-2024', method: 'PIX', cents: 800 }, { number: '0003-2024', method: 'PIX', cents: 1050 },
     ] });
     const m = mergePayments(parseLegacyEntradas(ent), [{ number: 'L2024-01-001', cents: 5 } as Expense], p);
@@ -131,5 +131,51 @@ describe('entrada por forma de pagamento antiga', () => {
   it('bloqueia total por forma ou geral divergente', () => {
     expect(() => parseLegacyPagamentos(pag.map(l => (l.startsWith('Total PIX') ? 'Total PIX:  18,00' : l)))).toThrow(/PIX/);
     expect(() => parseLegacyPagamentos(pag.map(l => (l.startsWith('Total Geral') ? 'Total Geral:  1,00' : l)))).toThrow(/Total Geral/);
+  });
+});
+
+const c3 = [
+  ...head, 'Despesas - mes:  02/2024', 'Forma  Tipo', 'Tipo de Despesa  Data  Número  Fornecedor  Valor', 'Pagamento  Docto.',
+  'Combustível e  Cupom', 'Dinheiro  06/02/2024  1965  Posto Teste Ltda  50,00', 'Lubriﬁcantes  Fiscal', 'observação um',
+  'Dinheiro  Manutenção Predial  10/02/2024  Nota Fiscal  3689  Loja Teste ME  18,00', 'outra observação',
+  'Cupom', 'Dinheiro  Plantio  01/02/2024  -  Agro Teste  39,50', 'Fiscal', 'nota', 'Total do Grupo:  107,50', ...foot('1/2'), ...head.slice(0, 1),
+  'PIX  Alimentação  02/02/2024  Nota Fiscal  12309  Mercado Teste S/A  158,83', 'ressarcimento', 'Total do Grupo:  158,83', 'Total Geral:  266,33', ...foot('2/2'),
+];
+
+describe('saída por forma de pagamento antiga (C3)', () => {
+  it('é detectada pelo cabeçalho de colunas (mesmo título das Saídas) e lê despesas por forma, com categoria quebrada', () => {
+    expect(legacyKind(c3)).toBe('pagamentos');
+    expect(legacyKind(sai)).toBe('despesas');
+    const p = parseLegacyPagamentos(c3);
+    expect(p).toMatchObject({ month: '2024-02', scope: 'despesas', receitas: [] });
+    expect(p.despesas).toEqual([
+      { date: '2024-02-06', supplier: 'Posto Teste Ltda', category: 'Combustível e Lubrificantes', method: 'Dinheiro', cents: 5000 },
+      { date: '2024-02-10', supplier: 'Loja Teste ME', category: 'Manutenção Predial', method: 'Dinheiro', cents: 1800 },
+      { date: '2024-02-01', supplier: 'Agro Teste', category: 'Plantio', method: 'Dinheiro', cents: 3950 },
+      { date: '2024-02-02', supplier: 'Mercado Teste S/A', category: 'Alimentação', method: 'PIX', cents: 15883 },
+    ]);
+  });
+  it('bloqueia total do grupo ou total geral divergente', () => {
+    expect(() => parseLegacyPagamentos(c3.map(l => (l === 'Total do Grupo:  158,83' ? 'Total do Grupo:  158,84' : l)))).toThrow(/grupo/);
+    expect(() => parseLegacyPagamentos(c3.map(l => (l.startsWith('Total Geral') ? 'Total Geral:  1,00' : l)))).toThrow(/Total Geral/);
+  });
+  it('casa com despesas por data+fornecedor+valor, depois data+valor único; avisa sem casamento e nunca bloqueia', () => {
+    const e = (n: number, date: string, supplier: string, cents: number) => ({ number: `L2024-02-00${n}`, date, supplier, cents } as Expense);
+    const p = parseLegacyPagamentos(c3);
+    const m = mergePayments(undefined, [e(1, '2024-02-06', 'POSTO TESTE LTDA.', 5000), e(2, '2024-02-10', 'Outro Nome', 1800), e(3, '2024-02-20', 'Sem Linha', 7), e(4, '2024-02-02', 'Mercado Teste S/A', 15883)], p);
+    expect(m.expenses!.map(x => x.payments)).toEqual([[{ method: 'Dinheiro', cents: 5000 }], [{ method: 'Dinheiro', cents: 1800 }], undefined, [{ method: 'PIX', cents: 15883 }]]);
+    expect(m.warnings.join('|')).toMatch(/L2024-02-003 ausente/);
+    expect(m.warnings.join('|')).toMatch(/2024-02-01 \(3950 centavos\)/);
+    expect(m.warnings).toHaveLength(2);
+  });
+  it('lançamentos idênticos casam um a um e ambíguo vira aviso', () => {
+    const p = { month: '2024-02', receitas: [], scope: 'despesas' as const, despesas: [
+      { date: '2024-02-01', supplier: 'A', category: '', method: 'PIX', cents: 10 }, { date: '2024-02-01', supplier: 'A', category: '', method: 'Dinheiro', cents: 10 },
+      { date: '2024-02-03', supplier: 'x', category: '', method: 'PIX', cents: 5 }] };
+    const e = (n: string, date: string, supplier: string, cents: number) => ({ number: n, date, supplier, cents } as Expense);
+    const m = mergePayments(undefined, [e('a', '2024-02-01', 'A', 10), e('b', '2024-02-01', 'A', 10), e('c', '2024-02-03', 'y', 5), e('d', '2024-02-03', 'z', 5)], p);
+    expect(m.expenses!.slice(0, 2).map(x => x.payments![0].method)).toEqual(['PIX', 'Dinheiro']);
+    expect(m.expenses!.slice(2).map(x => x.payments)).toEqual([undefined, undefined]);
+    expect(m.warnings.filter(w => /ausente/.test(w))).toHaveLength(2);
   });
 });

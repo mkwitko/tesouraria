@@ -12,7 +12,7 @@ export const DOCS: { key: DocKey; label: string; title: string; format: string; 
   { key: 'receitas', label: 'Receitas (XLSX ou PDF)', title: 'Receitas', format: 'XLSX ou PDF', accept: '.xlsx,.pdf', level: 'obrigatório', hint: 'PDF antigo: Relatório de Entradas' },
   { key: 'despesas', label: 'Despesas (XLSX ou PDF)', title: 'Despesas', format: 'XLSX ou PDF', accept: '.xlsx,.pdf', level: 'obrigatório', hint: 'PDF antigo: Relatório de Saídas' },
   { key: 'ofx', label: 'Extrato (OFX)', title: 'Extrato', format: 'OFX', accept: '.ofx', level: 'recomendado' },
-  { key: 'pagamentos', label: 'Forma de pagamento (XLSX ou PDF)', title: 'Forma de pagamento', format: 'XLSX ou PDF', accept: '.xlsx,.pdf', level: 'recomendado', hint: 'PDF antigo: Entrada por forma de pagamento' },
+  { key: 'pagamentos', label: 'Forma de pagamento (XLSX ou PDF)', title: 'Forma de pagamento', format: 'XLSX ou PDF', accept: '.xlsx,.pdf', level: 'recomendado', hint: 'PDF antigo: Entrada (A7) e Saída (C3) por forma de pagamento' },
 ];
 
 /** Tipo pelo nome do arquivo (reserva): "forma de pagamento" vence "receitas". */

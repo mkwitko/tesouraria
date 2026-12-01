@@ -18,7 +18,7 @@ const money = (s: string): Cents => parseBRL(s);
 
 /** Sem cabeçalho/rodapé de página do navegador; ligaduras ("ﬁ") desfeitas. */
 const HEADERS = [/Real Valor - Sistema Financeiro/i, /^https?:\/\//i, /^Operador:/i, /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/, // cabeçalho/rodapé e CNPJ
-  /^Recibo\s+Tipo de Entrada\s+Valor$/i, /^Tipo de Despesa\s+Data\b/i, /^Recibo\s+Data\s+Nome do S[óo]cio/i]; // cabeçalho das colunas
+  /^Recibo\s+Tipo de Entrada\s+Valor$/i, /^Forma\s+Tipo$/i, /^Pagamento\s+Docto\.?$/i, /^Tipo de Despesa\s+Data\b/i, /^Recibo\s+Data\s+Nome do S[óo]cio/i]; // cabeçalho das colunas
 const clean = (input: string[]) => input.map(l => l.normalize('NFKC').trim()).filter(l => l && !HEADERS.some(h => h.test(l)));
 
 export type LegacyKind = 'balancete' | 'receitas' | 'despesas' | 'pagamentos';
@@ -26,6 +26,7 @@ export type LegacyKind = 'balancete' | 'receitas' | 'despesas' | 'pagamentos';
 export function legacyKind(lines: string[]): LegacyKind | null {
   const top = lines.slice(0, 15).map(x => x.trim());
   if (top.some(l => /^Receitas\s*-\s*m[eê]s:/i.test(l)) && top.some(l => /Nome do S[óo]cio Pagante/i.test(l))) return 'pagamentos'; // mesmo título das Entradas
+  if (top.some(l => /^Despesas\s*-\s*m[eê]s:/i.test(l)) && top.some(l => /^Forma\s+Tipo$/i.test(l))) return 'pagamentos'; // Saída por forma de pagamento (C3): mesmo título das Saídas
   for (const l of top) {
     if (/^BALANCETE\b.*DE VERIFICA[ÇC][ÃA]O\s*-\s*M[ÊE]S:/i.test(l)) return 'balancete';
     if (/^Receitas\s*-\s*m[eê]s:\s*\d{2}\/\d{4}/i.test(l)) return 'receitas';
@@ -123,6 +124,7 @@ export function parseLegacyEntradas(input: string[]): Receipt[] {
   return out;
 }
 
+const dash = (s: string) => (s.trim() === '-' ? '' : words(s));
 const DATE = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 const isMoney = (s: string | undefined) => !!s && new RegExp(`^${MONEY}$`).test(s);
 interface Row { i: number; cat: string; date: string; docType: string; docNumber: string; supplier: string; cents: Cents }
@@ -166,7 +168,6 @@ export function parseLegacySaidas(input: string[]): Expense[] {
       const notes: string[] = [];
       const wrapped = (j: number) => { const n = rows.get(j); return !!n && (!n.cat || !n.supplier); };
       for (let j = used.has(i + 1) ? i + 2 : i + 1; free(j) && !wrapped(j + 1); j++) { notes.push(words(lines[j])); used.add(j); }
-      const dash = (s: string) => (s.trim() === '-' ? '' : words(s));
       group.push({ number: `L${hm[2]}-${hm[1]}-${String(++seq).padStart(3, '0')}`, date: r.date, month: r.date.slice(0, 7), category: '', legacyCategory: words(r.cat), docType: dash(r.docType), docNumber: dash(r.docNumber), supplier: dash(r.supplier), cents: r.cents, notes: notes.join(' ') });
       continue;
     }
@@ -189,13 +190,15 @@ export function parseLegacySaidas(input: string[]): Expense[] {
 
 /**
  * Entrada por forma de pagamento: "<Forma>  <Recibo 0053/2024>  <Data>  <Sócio>  <Valor>", "Total <Forma>:" por forma e
- * "Total Geral:". Só receitas (receitasOnly: as despesas do mês não são conferidas por este relatório).
+ * "Total Geral:". Só receitas (scope 'receitas': as despesas do mês não são conferidas por este relatório).
+ * Com o título de Despesas (Saída por forma de pagamento, C3) lê só despesas (ver parseLegacySaidaPagamentos).
  */
 export function parseLegacyPagamentos(input: string[]): Pagamentos {
+  if (input.slice(0, 15).some(l => /^Despesas\s*-\s*m[eê]s:/i.test(l.trim()))) return parseLegacySaidaPagamentos(input);
   const lines = clean(input);
   const hm = lines.map(l => /^Receitas\s*-\s*m[eê]s:\s*(\d{2})\/(\d{4})/i.exec(l)).find(Boolean);
   if (!hm) throw new Error('Entrada por forma de pagamento: mês não encontrado no título');
-  const out: Pagamentos = { month: `${hm[2]}-${hm[1]}`, receitas: [], despesas: [], receitasOnly: true };
+  const out: Pagamentos = { month: `${hm[2]}-${hm[1]}`, receitas: [], despesas: [], scope: 'receitas' };
   const row = new RegExp(`^(.+?)\\s{2,}(\\d+)/(\\d{4})\\s{2,}\\d{2}/\\d{2}/\\d{4}\\b.*?\\s(${MONEY})$`);
   const byMethod = new Map<string, Cents>();
   let grand: Cents | null = null;
@@ -214,5 +217,47 @@ export function parseLegacyPagamentos(input: string[]): Pagamentos {
   if (grand === null) throw new Error('Entrada por forma de pagamento: "Total Geral" não encontrado');
   const sum = out.receitas.reduce((s, r) => s + r.cents, 0);
   if (sum !== grand) throw new Error(`Entrada por forma de pagamento: soma das linhas (${sum}) difere do Total Geral (${grand})`);
+  return out;
+}
+
+/**
+ * Saída por forma de pagamento (C3): "<Forma>  [Tipo de Despesa]  <Data>  [Tipo Docto]  <Número>  <Fornecedor>  <Valor>",
+ * observação na linha seguinte, "Total do Grupo:" por forma e "Total Geral:". Tipo de despesa quebrado em duas linhas
+ * (metade acima, metade abaixo da linha do lançamento) é recomposto; tipo de documento e fornecedor não são necessários
+ * para casar com as despesas (ver mergePayments), então só a categoria é lida por melhor esforço.
+ */
+export function parseLegacySaidaPagamentos(input: string[]): Pagamentos {
+  const lines = clean(input);
+  const hm = lines.map(l => /^Despesas\s*-\s*m[eê]s:\s*(\d{2})\/(\d{4})/i.exec(l)).find(Boolean);
+  if (!hm) throw new Error('Saída por forma de pagamento: mês não encontrado no título');
+  const out: Pagamentos = { month: `${hm[2]}-${hm[1]}`, receitas: [], despesas: [], scope: 'despesas' };
+  const rowOf = (l: string) => {
+    const t = l.split(/\s{2,}/), d = t.findIndex(x => DATE.test(x));
+    if (d < 1 || d > 2 || !isMoney(t[t.length - 1])) return null;
+    const after = t.slice(d + 1, -1), [, dd, mm, yy] = DATE.exec(t[d])!;
+    return { method: t[0], cat: d === 2 ? t[1] : '', date: `${yy}-${mm}-${dd}`, supplier: after.length >= 3 ? after.slice(2).join(' ') : after.length === 2 ? after[1] : (after[0] ?? ''), cents: money(t[t.length - 1]) };
+  };
+  const total = (l: string, label: string) => { const m = new RegExp(`^${label}:\\s*(${MONEY})$`, 'i').exec(l); return m ? money(m[1]) : null; };
+  const head = (j: number) => { const l = lines[j]; return l !== undefined && !rowOf(l) && total(l, 'Total (?:do Grupo|Geral)') === null ? l.split(/\s{2,}/)[0] : ''; };
+  let group: number[] = [], grand: Cents | null = null;
+  lines.forEach((l, i) => {
+    const r = rowOf(l);
+    if (r) {
+      const cat = r.cat || `${head(i - 1)} ${head(i + 1)}`.trim(); // categoria quebrada: a linha do lançamento só traz a forma
+      out.despesas.push({ date: r.date, supplier: dash(r.supplier), category: words(cat), method: words(r.method), cents: r.cents });
+      group.push(out.despesas.length - 1);
+      return;
+    }
+    const g = total(l, 'Total do Grupo');
+    if (g !== null) {
+      const s = group.reduce((t, j) => t + out.despesas[j].cents, 0);
+      if (s !== g) throw new Error(`Saída por forma de pagamento: soma do grupo ${out.despesas[group[0]]?.method ?? ''} (${s}) difere do total do grupo (${g})`);
+      group = [];
+    } else grand = total(l, 'Total Geral') ?? grand;
+  });
+  if (group.length) throw new Error('Saída por forma de pagamento: grupo sem "Total do Grupo"');
+  if (grand === null) throw new Error('Saída por forma de pagamento: "Total Geral" não encontrado');
+  const sum = out.despesas.reduce((s, d) => s + d.cents, 0);
+  if (sum !== grand) throw new Error(`Saída por forma de pagamento: soma das linhas (${sum}) difere do Total Geral (${grand})`);
   return out;
 }
