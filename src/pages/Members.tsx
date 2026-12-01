@@ -7,8 +7,7 @@ import { Money } from '../components/Money';
 import { Alert, Card, Empty, Loading, PageHeader, SortHead, Table, Tag, btnGhost, btnPrimary, field, pill, sortBy, type Sort } from '../components/ui';
 import { getDuesTargetBp, getHealthSettings, listAliases, listDues, listForecastItems, listMembers, listMonths, mergeMember } from '../data/repo';
 import { useAsync } from '../data/useAsync';
-import { openOf } from '../domain/dues';
-import { memberIndex, overview } from '../domain/memberAnalytics';
+import { aging, memberIndex, overview } from '../domain/memberAnalytics';
 import { canonicalSlug } from '../domain/memberStats';
 
 const TABS = [['visao', 'Visão geral'], ['inadimplencia', 'Inadimplência'], ['movimento', 'Movimento'], ['projecao', 'Projeção de mensalidades'], ['risco', 'Risco']] as const;
@@ -19,13 +18,20 @@ export default function Members() {
   const [params, setParams] = useSearchParams();
   const tab: TabKey = TABS.some(([k]) => k === params.get('aba')) ? (params.get('aba') as TabKey) : 'visao';
   const [sort, setSort] = useState<Sort<'name' | 'total' | 'last' | 'without' | 'open'>>(null);
-  const [q, setQ] = useState(''), [sel, setSel] = useState<string[]>([]), [msg, setMsg] = useState('');
+  const [q, setQ] = useState(''), [sel, setSel] = useState<string[]>([]), [msg, setMsg] = useState(''), [merging, setMerging] = useState(false);
+
+  const an = useMemo(() => {
+    if (!data || !data[0].length) return null;
+    const ix = memberIndex(data[0], data[3], data[2], data[1]);
+    return { ix, ov: overview(ix, 24), noDues: ix.dues.size ? [...ix.receipts.keys()].filter(k => !ix.dues.has(k)).length : 0 };
+  }, [data]);
 
   const rows = useMemo(() => {
-    if (!data || !data[0].length) return [];
+    if (!data || !data[0].length || !an) return [];
     const [months, members, aliases, dues] = data;
-    const open = new Map<string, number>(); // canônico → em aberto
-    for (const [slug, d] of Object.entries(dues)) { const k = canonicalSlug(slug, aliases); open.set(k, (open.get(k) ?? 0) + openOf(d)); }
+    // em aberto até o mês de referência (sem parcelas futuras); sócio sem mensalidades: nulo
+    const open = new Map<string, number>([...an.ix.dues.keys()].map(k => [k, 0]));
+    for (const r of aging(an.ix).rows) open.set(r.slug, r.openCents);
     const last = months[months.length - 1].month, from = addMonths(last, -11);
     const win = months.filter(m => m.month >= from);
     const tot = new Map<string, Map<string, number>>(); // canônico → mês → centavos
@@ -46,13 +52,7 @@ export default function Members() {
         without: win.filter(m => (mm.get(m.month) ?? 0) <= 0).length, winSize: win.length,
       };
     }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' }));
-  }, [data]);
-
-  const an = useMemo(() => {
-    if (!data || !data[0].length) return null;
-    const ix = memberIndex(data[0], data[3], data[2], data[1]);
-    return { ix, ov: overview(ix, 24), noDues: ix.dues.size ? [...ix.receipts.keys()].filter(k => !ix.dues.has(k)).length : 0 };
-  }, [data]);
+  }, [data, an]);
 
   if (!data) return <><PageHeader title="Sócios" /><Loading loading={loading} error={error} /></>;
   if (!data[0].length) return <><PageHeader title="Sócios" /><Empty /></>;
@@ -63,10 +63,13 @@ export default function Members() {
   const winSize = rows[0]?.winSize ?? 0;
   const head = (k: NonNullable<typeof sort>['key'], label: string) => <SortHead k={k} label={label} sort={sort} set={setSort} />;
 
+  const check = (r: (typeof rows)[number]) => <input type="checkbox" className="size-5 shrink-0" aria-label={`Selecionar ${r.name} para mesclar`} checked={sel.includes(r.slug)} disabled={!sel.includes(r.slug) && sel.length >= 2} onChange={e => setSel(s => (e.target.checked ? [...s, r.slug] : s.filter(x => x !== r.slug)))} />;
+  const openTag = (c: number | null) => (c === null ? <span className="text-muted" title="Sem dados na planilha de Mensalidades">—</span> : c > 0 ? <Tag tone="bad" dot><Money cents={c} /><span className="sr-only"> em aberto na planilha</span></Tag> : <Tag tone="ok" dot>em dia<span className="sr-only"> na planilha</span></Tag>);
+
   async function merge(keep: string, drop: string) {
     if (canonicalSlug(keep, aliases) === drop) { setMsg('Mesclagem inválida: criaria um ciclo.'); return; }
     if (!window.confirm('Mesclar os dois cadastros? As contribuições passam a ser somadas no cadastro mantido.')) return;
-    try { await mergeMember(drop, keep); setSel([]); setMsg('Cadastros mesclados.'); reload(); } catch (e) { setMsg((e as Error).message); }
+    try { await mergeMember(drop, keep); setSel([]); setMerging(false); setMsg('Cadastros mesclados.'); reload(); } catch (e) { setMsg((e as Error).message); }
   }
 
   return (
@@ -83,9 +86,10 @@ export default function Members() {
       {an && tab === 'risco' && <RiskTab ix={an.ix} noDues={an.noDues} />}
       {tab === 'visao' && <div className="space-y-5">
         {an && <OverviewTab ov={an.ov} totalOpen={openTotal} withOpen={withOpen} />}
-        <Card icon={Users} title="Cadastro" note="Toque no cabeçalho para ordenar. Marque dois cadastros para mesclar duplicados." actions={
+        <Card icon={Users} title="Cadastro" note={merging ? 'Marque os dois cadastros duplicados e escolha qual manter.' : `Toque no cabeçalho para ordenar. Recibos dos últimos ${winSize} meses importados; a coluna Mensalidades vem da planilha.`} actions={<>
+          <button className={merging ? btnPrimary : btnGhost} aria-pressed={merging} onClick={() => { setMerging(m => !m); setSel([]); }}><GitMerge aria-hidden className="size-4" />{merging ? 'Concluir mesclagem' : 'Mesclar cadastros'}</button>
           <label className="relative w-full sm:w-64"><span className="sr-only">Buscar sócio</span><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input className={`${field} w-full pl-9`} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nome" /></label>
-        }>
+        </>}>
           {msg && <div className="mb-3"><Alert tone="info">{msg}</Alert></div>}
           {sel.length > 0 && (
             <div role="region" aria-label="Mesclar cadastros" className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft p-3 text-sm">
@@ -95,21 +99,35 @@ export default function Members() {
                 <button className={btnPrimary} onClick={() => void merge(pair[0].slug, pair[1].slug)}>Manter {pair[0].name}</button>
                 <button className={btnPrimary} onClick={() => void merge(pair[1].slug, pair[0].slug)}>Manter {pair[1].name}</button>
               </> : <span className="font-medium">1 selecionado · marque outro cadastro para mesclar</span>}
-              <button className={`${btnGhost} ml-auto`} onClick={() => setSel([])}>Cancelar</button>
+              <button className={`${btnGhost} ml-auto`} onClick={() => setSel([])}>Limpar</button>
             </div>
           )}
-          <Table caption="Lista de sócios" head={['', head('name', 'Nome'), head('total', `Recibos ${winSize} meses`), head('last', 'Último recibo'), head('without', 'Meses sem recibo'), <span key="o" className="block text-right">{head('open', 'Em aberto')}</span>]}>
+          <ul className="divide-y divide-line rounded-xl border border-line sm:hidden" aria-label="Lista de sócios">
             {shown.map(r => (
-              <tr key={r.slug}>
-                <td><input type="checkbox" className="size-5" aria-label={`Selecionar ${r.name} para mesclar`} checked={sel.includes(r.slug)} disabled={!sel.includes(r.slug) && sel.length >= 2} onChange={e => setSel(s => (e.target.checked ? [...s, r.slug] : s.filter(x => x !== r.slug)))} /></td>
-                <td><Link className="font-medium text-accent underline" to={`/socios/${r.slug}`}>{r.name}</Link></td>
-                <td><Money cents={r.total12} /></td>
-                <td>{r.last ? monthShort(r.last) : '—'}</td>
-                <td>{r.without} de {r.winSize}</td>
-                <td className="text-right">{r.openCents === null ? <span className="text-muted">—</span> : r.openCents > 0 ? <Tag tone="bad" dot><Money cents={r.openCents} /><span className="sr-only"> em aberto</span></Tag> : <Tag tone="ok" dot>em dia</Tag>}</td>
-              </tr>
+              <li key={r.slug} className="flex items-center gap-3 px-3.5 py-3">
+                {merging && check(r)}
+                <div className="min-w-0 flex-1">
+                  <Link className="block truncate font-medium text-accent underline" to={`/socios/${r.slug}`}>{r.name}</Link>
+                  <p className="mt-0.5 text-xs text-muted">Último recibo {r.last ? monthShort(r.last) : '—'} · {r.without} de {r.winSize} sem recibo</p>
+                </div>
+                {openTag(r.openCents)}
+              </li>
             ))}
-          </Table>
+          </ul>
+          <div className="max-sm:hidden">
+            <Table caption="Lista de sócios" head={[...(merging ? [''] : []), head('name', 'Nome'), head('total', `Recibos ${winSize} meses`), head('last', 'Último recibo'), head('without', 'Meses sem recibo'), <span key="o" className="block text-right">{head('open', 'Mensalidades')}</span>]}>
+              {shown.map(r => (
+                <tr key={r.slug}>
+                  {merging && <td>{check(r)}</td>}
+                  <td><Link className="font-medium text-accent underline" to={`/socios/${r.slug}`}>{r.name}</Link></td>
+                  <td><Money cents={r.total12} /></td>
+                  <td>{r.last ? monthShort(r.last) : '—'}</td>
+                  <td>{r.without} de {r.winSize}</td>
+                  <td className="text-right">{openTag(r.openCents)}</td>
+                </tr>
+              ))}
+            </Table>
+          </div>
         </Card>
       </div>}
     </>

@@ -37,6 +37,7 @@ export default function Projection() {
   if (!data || !view) return <><PageHeader title="Projeção" /><Loading loading={loading} error={error} />{data && <Empty />}</>;
   const { last, goal, fixedAvg, reserve, runs, items, dues12 } = view;
   const DUES = dues12 ? `Base + mensalidades a ${num(dues12.targetBp / 100)}%` : '';
+  const duesEnd = dues12?.pts.at(-1);
   const pts = runs[sel];
   const start = last.balancete.totalAccountsCents;
   const st = goalStatus(start, pts, fixedAvg, reserve);
@@ -79,17 +80,18 @@ export default function Projection() {
                 {fixedAvg > 0 && <ReferenceLine y={goal} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: 'Meta', position: 'insideTopLeft', fontSize: 12, fontWeight: 600, fill: CHART.ink }} />}
                 <Area type="monotone" dataKey={LABEL[sel]} stroke="none" fill="url(#proj-fill)" legendType="none" tooltipType="none" isAnimationActive={false} />
                 {SC.map(n => <Line key={n} type="monotone" dataKey={LABEL[n]} stroke={COLOR[n]} strokeWidth={sel === n ? 3 : 1.5} strokeOpacity={sel === n ? 1 : 0.6} dot={false} isAnimationActive={false} />)}
-                {dues12 && <Line type="monotone" dataKey={DUES} stroke={CHART.selEnd} strokeWidth={2} strokeDasharray="2 4" strokeLinecap="round" dot={false} isAnimationActive={false} />}
-                {end && <ReferenceDot x={end.month} y={end.saldoCents} r={5} fill={CHART.white} stroke={COLOR[sel]} strokeWidth={3} label={{ value: tickBRL(end.saldoCents), position: 'top', fontSize: 12, fontWeight: 700, fill: CHART.ink }} />}
+                {dues12 && <Line type="monotone" dataKey={DUES} stroke={CHART.accent} strokeWidth={3} strokeDasharray="0.5 6" strokeLinecap="round" dot={false} isAnimationActive={false} />}
+                {end && <ReferenceDot x={end.month} y={end.saldoCents} r={5} fill={CHART.white} stroke={COLOR[sel]} strokeWidth={3} label={{ value: tickBRL(end.saldoCents), position: duesEnd && duesEnd.saldoCents > end.saldoCents ? 'bottom' : 'top', fontSize: 12, fontWeight: 700, fill: CHART.ink }} />}
+                {duesEnd && <ReferenceDot x={duesEnd.month} y={duesEnd.saldoCents} r={4} fill={CHART.accent} stroke={CHART.white} strokeWidth={2} label={{ value: tickBRL(duesEnd.saldoCents), position: end && duesEnd.saldoCents <= end.saldoCents ? 'bottom' : 'top', fontSize: 12, fontWeight: 700, fill: CHART.accent }} />}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
           {dues12 && (
             <p className="mt-3 max-w-[75ch] text-sm text-muted">
-              <span className="font-medium text-ink">{DUES}</span> (pontilhada): a projeção base com a adimplência das mensalidades em {num(dues12.targetBp / 100)}% em vez de {num(dues12.rateBp / 100)}% (média de 6 meses), {(dues12.targetBp > dues12.rateBp ? '+' : '−')}<Money cents={Math.abs(dues12.pts[0].receitaCents - runs.base[0].receitaCents)} /> por mês; em {monthShort(dues12.pts[dues12.pts.length - 1].month)}: <Money cents={dues12.pts[dues12.pts.length - 1].saldoCents} />. Meta definida em <Link className="font-medium text-accent underline" to="/socios?aba=projecao">Sócios → Projeção de mensalidades</Link>.
+              <span className="font-medium text-ink">{DUES}</span> (verde, pontilhada; a tracejada escura é a meta de reserva): a projeção base com a adimplência das mensalidades em {num(dues12.targetBp / 100)}% em vez de {num(dues12.rateBp / 100)}% (média de 6 meses), {(dues12.targetBp > dues12.rateBp ? '+' : '−')}<Money cents={Math.abs(dues12.pts[0].receitaCents - runs.base[0].receitaCents)} /> por mês; em {monthShort(dues12.pts[dues12.pts.length - 1].month)}: <Money cents={dues12.pts[dues12.pts.length - 1].saldoCents} />. Meta definida em <Link className="font-medium text-accent underline" to="/socios?aba=projecao">Sócios → Projeção de mensalidades</Link>.
             </p>
           )}
-          <p className="mt-3 text-xs text-muted">Projeção gerada em {dateBR(new Date().toISOString().slice(0, 10))} · método v1 (média dos últimos 12 meses{view.historyLen >= 24 ? ' com fator sazonal' : ', sem sazonalidade: histórico menor que 24 meses'}) · {items.length} premissa(s) manual(is).</p>
+          <p className="mt-3 text-xs text-muted">Projeção gerada em {dateBR(new Date().toISOString().slice(0, 10))} · método v1 (média dos últimos 12 meses{view.historyLen >= 24 ? ' com fator sazonal' : ', sem sazonalidade: histórico menor que 24 meses'}) · {items.length === 1 ? '1 premissa manual' : `${items.length} premissas manuais`}.</p>
         </Card>
 
         <Card icon={SlidersHorizontal} title="Cenários" note="Variação percentual sobre a média de receitas e de despesas, entre −50% e +50%. Alterações valem só nesta tela.">

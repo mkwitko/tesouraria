@@ -7,7 +7,7 @@ import { Money } from '../components/Money';
 import { Alert, BRLTooltip, CHART, Card, EmptyState, Kpis, SortHead, Table, Tag, btnGhost, btnPrimary, field, sortBy, type Sort } from '../components/ui';
 import { logExport, saveDuesTargetBp } from '../data/repo';
 import { monthHealth } from '../domain/health';
-import { BUCKET_LABEL, aging, agingCsv, duesBasis, movement, risk, withDuesScenario, type Bucket, type MemberIndex, type OverviewPoint } from '../domain/memberAnalytics';
+import { BUCKET_LABEL, aging, agingCsv, duesBasis, movement, risk, withDuesScenario, type Bucket, type MemberIndex, type MovementEvent, type OverviewPoint } from '../domain/memberAnalytics';
 import { DEFAULT_SCENARIOS, goalStatus, project } from '../domain/projection';
 import type { ForecastItem, HealthSettings, MonthSummary } from '../domain/types';
 
@@ -17,41 +17,47 @@ const pct = (bp: number) => `${num(bp / 100)}%`;
 const count = (v: number) => (Number.isFinite(v) ? <span className="font-medium tabular-nums">{num(v, 0)}</span> : '—');
 const tick = { fontSize: 12, fill: CHART.tick };
 const legendText = (v: string) => <span style={{ color: CHART.tick }}>{v}</span>;
-const sinceFirst = (ov: OverviewPoint[]) => ov.slice(Math.max(0, ov.findIndex(p => p.payers > 0 || p.expectedCents > 0)));
+const sinceFirst = (ov: OverviewPoint[]) => ov.slice(Math.max(0, ov.findIndex(p => (p.payers ?? 0) > 0 || p.expectedCents > 0)));
+/** Plural real: 1 sócio, 2 sócios. */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const gapLabel = (missing: Set<string>) => (m: string) => `${monthLong(m)}${missing.has(m) ? ' · não importado' : ''}`;
 const memberLink = (slug: string, name: string) => <Link className="font-medium text-accent underline" to={`/socios/${slug}`}>{name}</Link>;
-const noDuesNote = (n: number) => n > 0 && <p className="mt-3 text-xs text-muted">{n} sócio(s) só com recibos, sem dados na planilha de Mensalidades, não entram nesta lista.</p>;
+const noDuesNote = (n: number) => n > 0 && <p className="mt-3 text-xs text-muted">{n === 1 ? '1 sócio só com recibos, sem dados na planilha de Mensalidades, não entra' : `${n} sócios só com recibos, sem dados na planilha de Mensalidades, não entram`} nesta lista.</p>;
+const futureNote = (n: number, ref: string | null) => n > 0 && ref && <p className="mt-3 text-xs text-muted">{plural(n, 'item', 'itens')} da planilha depois de {monthShort(ref)} (parcelas futuras ou mês ainda não importado) não {n === 1 ? 'conta' : 'contam'} como atraso.</p>;
 
 export function OverviewTab({ ov, totalOpen, withOpen }: { ov: OverviewPoint[]; totalOpen: number; withOpen: number }) {
   const series = sinceFirst(ov), last = series.at(-1);
   const lastCharged = [...series].reverse().find(p => p.rateBp !== null);
   if (!last) return null;
-  const chart = series.map(p => ({ month: p.month, Pagantes: p.payers, Ativos: p.active, 'Em aberto': p.openCents ?? undefined, Adimplência: p.rateBp ?? undefined }));
+  const missing = new Set(series.filter(p => !p.imported).map(p => p.month));
+  const chart = series.map(p => ({ month: p.month, Pagantes: p.payers ?? undefined, Ativos: p.active ?? undefined, 'Em aberto': p.openCents ?? undefined, Adimplência: p.rateBp ?? undefined }));
+  const gapNote = missing.size ? ` ${plural(missing.size, 'mês não importado aparece', 'meses não importados aparecem')} como lacuna.` : '';
   return (
     <div className="space-y-5">
       <Kpis items={[
-        { label: 'Sócios ativos', icon: Users, value: last.active, hint: `Recibo nos 12 meses até ${monthShort(last.month)} ou mensalidade cobrada no mês` },
-        { label: `Pagantes em ${monthShort(last.month)}`, icon: Activity, value: last.payers, hint: 'Com ao menos um recibo no mês' },
-        { label: 'Adimplência', icon: Target, value: lastCharged ? pct(lastCharged.rateBp!) : '—', hint: lastCharged ? `Pago ÷ previsto em ${monthShort(lastCharged.month)}` : 'Sem planilha de Mensalidades' },
-        { label: 'Inadimplência', icon: CalendarClock, value: <span className={totalOpen > 0 ? 'text-bad' : ''}><Money cents={totalOpen} /></span>, hint: `${withOpen} sócio(s) com pendência, todos os meses` },
+        { label: 'Sócios ativos', icon: Users, value: last.active ?? '—', hint: `Recibo nos meses importados dos 12 até ${monthShort(last.month)} ou mensalidade cobrada no mês` },
+        { label: `Pagantes em ${monthShort(last.month)}`, icon: Activity, value: last.payers ?? '—', hint: 'Com ao menos um recibo no mês' },
+        { label: lastCharged ? `Adimplência em ${monthShort(lastCharged.month)}` : 'Adimplência', icon: Target, value: lastCharged ? pct(lastCharged.rateBp!) : '—', hint: lastCharged ? 'Pago ÷ previsto no mês (mês em andamento não conta)' : 'Sem planilha de Mensalidades' },
+        { label: 'Inadimplência', icon: CalendarClock, value: <span className={totalOpen > 0 ? 'text-bad' : ''}><Money cents={totalOpen} /></span>, hint: `${plural(withOpen, 'sócio', 'sócios')} com pendência até ${monthShort(last.month)}` },
         { label: 'Ticket médio', icon: Hourglass, value: last.ticketCents === null ? '—' : <Money cents={last.ticketCents} />, hint: `Recibos ÷ pagantes em ${monthShort(last.month)}` },
       ]} />
       <div className="grid gap-5 xl:grid-cols-2">
-        <Card icon={Users} title="Pagantes e ativos" note={`Por mês, ${monthShort(series[0].month)} a ${monthShort(last.month)}. O mês mais recente em verde.`}>
+        <Card icon={Users} title="Pagantes e ativos" note={`Por mês, ${monthShort(series[0].month)} a ${monthShort(last.month)}. O mês mais recente em verde.${gapNote}`}>
           <div role="img" aria-label={`Gráfico de pagantes por mês e linha de sócios ativos; ${monthShort(last.month)}: ${last.payers} pagantes de ${last.active} ativos`} className="h-64 w-full">
             <ResponsiveContainer>
               <ComposedChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
                 <XAxis dataKey="month" tickFormatter={monthShort} tick={tick} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
                 <YAxis allowDecimals={false} tick={tick} axisLine={false} tickLine={false} width={36} />
-                <Tooltip content={<BRLTooltip labelFmt={monthLong} fmt={count} />} cursor={{ fill: CHART.cursor }} />
+                <Tooltip content={<BRLTooltip labelFmt={gapLabel(missing)} fmt={count} />} cursor={{ fill: CHART.cursor }} />
                 <Legend iconType="plainline" formatter={legendText} />
-                <Bar dataKey="Pagantes" radius={[6, 6, 0, 0]} isAnimationActive={false}>{chart.map((p, i) => <Cell key={p.month} fill={i === chart.length - 1 ? CHART.accent : CHART.pale} />)}</Bar>
+                <Bar dataKey="Pagantes" fill={CHART.pale} radius={[6, 6, 0, 0]} isAnimationActive={false}>{chart.map((p, i) => <Cell key={p.month} fill={i === chart.length - 1 ? CHART.accent : CHART.pale} />)}</Bar>
                 <Line dataKey="Ativos" stroke={CHART.ink} strokeWidth={2} dot={false} isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
         </Card>
-        <Card icon={Target} title="Adimplência e inadimplência" note="Barras: em aberto no mês. Linha: pago ÷ previsto. Só meses da planilha de Mensalidades.">
+        <Card icon={Target} title="Adimplência e inadimplência" note="Barras: em aberto no mês. Linha: pago ÷ previsto. Só meses da planilha de Mensalidades; o mês em andamento não entra na linha.">
           {lastCharged ? (
             <div role="img" aria-label={`Gráfico de valor em aberto e adimplência por mês; ${monthShort(lastCharged.month)}: ${pct(lastCharged.rateBp!)}`} className="h-64 w-full">
               <ResponsiveContainer>
@@ -60,7 +66,7 @@ export function OverviewTab({ ov, totalOpen, withOpen }: { ov: OverviewPoint[]; 
                   <XAxis dataKey="month" tickFormatter={monthShort} tick={tick} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
                   <YAxis yAxisId="c" tickFormatter={tickBRL} tick={tick} axisLine={false} tickLine={false} width={84} />
                   <YAxis yAxisId="p" orientation="right" domain={[0, 10000]} ticks={[0, 2500, 5000, 7500, 10000]} tickFormatter={v => `${v / 100}%`} tick={tick} axisLine={false} tickLine={false} width={44} />
-                  <Tooltip content={<BRLTooltip labelFmt={monthLong} fmt={(v, n) => (n === 'Adimplência' ? (Number.isFinite(v) ? <span className="font-medium tabular-nums">{pct(v)}</span> : '—') : undefined)} />} cursor={{ fill: CHART.cursor }} />
+                  <Tooltip content={<BRLTooltip labelFmt={gapLabel(missing)} fmt={(v, n) => (n === 'Adimplência' ? (Number.isFinite(v) ? <span className="font-medium tabular-nums">{pct(v)}</span> : '—') : undefined)} />} cursor={{ fill: CHART.cursor }} />
                   <Legend iconType="plainline" formatter={legendText} />
                   <Bar yAxisId="c" dataKey="Em aberto" fill={CHART.badPale} radius={[6, 6, 0, 0]} isAnimationActive={false} />
                   <Line yAxisId="p" dataKey="Adimplência" stroke={CHART.accent} strokeWidth={2.5} dot={false} connectNulls isAnimationActive={false} />
@@ -79,9 +85,9 @@ const BUCKET_TONE: Record<Bucket, 'warn' | 'bad'> = { '1': 'warn', '2-3': 'warn'
 export function AgingTab({ ix, lastMonth, noDues }: { ix: MemberIndex; lastMonth: string; noDues: number }) {
   const { rows, buckets } = useMemo(() => aging(ix), [ix]);
   const [only, setOnly] = useState<Bucket | null>(null);
-  const [sort, setSort] = useState<Sort<'name' | 'months' | 'open' | 'last'>>(null);
+  const [sort, setSort] = useState<Sort<'name' | 'since' | 'months' | 'open' | 'last'>>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false);
-  const shown = sortBy(rows.filter(r => !only || r.bucket === only), sort, { name: r => r.name, months: r => r.openMonths, open: r => r.openCents, last: r => r.lastPaid });
+  const shown = sortBy(rows.filter(r => !only || r.bucket === only), sort, { name: r => r.name, since: r => r.since, months: r => r.openMonths, open: r => r.openCents, last: r => r.lastPaid });
   const head = (k: NonNullable<typeof sort>['key'], label: string) => <SortHead k={k} label={label} sort={sort} set={setSort} />;
 
   async function exportCsv() {
@@ -92,36 +98,37 @@ export function AgingTab({ ix, lastMonth, noDues }: { ix: MemberIndex; lastMonth
       const a = document.createElement('a');
       a.href = url; a.download = `inadimplencia-${lastMonth}${only ? `-${only}` : ''}.csv`; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      setMsg({ tone: 'info', text: `CSV com ${shown.length} sócio(s) exportado. A exportação ficou registrada com o seu e-mail e a hora.` });
+      setMsg({ tone: 'info', text: `CSV com ${plural(shown.length, 'sócio', 'sócios')} exportado. A exportação ficou registrada com o seu e-mail e a hora.` });
     } catch (e) { setMsg({ tone: 'bad', text: `Não foi possível exportar: ${(e as Error).message}. Nada foi baixado.` }); } finally { setBusy(false); }
   }
 
   if (!ix.dues.size) return <Card><EmptyState icon={CalendarClock} title="Sem planilha de Mensalidades" action={<Link to="/importar" className={btnPrimary}>Importar planilha</Link>}>A inadimplência vem do previsto, pago e em aberto da planilha de Mensalidades.</EmptyState></Card>;
   return (
     <div className="space-y-5">
-      <Card icon={Hourglass} title="Faixas de atraso" note="Sócios por número de meses com valor em aberto. Toque numa faixa para filtrar a lista.">
+      <Card icon={Hourglass} title="Em atraso desde" note={`Faixa pelo mês em aberto mais antigo, contado até ${ix.ref ? monthShort(ix.ref) : '—'} (último mês importado). Toque numa faixa para filtrar a lista.`}>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label="Filtrar por faixa">
           {buckets.map(b => {
             const on = only === b.bucket;
             return (
               <button key={b.bucket} type="button" aria-pressed={on} onClick={() => setOnly(on ? null : b.bucket)}
                 className={`flex min-w-0 flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-colors sm:p-4 ${on ? 'border-accent bg-accent-soft' : 'border-transparent bg-canvas hover:border-line-strong'}`}>
-                <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm font-medium"><span className="whitespace-nowrap">{BUCKET_LABEL[b.bucket]}</span><Tag tone={BUCKET_TONE[b.bucket]} dot>{b.count} {b.count === 1 ? 'sócio' : 'sócios'}</Tag></span>
+                <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm font-medium"><span className="whitespace-nowrap">{BUCKET_LABEL[b.bucket]}</span><Tag tone={BUCKET_TONE[b.bucket]} dot>{plural(b.count, 'sócio', 'sócios')}</Tag></span>
                 <span className={`text-[clamp(1.125rem,5vw,1.5rem)] font-semibold tracking-tight ${b.cents > 0 ? 'text-bad' : ''}`}><Money cents={b.cents} /></span>
               </button>
             );
           })}
         </div>
       </Card>
-      <Card icon={CalendarClock} title={only ? `Devedores · ${BUCKET_LABEL[only]}` : 'Devedores'} note="Lista nominal de acesso restrito. Último pagamento: o mês mais recente com recibo ou mensalidade paga."
+      <Card icon={CalendarClock} title={only ? `Devedores · ${BUCKET_LABEL[only]}` : 'Devedores'} note="Lista nominal de acesso restrito. Em atraso desde: o mês em aberto mais antigo. Último pagamento: o mês mais recente com recibo ou mensalidade paga."
         actions={<button className={btnGhost} disabled={busy || !shown.length} onClick={() => void exportCsv()}><Download aria-hidden className="size-4" />{busy ? 'Registrando…' : 'Exportar CSV'}</button>}>
         {msg && <div className="mb-3"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
         {shown.length === 0 ? <EmptyState compact icon={CalendarClock} title="Ninguém nesta faixa" /> : (
-          <Table caption="Devedores por faixa de atraso" head={[head('name', 'Nome'), 'Faixa', head('months', 'Meses em aberto'), head('last', 'Último pagamento'), <span key="o" className="block text-right">{head('open', 'Em aberto')}</span>]}>
+          <Table caption="Devedores por faixa de atraso" head={[head('name', 'Nome'), 'Faixa', head('since', 'Em atraso desde'), head('months', 'Meses em aberto'), head('last', 'Último pagamento'), <span key="o" className="block text-right">{head('open', 'Em aberto')}</span>]}>
             {shown.map(r => (
               <tr key={r.slug}>
                 <td>{memberLink(r.slug, r.name)}</td>
                 <td><Tag tone={BUCKET_TONE[r.bucket]} dot>{BUCKET_LABEL[r.bucket]}</Tag></td>
+                <td>{monthShort(r.since)}</td>
                 <td className="tabular-nums">{r.openMonths}</td>
                 <td>{r.lastPaid ? monthShort(r.lastPaid) : 'nenhum'}</td>
                 <td className="text-right font-medium text-bad"><Money cents={r.openCents} /></td>
@@ -131,6 +138,7 @@ export function AgingTab({ ix, lastMonth, noDues }: { ix: MemberIndex; lastMonth
         )}
         <p className="mt-3 text-xs text-muted">Cada exportação grava quem exportou, quando e quantas linhas. O arquivo sai com nomes: guarde-o com o mesmo cuidado.</p>
         {noDuesNote(noDues)}
+        {futureNote(ix.futureItems, ix.ref)}
       </Card>
     </div>
   );
@@ -140,46 +148,49 @@ export function MovementTab({ ix }: { ix: MemberIndex }) {
   const m = useMemo(() => movement(ix), [ix]);
   const series = m.series.slice(-24), last = series.at(-1);
   if (!last) return null;
+  const from12 = addMonths(last.month, -11);
+  const ev = m.events.filter(e => e.month >= from12);
+  const stopped = ev.filter(e => e.kind === 'parou'), joined = ev.filter(e => e.kind !== 'parou');
+  const n = (k: MovementEvent['kind']) => ev.filter(e => e.kind === k).length;
+  const missing = new Set(series.filter(p => !p.imported).map(p => p.month));
   const chart = series.map(p => ({ month: p.month, Novos: p.newCount, Reativados: p.reactivated, Pararam: p.stopped }));
-  const sum = (k: 'newCount' | 'reactivated' | 'stopped') => series.slice(-12).reduce((s, p) => s + p[k], 0);
+  const top = Math.max(1, ...chart.map(p => Math.max(p.Novos, p.Reativados, p.Pararam))) + 1;
+  const backNow = stopped.filter(e => e.back).length;
   return (
     <div className="space-y-5">
       <Kpis items={[
-        { label: 'Novos em 12 meses', icon: UserPlus, value: sum('newCount'), hint: 'Primeiro recibo no período' },
-        { label: 'Reativados em 12 meses', icon: Activity, value: sum('reactivated'), hint: 'Voltaram depois de 3+ meses sem recibo' },
-        { label: 'Pararam em 12 meses', icon: UserMinus, value: sum('stopped'), hint: 'Completaram 3 meses sem recibo' },
+        { label: 'Novos em 12 meses', icon: UserPlus, value: n('novo'), hint: 'Primeiro recibo no período' },
+        { label: 'Reativados em 12 meses', icon: Activity, value: n('reativado'), hint: 'Voltaram depois de 3+ meses sem recibo' },
+        { label: 'Pararam em 12 meses', icon: UserMinus, value: n('parou'), hint: `Completaram 3 meses sem recibo; ${plural(backNow, 'voltou', 'voltaram')} depois` },
       ]} />
-      <Card icon={LineIcon} title="Entradas e saídas por mês" note={`Pelos recibos, ${monthShort(series[0].month)} a ${monthShort(last.month)}. O primeiro mês importado não conta novos (não há histórico antes dele).`}>
-        <div role="img" aria-label={`Gráfico de novos, reativados e que pararam por mês; em 12 meses: ${sum('newCount')} novos, ${sum('reactivated')} reativados, ${sum('stopped')} pararam`} className="h-64 w-full">
+      <Card icon={LineIcon} title="Entradas e saídas por mês" note={`Pelos recibos, ${monthShort(series[0].month)} a ${monthShort(last.month)}. Só há evento quando os 3 meses da janela foram importados${missing.size ? `; ${plural(missing.size, 'mês não importado', 'meses não importados')} no período` : ''}.`}>
+        <div role="img" aria-label={`Gráfico de novos, reativados e que pararam por mês; em 12 meses: ${n('novo')} novos, ${n('reativado')} reativados, ${n('parou')} pararam`} className="h-56 w-full">
           <ResponsiveContainer>
             <BarChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke={CHART.grid} />
               <XAxis dataKey="month" tickFormatter={monthShort} tick={tick} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
-              <YAxis allowDecimals={false} tick={tick} axisLine={false} tickLine={false} width={32} />
-              <Tooltip content={<BRLTooltip labelFmt={monthLong} fmt={count} />} cursor={{ fill: CHART.cursor }} />
+              <YAxis allowDecimals={false} domain={[0, top]} tick={tick} axisLine={false} tickLine={false} width={32} />
+              <Tooltip content={<BRLTooltip labelFmt={gapLabel(missing)} fmt={count} />} cursor={{ fill: CHART.cursor }} />
               <Legend iconType="circle" formatter={legendText} />
-              <Bar dataKey="Novos" fill={CHART.accent} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-              <Bar dataKey="Reativados" fill={CHART.blue} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-              <Bar dataKey="Pararam" fill={CHART.red} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="Novos" fill={CHART.accent} radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+              <Bar dataKey="Reativados" fill={CHART.ink} radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+              <Bar dataKey="Pararam" fill={CHART.red} radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </Card>
       <div className="grid gap-5 xl:grid-cols-2">
-        <Card icon={UserMinus} title="Pararam de pagar" note={`Sem recibo há 3 meses ou mais (até ${monthShort(last.month)}).`}>
-          {m.stoppedNow.length === 0 ? <EmptyState compact icon={UserMinus} title="Ninguém parou de pagar" /> : (
-            <Table caption="Sócios sem recibo há 3 meses ou mais" head={['Nome', 'Último recibo', <span key="m" className="block text-right">Meses sem</span>]}>
-              {m.stoppedNow.map(r => {
-                const gap = (Number(last.month.slice(0, 4)) - Number(r.lastMonth.slice(0, 4))) * 12 + Number(last.month.slice(5, 7)) - Number(r.lastMonth.slice(5, 7));
-                return <tr key={r.slug}><td>{memberLink(r.slug, r.name)}</td><td>{monthShort(r.lastMonth)}</td><td className="text-right tabular-nums">{gap}</td></tr>;
-              })}
+        <Card icon={UserMinus} title={`Pararam em 12 meses (${stopped.length})`} note={`${monthShort(from12)} a ${monthShort(last.month)}: mês em que completaram 3 meses sem recibo e se voltaram depois.`}>
+          {stopped.length === 0 ? <EmptyState compact icon={UserMinus} title="Ninguém parou de pagar" /> : (
+            <Table caption="Sócios que pararam de pagar em 12 meses" head={['Nome', 'Parou em', <span key="s" className="block text-right">Situação</span>]}>
+              {stopped.map(e => <tr key={`${e.slug}-${e.month}`}><td>{memberLink(e.slug, e.name)}</td><td>{monthShort(e.month)}</td><td className="text-right">{e.back ? <Tag tone="ok" dot>voltou em {monthShort(e.back)}</Tag> : <Tag tone="bad" dot>ainda sem recibo</Tag>}</td></tr>)}
             </Table>
           )}
         </Card>
-        <Card icon={UserPlus} title="Novos e reativados" note={`Nos últimos 3 meses importados (${monthShort(addMonths(last.month, -2))} a ${monthShort(last.month)}).`}>
-          {m.recent.length === 0 ? <EmptyState compact icon={UserPlus} title="Nenhum novo ou reativado" /> : (
-            <Table caption="Sócios novos e reativados nos últimos 3 meses" head={['Nome', 'Movimento', <span key="m" className="block text-right">Mês</span>]}>
-              {m.recent.map(r => <tr key={`${r.slug}-${r.month}`}><td>{memberLink(r.slug, r.name)}</td><td><Tag tone={r.kind === 'novo' ? 'ok' : undefined} dot>{r.kind}</Tag></td><td className="text-right">{monthShort(r.month)}</td></tr>)}
+        <Card icon={UserPlus} title={`Novos e reativados em 12 meses (${joined.length})`} note={`${monthShort(from12)} a ${monthShort(last.month)}.`}>
+          {joined.length === 0 ? <EmptyState compact icon={UserPlus} title="Nenhum novo ou reativado" /> : (
+            <Table caption="Sócios novos e reativados em 12 meses" head={['Nome', 'Movimento', <span key="m" className="block text-right">Mês</span>]}>
+              {joined.map(e => <tr key={`${e.slug}-${e.month}`}><td>{memberLink(e.slug, e.name)}</td><td><Tag tone={e.kind === 'novo' ? 'ok' : undefined} dot>{e.kind}</Tag></td><td className="text-right">{monthShort(e.month)}</td></tr>)}
             </Table>
           )}
         </Card>
@@ -199,7 +210,7 @@ export function DuesForecastTab({ ov, months, settings, items, targetBp, onSaved
     const h = monthHealth(last, months, settings);
     const base = project(months, items, DEFAULT_SCENARIOS.find(s => s.name === 'base')!, 12);
     const scs: Sc[] = [
-      { key: 'atual', label: 'Adimplência atual', bp: basis.rateBp, color: CHART.ink },
+      { key: 'atual', label: 'Adimplência média 6 meses', bp: basis.rateBp, color: CHART.ink },
       { key: 'mais5', label: '+5 pontos', bp: Math.min(10000, basis.rateBp + 500), color: CHART.blue },
       { key: 'meta', label: 'Meta', bp: targetBp, color: CHART.accent },
     ];
@@ -269,16 +280,18 @@ export function DuesForecastTab({ ov, months, settings, items, targetBp, onSaved
 }
 
 export function RiskTab({ ix, noDues }: { ix: MemberIndex; noDues: number }) {
-  const rows = useMemo(() => risk(ix), [ix]);
+  const { rows, complete } = useMemo(() => risk(ix), [ix]);
   const [sort, setSort] = useState<Sort<'name' | 'months' | 'open' | 'trend' | 'last'>>({ key: 'open', dir: 'desc' });
   const shown = sortBy(rows, sort, { name: r => r.name, months: r => r.openMonths, open: r => r.openCents, trend: r => r.trendPct, last: r => r.lastPaid });
   const head = (k: NonNullable<typeof sort>['key'], label: string) => <SortHead k={k} label={label} sort={sort} set={setSort} />;
-  const last = ix.months.at(-1);
+  const last = ix.ref;
   if (!ix.dues.size) return <Card><EmptyState icon={ShieldAlert} title="Sem planilha de Mensalidades">O risco cruza meses em aberto da planilha de Mensalidades com a tendência dos recibos.</EmptyState></Card>;
+  if (!complete) return <Card><EmptyState icon={ShieldAlert} title="Faltam meses importados">O risco compara os recibos dos últimos 3 meses com os 3 anteriores; importe os 6 meses até {last ? monthShort(last) : 'o último mês'} para calcular.</EmptyState></Card>;
   return (
     <Card icon={ShieldAlert} title="Sócios em risco" note={`2 ou mais meses em aberto e recibos dos últimos 3 meses${last ? ` (até ${monthShort(last)})` : ''} abaixo dos 3 anteriores. Lista para acompanhamento pessoal da tesouraria; o painel não envia mensagens.`}>
+      <p className="mb-4 max-w-[75ch] text-sm text-muted">Quem não paga nada há 6 meses ou mais não tem queda a medir e não aparece aqui: veja <Link className="font-medium text-accent underline" to="/socios?aba=inadimplencia">Inadimplência (7+ meses)</Link>.</p>
       {shown.length === 0 ? <EmptyState compact icon={TrendingDown} title="Nenhum sócio em risco">Ninguém com 2+ meses em aberto está com recibos em queda.</EmptyState> : (
-        <Table caption="Sócios em risco, ordenáveis" head={[head('name', 'Nome'), head('months', 'Meses em aberto'), head('open', 'Em aberto'), 'Recibos 3 meses', '3 meses antes', head('trend', 'Tendência'), head('last', 'Último pagamento')]}>
+        <Table caption="Sócios em risco, ordenáveis" head={[head('name', 'Nome'), head('months', 'Meses em aberto'), head('open', 'Em aberto'), 'Recibos últimos 3 meses', 'Recibos 3 meses anteriores', head('trend', 'Tendência'), head('last', 'Último pagamento')]}>
           {shown.map(r => (
             <tr key={r.slug}>
               <td>{memberLink(r.slug, r.name)}</td>
