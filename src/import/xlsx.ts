@@ -59,7 +59,10 @@ export function parseReceitasSheet(rows: unknown[][]): Receipt[] {
 
 export function parseDespesasSheet(rows: unknown[][]): Expense[] {
   const dash = (v: unknown) => (str(v) === '-' ? '' : str(v));
-  return rows.slice(1).filter(r => !blank(r[0])).map(r => {
+  return rows.slice(1)
+    // cada documento anexo extra vira uma linha só com o número e "Abrir (n)"; não é outra despesa
+    .filter(r => !blank(r[0]) && !(blank(r[1]) && blank(r[2]) && blank(r[6])))
+    .map(r => {
     const date = toIsoDate(r[1]);
     // o Real Valor repete o número ao juntar uma despesa dividida em várias categorias ("D1 / D1 / D1")
     return { number: [...new Set(str(r[0]).split(' / '))].join(' / '), date, month: date.slice(0, 7), category: str(r[2]), docType: dash(r[3]), docNumber: dash(r[4]), supplier: dash(r[5]), cents: toCents(r[6]), notes: dash(r[8]) };

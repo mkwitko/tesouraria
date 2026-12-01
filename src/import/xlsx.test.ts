@@ -13,6 +13,10 @@ describe('receitas', () => {
     const d = parseDespesasSheet([['h'], ['D9-2026 / D9-2026', '21/10/2026', 'A, B', 'Recibo', 'N/A', 'Forn', 10, 'Abrir', '-']]);
     expect(d[0].number).toBe('D9-2026');
   });
+  it('linha extra de documento anexo (Abrir (2)) não vira despesa', () => {
+    const d = parseDespesasSheet([['h'], ['D9-2026 / D9-2026', '21/10/2026', 'A, B', 'Recibo', 'N/A', 'Forn', 10, 'Abrir (1)', '-'], ['D9-2026 / D9-2026', '', '', '', '', '', '', 'Abrir (2)', '']]);
+    expect(d).toHaveLength(1);
+  });
   it('atribui itens ao beneficiário correto', () => {
     const r = parseReceitasSheet(rows);
     expect(r).toHaveLength(2);
