@@ -22,9 +22,10 @@ const STATUS_LOOK: Record<MonthStatus, [LucideIcon, string, string]> = { // íco
   completo: [CheckCircle2, 'hover:bg-canvas', 'text-ok'],
   obrigatorios: [Check, 'hover:bg-canvas', 'text-ink'],
   previo: [Clock3, 'bg-warn-soft hover:bg-warn-soft/70', 'text-warn'],
+  parcial: [AlertTriangle, 'bg-warn-soft hover:bg-warn-soft/70', 'text-warn'],
   vazio: [CircleDashed, 'bg-canvas hover:bg-line', 'text-ink'],
 };
-const PILL_LOOK: Record<MonthStatus, string> = { completo: 'bg-ok-soft', obrigatorios: 'bg-white border border-line', previo: 'bg-warn-soft', vazio: 'bg-white border border-line-strong' };
+const PILL_LOOK: Record<MonthStatus, string> = { completo: 'bg-ok-soft', obrigatorios: 'bg-white border border-line', parcial: 'bg-warn-soft', previo: 'bg-warn-soft', vazio: 'bg-white border border-line-strong' };
 const monthName = (m: Month) => { const n = monthLong(m).split(' de ')[0]; return n[0].toUpperCase() + n.slice(1); };
 
 function StatusText({ status, className = '' }: { status: MonthStatus; className?: string }) {
@@ -78,12 +79,12 @@ function FileCardView({ c, refused, saved, confirmLabel, overriddenAt, busy, ove
           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">{c.format}<Tag>{rec ? 'Recomendado' : 'Obrigatório'}</Tag></p>
         </div>
       </div>
-      <div className={`mt-4 flex-1 rounded-xl px-3.5 py-3 text-sm ${panel}`} role={c.state === 'erro' ? 'alert' : undefined}>
+      <div className={`mt-4 rounded-xl px-3.5 py-3 text-sm ${panel}`} role={c.state === 'erro' ? 'alert' : undefined}>
         <p className={`flex items-center gap-2 font-semibold ${tone}`}><Icon aria-hidden className="size-4 shrink-0" strokeWidth={2} />{text}</p>
         <div className="mt-1 break-words text-ink-soft">{over ? 'Solte para usar este arquivo.' : detail}</div>
         {overriddenAt && c.state !== 'selecionado' && c.state !== 'erro' && <p className="mt-2 text-xs font-medium text-warn">Substituído manualmente em {dateBR(overriddenAt.slice(0, 10))}.</p>}
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
         <label className={`${btnGhost} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? 'pointer-events-none opacity-50' : ''}`}>
           {choose}<span className="sr-only">: {c.title}</span>
           <input type="file" accept={c.accept} disabled={busy} className="sr-only" onChange={e => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ''; }} />
@@ -109,7 +110,8 @@ export default function Import() {
   const [knownMembers, setKnownMembers] = useState<Set<string> | null>(null);
   const [duesResult, setDuesResult] = useState<Result | null>(null);
   const [duesBusy, setDuesBusy] = useState(false);
-  const loadLastDues = () => listDuesMonthly().then(a => setLastDues(a.length ? { from: a[0].month, to: a[a.length - 1].month } : null)).catch(() => setLastDues(null));
+  const [duesErr, setDuesErr] = useState('');
+  const loadLastDues = () => { setDuesErr(''); return listDuesMonthly().then(a => setLastDues(a.length ? { from: a[0].month, to: a[a.length - 1].month } : null)).catch(e => setDuesErr((e as { code?: string }).code ?? (e as Error).message)); };
   useEffect(() => { void loadLastDues(); }, []);
   const duesFiles = files.filter(f => f.kind === 'mensalidades');
   useEffect(() => { if (duesFiles.length && !knownMembers) Promise.all([listMembers(), listAliases()]).then(([m, al]) => setKnownMembers(new Set([...m.map(x => x.slug), ...Object.keys(al)]))).catch(() => setKnownMembers(new Set())); }, [duesFiles.length, knownMembers]);
@@ -228,7 +230,7 @@ export default function Import() {
   const label = (m: string) => (m === 'sem-mes' ? 'Sem mês' : monthShort(m));
   const why = errors.length ? 'remova os arquivos com erro acima' : tableBundles.some(blocked) ? 'os meses estão bloqueados (veja Problemas)' : 'nenhum mês marcado';
   const have = stored ?? new Map<Month, MonthSummary>();
-  const counts = { completo: 0, obrigatorios: 0, previo: 0, vazio: 0 };
+  const counts = { completo: 0, obrigatorios: 0, parcial: 0, previo: 0, vazio: 0 };
   for (const m of range) counts[monthStatus(have.get(m))]++;
   const next = nextToFill(range, have);
   const queuedIn = (m: Month) => files.filter(f => f.kind !== 'mensalidades' && (override[f.sha256] ?? detectMonth(f)) === m).length;
@@ -260,10 +262,10 @@ export default function Import() {
               <div className="mt-5">
                 <p className="text-[1.5rem] font-semibold tracking-tight">{counts.completo} de {range.length} <span className="text-sm font-normal tracking-normal text-muted">meses completos</span></p>
                 <div aria-hidden className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-canvas">
-                  {([['completo', 'bg-accent'], ['obrigatorios', 'bg-accent-pale'], ['previo', 'bg-warn']] as const).map(([k, c]) => counts[k] > 0 && <span key={k} className={`${c} h-full first:rounded-l-full`} style={{ width: `${(counts[k] / range.length) * 100}%` }} />)}
+                  {([['completo', 'bg-accent'], ['obrigatorios', 'bg-accent-pale'], ['parcial', 'bg-warn/60'], ['previo', 'bg-warn']] as const).map(([k, c]) => counts[k] > 0 && <span key={k} className={`${c} h-full first:rounded-l-full`} style={{ width: `${(counts[k] / range.length) * 100}%` }} />)}
                 </div>
                 <ul aria-label="Resumo dos meses" className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
-                  {(['completo', 'obrigatorios', 'previo', 'vazio'] as const).map(k => <li key={k} className="flex items-center gap-1.5"><StatusText status={k} /><span className="tabular-nums text-muted">{counts[k]}</span></li>)}
+                  {(['completo', 'obrigatorios', 'parcial', 'previo', 'vazio'] as const).filter(k => k !== 'parcial' || counts.parcial > 0).map(k => <li key={k} className="flex items-center gap-1.5"><StatusText status={k} /><span className="tabular-nums text-muted">{counts[k]}</span></li>)}
                 </ul>
               </div>
               {years.map(y => {
@@ -273,7 +275,7 @@ export default function Import() {
                     <h3 className="flex items-baseline gap-2 text-sm font-semibold">{y}<span className="font-normal text-muted">{ms.filter(m => monthStatus(have.get(m)) === 'completo').length} de {ms.length} completos</span></h3>
                     <ol className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2 xl:grid-cols-6">
                       {ms.map(m => {
-                        const st = monthStatus(have.get(m)), q = queuedIn(m), miss = st === 'obrigatorios' ? missingLine(have.get(m)) : null;
+                        const st = monthStatus(have.get(m)), q = queuedIn(m), miss = st === 'obrigatorios' ? missingLine(have.get(m)) : st === 'parcial' ? 'forma de pag. parcial' : null;
                         const Icon = STATUS_LOOK[st][0];
                         return (
                           <li key={m}>
@@ -387,10 +389,11 @@ export default function Import() {
           <span aria-hidden className={`mx-auto mb-3 grid size-12 place-items-center rounded-2xl border transition-colors ${dragging ? 'border-accent bg-white text-accent' : 'border-line bg-accent-soft text-accent'}`}><UploadCloud className="size-6" strokeWidth={1.75} /></span>
           <p className="font-semibold">{dragging ? 'Solte para ler os arquivos' : 'Arraste arquivos de um ou vários meses para cá'}</p>
           <p className="mx-auto mb-4 mt-1 max-w-[60ch] text-sm text-muted">Balancete (PDF ou XLSX), Receitas, Despesas e Forma de pagamento (XLSX), extrato (OFX), Mensalidades (XLSX) e anexos. Cada arquivo vai para o mês dele.</p>
-          <label className={`${btnPrimary} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
+          <label className={`${loadErr ? btnGhost : btnPrimary} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
             Escolher arquivos
             {bulkInput}
           </label>
+          {loadErr && <p className="mx-auto mt-3 max-w-[60ch] text-sm text-muted">Você pode carregar e conferir os arquivos; a importação volta quando a leitura funcionar.</p>}
           {reading && <p role="status" className="mt-3 text-sm text-muted">Lendo arquivos…</p>}
         </div>
       )}
@@ -495,7 +498,8 @@ export default function Import() {
           </div>
           {lastDues && <Tag dot tone="ok">Último período: {monthShort(lastDues.from)} a {monthShort(lastDues.to)}</Tag>}
         </div>
-        {lastDues === undefined && <p role="status" className="mt-4 text-muted">Verificando último período importado…</p>}
+        {duesErr ? <div className="mt-4"><Alert tone="bad"><span className="flex flex-wrap items-center gap-x-3 gap-y-1">Não foi possível ler as mensalidades gravadas ({readableLoadError(duesErr)}).<button className={`${btnGhost} min-h-8 px-2.5 py-1`} onClick={() => void loadLastDues()}>Tentar de novo</button></span></Alert></div>
+          : lastDues === undefined && <p role="status" className="mt-4 text-muted">Verificando último período importado…</p>}
         {lastDues === null && !duesFiles.length && (
           <EmptyState compact icon={CalendarRange} title="Mensalidades nunca importadas">
             <p role="status">Solte acima a planilha de Mensalidades exportada do Real Valor, sem filtros além do período.</p>

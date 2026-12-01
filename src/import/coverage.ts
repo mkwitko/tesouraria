@@ -60,8 +60,8 @@ export function monthRange(from: Month = FIRST_MONTH, to: Month = currentMonth()
   return out;
 }
 
-export type MonthStatus = 'completo' | 'obrigatorios' | 'previo' | 'vazio';
-export const MONTH_STATUS_TEXT: Record<MonthStatus, string> = { completo: 'Completo', obrigatorios: 'Obrigatórios ok', previo: 'Prévio', vazio: 'Vazio' };
+export type MonthStatus = 'completo' | 'obrigatorios' | 'parcial' | 'previo' | 'vazio';
+export const MONTH_STATUS_TEXT: Record<MonthStatus, string> = { completo: 'Completo', obrigatorios: 'Obrigatórios ok', parcial: 'Parcial', previo: 'Prévio', vazio: 'Vazio' };
 type Stored = Pick<MonthSummary, 'sourceHashes' | 'importedAt'> & Partial<Pick<MonthSummary, 'importedAtByKind' | 'receitasByMethod' | 'despesasByMethod' | 'check'>> & { balancete: { preliminary?: boolean } };
 
 const total = (r: Record<string, number> | undefined) => Object.values(r ?? {}).reduce((s, c) => s + c, 0);
@@ -75,6 +75,7 @@ export function paymentsPartial(s: Stored): boolean {
 export function monthStatus(s: Stored | null | undefined): MonthStatus {
   if (!s) return 'vazio';
   if (s.balancete.preliminary) return 'previo';
+  if (paymentsPartial(s)) return 'parcial'; // forma de pagamento gravada não cobre mais os totais: não conta como completo
   return DOCS.every(d => s.sourceHashes?.[d.key]) ? 'completo' : 'obrigatorios';
 }
 

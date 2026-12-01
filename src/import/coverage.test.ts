@@ -47,6 +47,10 @@ describe('monthStatus', () => {
     expect(monthStatus(S({ balancete: 'b', receitas: 'r', despesas: 'd', ofx: 'o' }))).toBe('obrigatorios');
     expect(monthStatus(S({}))).toBe('obrigatorios'); // gravado sem hashes (legado): obrigatórios existiram
     expect(monthStatus(S(ALL))).toBe('completo');
+    const chk = { xlsxReceitasCents: 100, xlsxDespesasCents: 50, receitasMatch: true, despesasMatch: true };
+    expect(monthStatus({ ...S(ALL), check: chk, receitasByMethod: { PIX: 100 }, despesasByMethod: { Boleto: 50 } })).toBe('completo');
+    expect(monthStatus({ ...S(ALL), check: chk, receitasByMethod: { PIX: 60 }, despesasByMethod: { Boleto: 50 } })).toBe('parcial');
+    expect(monthStatus({ ...S(ALL, true), check: chk, receitasByMethod: { PIX: 60 } })).toBe('previo');
   });
   it('próximo a preencher = vazio mais antigo', () => {
     const r = monthRange('2024-01', '2024-04');
