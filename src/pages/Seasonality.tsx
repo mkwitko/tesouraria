@@ -29,7 +29,11 @@ export function SeasonalityTab({ months, settings }: { months: MonthSummary[]; s
   const pre = new Set(months.filter(m => m.balancete.preliminary).map(m => m.month));
   const known = [...v.values()];
   const lo = Math.min(...known), hi = Math.max(...known);
-  const mix = (c: number) => Math.round(6 + (hi > lo ? (c - lo) / (hi - lo) : 0.5) * 64); // % de verde sobre branco; texto Ink sempre legível
+  // receita em verde (mais é bom); despesa em âmbar (mais é gasto): verde não pinta o mês mais caro como "bom".
+  // Até 70% (verde) / 60% (âmbar) sobre branco, o texto Ink fica acima de 4,5:1.
+  const hue = kind === 'receita' ? 'var(--color-accent)' : 'var(--color-warn)', top = kind === 'receita' ? 64 : 54;
+  const mix = (c: number) => Math.round(6 + (hi > lo ? (c - lo) / (hi - lo) : 0.5) * top);
+  const tint = (pctMix: number) => `color-mix(in srgb, ${hue} ${pctMix}%, white)`;
   const ranked = cal.filter(c => c.n > 0).sort((a, b) => b.avg! - a.avg!);
   const verb = kind === 'receita' ? ['mais arrecadam', 'menos arrecadam'] : ['mais gastam', 'menos gastam'];
   const chartData = cal.map(c => ({ mes: MES[c.mm - 1], Média: c.avg, c }));
@@ -47,7 +51,7 @@ export function SeasonalityTab({ months, settings }: { months: MonthSummary[]; s
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Card icon={Grid3x3} title={`Mapa de calor: ${label}`} note="Mês × ano, em R$. Quanto mais verde, maior o valor na série. Passe o cursor ou foque a célula para ver o valor exato e a variação contra o mesmo mês do ano anterior.">
+        <Card icon={Grid3x3} title={`Mapa de calor: ${label}`} note={`Mês × ano, em R$. ${kind === 'receita' ? 'Quanto mais verde, mais se arrecadou.' : 'Quanto mais escuro o âmbar, maior o gasto.'} Passe o cursor ou foque a célula para ver o valor exato e a variação contra o mesmo mês do ano anterior.`}>
           <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-1 text-sm">
               <caption className="sr-only">{label} por mês e ano, em reais; meses não importados indicados</caption>
@@ -60,7 +64,7 @@ export function SeasonalityTab({ months, settings }: { months: MonthSummary[]; s
                       const c = r.cells[k], ym = `${r.year}-${String(k + 1).padStart(2, '0')}`;
                       if (c === null) return <td key={r.year} className="rounded-lg bg-canvas px-1 py-1.5 text-center text-xs leading-tight text-muted">{pre.has(ym) ? 'prévio' : 'não importado'}</td>;
                       const y = yoyPct(v, ym), tip = `${MES_LONGO[k]} de ${r.year}: ${formatBRL(c)}${y === null ? '' : ` (${pct(y)} vs ${r.year - 1})`}`;
-                      return <td key={r.year} tabIndex={0} title={tip} aria-label={tip} className="rounded-lg px-1 py-1.5 text-center font-medium tabular-nums text-ink" style={{ background: `color-mix(in srgb, var(--color-accent) ${mix(c)}%, white)` }}>{compact.format(c / 100)}</td>;
+                      return <td key={r.year} tabIndex={0} title={tip} aria-label={tip} className="rounded-lg px-1 py-1.5 text-center font-medium tabular-nums text-ink" style={{ background: tint(mix(c)) }}>{compact.format(c / 100)}</td>;
                     })}
                     <td className="px-1 text-center text-xs tabular-nums text-muted">{cal[k].avg === null ? '—' : compact.format(cal[k].avg! / 100)}</td>
                   </tr>
@@ -68,6 +72,14 @@ export function SeasonalityTab({ months, settings }: { months: MonthSummary[]; s
               </tbody>
             </table>
           </div>
+          {known.length > 0 && (
+            <div className="mt-3 flex items-center gap-2 text-xs text-muted" aria-hidden>
+              <span className="tabular-nums">{compact.format(lo / 100)}</span>
+              <span className="h-2.5 w-28 rounded-full" style={{ background: `linear-gradient(90deg, ${tint(6)}, ${tint(6 + top)})` }} />
+              <span className="tabular-nums">{compact.format(hi / 100)}</span>
+              <span>{kind === 'receita' ? 'menor → maior arrecadação' : 'menor → maior gasto'}</span>
+            </div>
+          )}
         </Card>
 
         <Card icon={BarChart3} title="Média por mês do ano" note="Barra = média dos anos importados; o traço vai do menor ao maior valor já registrado naquele mês.">
@@ -87,7 +99,7 @@ export function SeasonalityTab({ months, settings }: { months: MonthSummary[]; s
                     </div>
                   );
                 }} />
-                <Bar dataKey="Média" fill={CHART.pale} radius={8} isAnimationActive={false} shape={Whisker} />
+                <Bar dataKey="Média" fill={kind === 'receita' ? CHART.pale : tint(22)} radius={8} isAnimationActive={false} shape={Whisker} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -108,12 +120,19 @@ export function SeasonalityTab({ months, settings }: { months: MonthSummary[]; s
         <Card icon={CalendarRange} title="Ano contra ano" note={yoy ? `Só os meses importados nos dois anos (${yoy.months.map(m => MES[m - 1]).join(', ')}).` : 'Ainda não há o mesmo mês importado em dois anos seguidos.'}>
           {yoy && <>
             <p className="mb-4 text-sm">{label} em {yoy.year}: <Money cents={yoy.cents} className="font-semibold" />, contra <Money cents={yoy.prevCents} /> em {yoy.prevYear}{yoy.prevCents ? <> (<strong>{pct((yoy.cents / yoy.prevCents - 1) * 100)}</strong>)</> : null}.</p>
-            <Table caption={`${label}: ${yoy.year} contra ${yoy.prevYear}`} head={['Mês', String(yoy.prevYear), String(yoy.year), 'Variação']}>
-              {yoy.months.map(mm => {
-                const a = `${yoy.year}-${String(mm).padStart(2, '0')}`, p = `${yoy.prevYear}-${String(mm).padStart(2, '0')}`, y = yoyPct(v, a);
-                return <tr key={mm}><td>{MES_LONGO[mm - 1]}</td><td><Money cents={v.get(p)!} /></td><td><Money cents={v.get(a)!} /></td><td className="tabular-nums">{y === null ? '—' : pct(y)}</td></tr>;
-              })}
-            </Table>
+            {/* tabela simples (não vira cartões no celular): 4 colunas curtas cabem em 390px */}
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full text-left text-sm [&_td]:px-3 [&_td]:py-2 max-sm:[&_td]:px-2 [&_tbody_tr:hover]:bg-canvas/60">
+                <caption className="sr-only">{label}: {yoy.year} contra {yoy.prevYear}</caption>
+                <thead><tr className="border-b border-line bg-canvas text-xs text-muted">{['Mês', String(yoy.prevYear), String(yoy.year), 'Variação'].map((h, i) => <th key={h} scope="col" className={`px-3 py-2.5 font-medium max-sm:px-2 ${i ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
+                <tbody className="divide-y divide-line">
+                  {yoy.months.map(mm => {
+                    const a = `${yoy.year}-${String(mm).padStart(2, '0')}`, p = `${yoy.prevYear}-${String(mm).padStart(2, '0')}`, y = yoyPct(v, a);
+                    return <tr key={mm}><th scope="row" className="px-3 py-2 font-medium max-sm:px-2"><span className="sm:hidden">{MES[mm - 1]}</span><span className="max-sm:hidden">{MES_LONGO[mm - 1]}</span></th><td className="text-right"><Money cents={v.get(p)!} /></td><td className="text-right"><Money cents={v.get(a)!} /></td><td className="text-right tabular-nums">{y === null ? '—' : pct(y)}</td></tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
           </>}
         </Card>
 
