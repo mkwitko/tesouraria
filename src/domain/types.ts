@@ -17,17 +17,38 @@ export interface HealthSettings { reserveMonths: number; passThroughReceitaPrefi
 export const DEFAULT_HEALTH: HealthSettings = { reserveMonths: 3, passThroughReceitaPrefixes: ['1.1.1.02'], passThroughDespesaPrefixes: ['2.1.1.02'], advancePrefixes: ['2.1.1.05'], fixedPrefixes: ['2.1.1.03', '2.1.1.04'], fixedExcludeCodes: ['2.1.1.03.0024', '2.1.1.03.0029'] };
 export interface ForecastItem { id: string; description: string; kind: 'receita' | 'despesa'; cents: Cents; startMonth: Month; endMonth?: Month; recurring: boolean; scenarios: ('conservador' | 'base' | 'otimista')[] }
 export interface ProjectionPoint { month: Month; receitaCents: Cents; despesaCents: Cents; saldoCents: Cents }
-export interface PresentationSnapshot {
+/** Campos comuns às versões do snapshot (os slides reaproveitados leem só estes). */
+export interface SnapshotBase {
   id?: string; month: Month; createdAt: string;
   summary: { receitaCents: Cents; despesaCents: Cents; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; accountsCents: Cents };
-  byCashbox: { name: string; color: string; receitaCents: Cents; despesaCents: Cents }[];
-  topCategories: { name: string; kind: 'receita' | 'despesa'; cents: Cents }[];
   series: { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; accountsCents: Cents }[];
   health: { status: 'saudavel' | 'atencao' | 'critico'; reserveMonths: number | null; goalMonths: number; goalCents?: Cents }; // goalCents: meta de reserva em centavos (snapshots antigos não têm)
   projection: Record<'conservador' | 'base' | 'otimista', ProjectionPoint[]>;
   contributorsCount: number | null; notes: string;
   dues?: { month: Month; rate: number; openCents: Cents }; // só agregados: sem nomes nem contagem de devedores
 }
+/** v1 (sem `version`): slides por caixa e principais categorias. Só leitura: snapshots antigos continuam abrindo. */
+export interface PresentationSnapshotV1 extends SnapshotBase {
+  version?: undefined;
+  byCashbox: { name: string; color: string; receitaCents: Cents; despesaCents: Cents }[];
+  topCategories: { name: string; kind: 'receita' | 'despesa'; cents: Cents }[];
+}
+/** Linha do plano de contas no snapshot v2: valor do mês, comparações, tendência (alinhada a `trendMonths`) e observação. */
+export interface SnapLine { code: string; name: string; level: number; cents: Cents; prevCents: Cents | null; yoyCents: Cents | null; trend: Cents[]; note?: string }
+/** Despesa no drill-down: só data, fornecedor (ou "Pessoa física") e valor. */
+export interface SnapExpense { code: string; date: string; supplier: string; cents: Cents }
+export interface SnapResumo { month: Month; openingCents: Cents; receitaCents: Cents; despesaCents: Cents; resultCents: Cents; accounts: { name: string; cents: Cents }[]; totalAccountsCents: Cents }
+export interface SnapCompare { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; accountsCents: Cents }
+/** v2: tabelas completas por categoria, repasses à parte, comparações, pontos de atenção. Só agregados e despesas de fornecedores. */
+export interface PresentationSnapshotV2 extends SnapshotBase {
+  version: 2; preliminary: boolean; trendMonths: Month[];
+  resumo: { cur: SnapResumo; prev?: SnapResumo };
+  receitas: SnapLine[]; despesas: SnapLine[]; expenses: SnapExpense[];
+  repasses: { name: string; receitaCents: Cents; despesaCents: Cents }[];
+  compare: { cur: SnapCompare; prev?: SnapCompare; yoy?: SnapCompare };
+  attention: string[];
+}
+export type PresentationSnapshot = PresentationSnapshotV1 | PresentationSnapshotV2;
 
 export interface DuesItem { month: Month; charge: string; origin: string; installment: string; cents: Cents; paidCents: Cents; openCents: Cents; status: string }
 export interface DuesDoc { name: string; items: DuesItem[]; updatedAt: string }
