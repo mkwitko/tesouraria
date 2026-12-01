@@ -77,7 +77,7 @@ export default function MemberDetail() {
                   <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
                   <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={72} />
                   <Tooltip content={<BRLTooltip labelFmt={monthLong} />} cursor={{ fill: CHART.cursor }} />
-                  <Legend iconType="circle" />
+                  <Legend iconType="circle" formatter={(v: string) => <span style={{ color: CHART.tick }}>{v}</span>} />
                   <Bar dataKey="Previsto" fill={CHART.pale} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                   <Bar dataKey="Pago" fill={CHART.accent} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
