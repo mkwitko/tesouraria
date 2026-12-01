@@ -12,7 +12,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         && request.resource.data.keys().hasOnly(['kind', 'at', 'rowCount', 'byEmail'])
         && request.resource.data.keys().hasAll(['kind', 'at', 'rowCount', 'byEmail'])
-        && request.resource.data.kind is string && request.resource.data.rowCount is int
+        && request.resource.data.kind in ['inadimplencia-csv'] && request.resource.data.rowCount is int && request.resource.data.rowCount >= 0
         && request.resource.data.byEmail == request.auth.token.email && request.resource.data.at == request.time;
       allow update, delete: if false;
     }

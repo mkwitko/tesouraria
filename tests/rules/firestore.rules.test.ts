@@ -67,6 +67,9 @@ describe('firestore.rules', () => {
     await assertFails(setDoc(doc(ok, 'exportLog/e2'), log('outro@udv.org.br')));
     await assertFails(setDoc(doc(ok, 'exportLog/e3'), { ...log(), at: '2020-01-01T00:00:00Z' }));
     await assertFails(setDoc(doc(ok, 'exportLog/e4'), log(ADMIN, { nomes: ['Ana'] })));
+    await assertFails(setDoc(doc(ok, 'exportLog/e8'), log(ADMIN, { kind: 'outro' })));
+    await assertFails(setDoc(doc(ok, 'exportLog/e9'), log(ADMIN, { rowCount: -1 })));
+    await assertFails(setDoc(doc(ok, 'exportLog/e10'), log(ADMIN, { rowCount: 1.5 })));
     await assertFails(setDoc(doc(ok, 'exportLog/e5'), { kind: 'x', at: serverTimestamp(), byEmail: ADMIN }));
     await assertFails(setDoc(doc(fs('outro@udv.org.br'), 'exportLog/e6'), log('outro@udv.org.br')));
     await assertFails(setDoc(doc(fs(ADMIN, false), 'exportLog/e7'), log()));
