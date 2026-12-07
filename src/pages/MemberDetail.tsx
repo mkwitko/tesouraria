@@ -1,11 +1,11 @@
 import { Link, useParams } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { addMonths, dateBR, monthLong, monthShort, tickBRL } from '../components/format';
-import { AlertCircle, BarChart3, CalendarCheck, CalendarClock, CalendarX, PieChart, Repeat, ReceiptText } from 'lucide-react';
+import { AlertCircle, BarChart3, CalendarClock, HandHeart, PieChart, Repeat, ReceiptText } from 'lucide-react';
 import { BRLTooltip, CHART, Card, Empty, Kpis, Loading, PageHeader, Summary, Table, Tag } from '../components/ui';
-import { listAliases, listDues, listMembers, listMonths, listReceipts } from '../data/repo';
+import { getRealValorTipos, listAliases, listDues, listMembers, listMonths, listReceipts } from '../data/repo';
 import { useAsync } from '../data/useAsync';
-import { currentMonth, refMonth, regularity } from '../domain/memberAnalytics';
+import { currentMonth, isDonation, refMonth, regularity } from '../domain/memberAnalytics';
 import { canonicalSlug, memberStats } from '../domain/memberStats';
 import { Money } from '../components/Money';
 import type { DuesItem, Receipt } from '../domain/types';
@@ -13,7 +13,7 @@ import type { DuesItem, Receipt } from '../domain/types';
 export default function MemberDetail() {
   const { slug = '' } = useParams();
   const { data, error, loading } = useAsync(async () => {
-    const [months, members, aliases, dues] = await Promise.all([listMonths(), listMembers(), listAliases(), listDues()]);
+    const [months, members, aliases, dues, tipos] = await Promise.all([listMonths(), listMembers(), listAliases(), listDues(), getRealValorTipos()]);
     const canon = canonicalSlug(slug, aliases);
     const ids = [canon, ...Object.keys(aliases).filter(a => canonicalSlug(a, aliases) === canon)];
     const byNumber = new Map<string, Receipt>();
@@ -21,7 +21,7 @@ export default function MemberDetail() {
     // resolve aliases: itens dos slugs mesclados passam ao slug canônico
     const receipts = [...byNumber.values()].map(r => ({ ...r, items: r.items.map(i => (ids.includes(i.memberSlug) ? { ...i, memberSlug: canon } : i)) }));
     const duesItems: DuesItem[] = ids.flatMap(id => dues[id]?.items ?? []).sort((a, b) => a.month.localeCompare(b.month));
-    return { months, canon, duesItems, name: members.find(m => m.slug === canon)?.name ?? canon, receipts };
+    return { months, canon, duesItems, donation: isDonation(tipos), name: members.find(m => m.slug === canon)?.name ?? canon, receipts };
   }, [slug]);
 
   if (!data) return <><PageHeader title="Sócio" /><Loading loading={loading} error={error} /></>;
@@ -31,7 +31,8 @@ export default function MemberDetail() {
   const window = data.months.map(m => m.month).filter(m => m >= addMonths(last, -11));
   const s = memberStats(data.receipts, data.canon, window);
   const monthly = window.map(m => ({ month: m, Recibos: s.byMonth[m] }));
-  const cats = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, Total: v }));
+  const cats = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, Total: v, gift: data.donation(name) }));
+  const donated = cats.filter(c => c.gift).reduce((t, c) => t + c.Total, 0);
   // mensalidades só até o mês de referência (último importado, até o mês corrente): parcelas futuras não contam
   const now = currentMonth(), ref = refMonth(data.months.map(m => m.month), now);
   const due = data.duesItems.filter(i => ref && i.month <= ref && i.month < now), future = data.duesItems.length - due.length; // mês em andamento também fica de fora
@@ -47,13 +48,12 @@ export default function MemberDetail() {
 
   return (
     <>
-      <PageHeader title={data.name} sub={<><Link className="font-medium text-accent underline" to="/socios">Sócios</Link> · recibos de {span} ({window.length} meses importados, mesma janela da lista)</>} />
+      <PageHeader title={data.name} sub={<><Link className="font-medium text-accent underline" to="/socios">Sócios</Link> · {span} · último recibo em {s.lastDate ? dateBR(s.lastDate) : '—'}</>} />
       <div className="space-y-5">
         <Kpis items={[
           { label: `Recibos em ${window.length} meses`, icon: ReceiptText, cents: s.totalCents, hint: 'Soma dos itens de recibo do sócio' },
-          { label: 'Último recibo', icon: CalendarCheck, value: s.lastDate ? dateBR(s.lastDate) : '—' },
-          { label: 'Meses sem recibo', icon: CalendarX, value: `${s.monthsWithout.length} de ${window.length}`, hint: 'Meses importados sem item de recibo' },
-          { label: 'Regularidade', icon: Repeat, value: reg.pct === null ? '—' : `${reg.pct}%`, hint: reg.basis === 'mensalidades' ? `${reg.paid} de ${reg.of} meses cobrados quitados (mês em andamento fora)` : `${reg.paid} de ${reg.of} meses com recibo (sem planilha de Mensalidades)` },
+          { label: `Doou em ${window.length} meses`, icon: HandHeart, cents: donated, hint: 'Doações, dízimos e contribuições' },
+          { label: 'Meses pagos', icon: Repeat, value: reg.pct === null ? '—' : `${reg.pct}%`, hint: reg.basis === 'mensalidades' ? `${reg.paid} de ${reg.of} meses cobrados quitados (mês em andamento fora)` : `${reg.paid} de ${reg.of} meses com recibo (sem planilha de Mensalidades)` },
           ...(due.length ? [{ label: 'Em aberto', icon: AlertCircle, value: open > 0 ? <span className="text-bad"><Money cents={open} /></span> : <Money cents={0} />, hint: `Planilha de Mensalidades, até ${ref ? monthShort(ref) : '—'}` }] : []),
         ]} />
         <Card icon={BarChart3} title="Recibos por mês" note={`Soma dos itens de recibo em cada mês, ${span}.`}>
@@ -107,7 +107,7 @@ export default function MemberDetail() {
             </details>
           </Card>
         )}
-        <Card icon={PieChart} title="Recibos por categoria" note={`Mesma janela, ${span}. Média por mês = total ÷ ${window.length} meses.`}>
+        <Card icon={PieChart} title="Recibos por categoria" note={`Mesma janela, ${span}. Em verde, as doações (doações, dízimos e contribuições). Média por mês = total ÷ ${window.length} meses.`}>
           {cats.length === 0 ? <p className="text-sm text-muted">Sem recibos no período.</p> : (
             <div role="img" aria-label="Gráfico de barras dos recibos por categoria" style={{ height: 40 + cats.length * 40 }} className="w-full">
               <ResponsiveContainer>
@@ -116,14 +116,14 @@ export default function MemberDetail() {
                   <XAxis type="number" tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} />
                   <Tooltip content={<BRLTooltip />} cursor={{ fill: CHART.cursor }} />
-                  <Bar dataKey="Total" fill={CHART.accent} radius={[0, 6, 6, 0]} barSize={22} isAnimationActive={false} />
+                  <Bar dataKey="Total" radius={[0, 6, 6, 0]} barSize={22} isAnimationActive={false}>{cats.map(c => <Cell key={c.name} fill={c.gift ? CHART.accent : CHART.pale} />)}</Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
           {cats.length > 0 && (
             <Table className="mt-4" caption="Média de contribuição por categoria" head={['Categoria', 'Total', <span key="m" className="block text-right">Média por mês</span>]}>
-              {cats.map(c => <tr key={c.name}><td>{c.name}</td><td><Money cents={c.Total} /></td><td className="text-right"><Money cents={Math.round(c.Total / window.length)} /></td></tr>)}
+              {cats.map(c => <tr key={c.name}><td>{c.name}{c.gift && <> <Tag tone="ok">doação</Tag></>}</td><td><Money cents={c.Total} /></td><td className="text-right"><Money cents={Math.round(c.Total / window.length)} /></td></tr>)}
             </Table>
           )}
         </Card>

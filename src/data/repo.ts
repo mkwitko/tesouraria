@@ -343,8 +343,6 @@ export async function saveDues(inc: DuesImport, now = new Date().toISOString()):
 }
 
 /** Meta de adimplência das mensalidades (pontos-base), usada como cenário na projeção. */
-export const getDuesTargetBp = () => getDoc(doc(db, 'settings', 'dues')).then(s => (s.exists() ? (s.data().targetBp as number) : 9500));
-export const saveDuesTargetBp = (targetBp: number) => setDoc(doc(db, 'settings', 'dues'), { targetBp });
 
 /** Registro de auditoria de uma exportação; gravado antes do download (as regras exigem o próprio e-mail e a hora do servidor). */
 export async function logExport(kind: string, rowCount: number): Promise<void> {

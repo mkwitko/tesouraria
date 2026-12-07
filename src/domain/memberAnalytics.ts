@@ -1,5 +1,6 @@
 import { canonicalSlug } from './memberStats';
-import type { Cents, DuesDoc, DuesItem, Month, MonthSummary, ProjectionPoint } from './types';
+import type { Tipo } from './tipos';
+import type { Cents, DuesDoc, DuesItem, Month, MonthSummary, ReceiptItem } from './types';
 
 /** Análise de sócios (admin). Tudo no slug canônico (aliases resolvidos); nada daqui entra em snapshot. */
 
@@ -55,8 +56,6 @@ export function memberIndex(months: Pick<MonthSummary, 'month' | 'memberTotals'>
 
 const nameOf = (ix: MemberIndex, slug: string) => ix.names.get(slug) ?? slug;
 const rc = (ix: MemberIndex, slug: string, m: Month) => ix.receipts.get(slug)?.get(m) ?? 0;
-/** Todos os meses de `from` a `to` foram importados. */
-const known = (ix: MemberIndex, from: Month, to: Month) => { for (let m = from; m <= to; m = addMonths(m, 1)) if (!ix.imported.has(m)) return false; return true; };
 /** Último mês com recibo ou mensalidade paga. */
 function lastPaid(ix: MemberIndex, slug: string): Month | null {
   let last: Month | null = null;
@@ -116,47 +115,6 @@ export function aging(ix: MemberIndex): { rows: AgingRow[]; buckets: { bucket: B
   return { rows, buckets: BUCKETS.map(bucket => { const r = rows.filter(x => x.bucket === bucket); return { bucket, count: r.length, cents: r.reduce((s, x) => s + x.openCents, 0) }; }) };
 }
 
-export interface MovementPoint { month: Month; imported: boolean; newCount: number; stopped: number; reactivated: number }
-export interface MovementEvent { slug: string; name: string; kind: 'novo' | 'reativado' | 'parou'; month: Month; back?: Month | null }
-/**
- * Movimento pelos recibos: novo = primeiro recibo; parou = completa `gap` meses sem recibo; reativado = recibo depois de
- * `gap`+ meses sem. Só há evento quando todos os meses da janela de `gap` foram importados (mês não importado é desconhecido).
- * `back` (parou): mês em que voltou, ou nulo.
- */
-export function movement(ix: MemberIndex, gap = 3): { series: MovementPoint[]; events: MovementEvent[] } {
-  const first = ix.months[0], last = ix.ref;
-  if (!first || !last) return { series: [], events: [] };
-  const months = range(last, idx(last) - idx(first) + 1);
-  const series: MovementPoint[] = months.map(month => ({ month, imported: ix.imported.has(month), newCount: 0, stopped: 0, reactivated: 0 }));
-  const at = new Map(series.map(p => [p.month, p]));
-  const events: MovementEvent[] = [];
-  for (const [slug, mm] of ix.receipts) {
-    const paid = months.filter(m => ix.imported.has(m) && (mm.get(m) ?? 0) > 0);
-    if (!paid.length) continue;
-    const ev = (kind: MovementEvent['kind'], month: Month, back?: Month | null) => { const p = at.get(month)!; if (kind === 'novo') p.newCount++; else if (kind === 'parou') p.stopped++; else p.reactivated++; events.push({ slug, name: nameOf(ix, slug), kind, month, ...(kind === 'parou' && { back: back ?? null }) }); };
-    if (known(ix, addMonths(paid[0], -gap), addMonths(paid[0], -1))) ev('novo', paid[0]);
-    paid.forEach((m, k) => {
-      const next = paid[k + 1], stopAt = addMonths(m, gap);
-      if ((!next || next > stopAt) && stopAt <= last && known(ix, addMonths(m, 1), stopAt)) ev('parou', stopAt, next);
-      if (k > 0 && m > addMonths(paid[k - 1], gap) && known(ix, addMonths(m, -gap), addMonths(m, -1))) ev('reativado', m);
-    });
-  }
-  return { series, events: events.sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name, 'pt-BR')) };
-}
-
-export interface RiskRow { slug: string; name: string; openMonths: number; openCents: Cents; recentCents: Cents; previousCents: Cents; trendPct: number | null; lastPaid: Month | null }
-/** 2+ meses em aberto e recibos dos últimos 3 meses abaixo dos 3 anteriores. Só calcula com os 6 meses importados. */
-export function risk(ix: MemberIndex): { rows: RiskRow[]; complete: boolean } {
-  const last = ix.ref;
-  if (!last || !known(ix, addMonths(last, -5), last)) return { rows: [], complete: false };
-  const recentM = range(last, 3), prevM = range(addMonths(last, -3), 3);
-  return { complete: true, rows: aging(ix).rows.filter(r => r.openMonths >= 2).flatMap(r => {
-    const recentCents = recentM.reduce((s, m) => s + rc(ix, r.slug, m), 0), previousCents = prevM.reduce((s, m) => s + rc(ix, r.slug, m), 0);
-    if (recentCents >= previousCents) return [];
-    return [{ slug: r.slug, name: r.name, openMonths: r.openMonths, openCents: r.openCents, recentCents, previousCents, trendPct: previousCents > 0 ? Math.round(((recentCents - previousCents) * 100) / previousCents) : null, lastPaid: r.lastPaid }];
-  }) };
-}
-
 /** Adimplência média dos últimos `n` meses cobrados (pago/previsto ponderado), em pontos-base; nulo sem cobrança. */
 export function duesRateBp(series: { month?: Month; expectedCents: Cents; paidCents: Cents }[], n = 6): number | null {
   const s = series.filter(p => p.expectedCents > 0).slice(-n);
@@ -168,21 +126,6 @@ export function duesRateBp(series: { month?: Month; expectedCents: Cents; paidCe
 export function duesBasis(series: OverviewPoint[]): { month: Month; expectedCents: Cents; rateBp: number } | null {
   const closed = series.filter(p => p.rateBp !== null), last = closed.at(-1), rateBp = duesRateBp(closed);
   return last && rateBp !== null ? { month: last.month, expectedCents: last.expectedCents, rateBp } : null;
-}
-
-const atRate = (cents: Cents, bp: number) => Math.round((cents * bp) / 10000);
-/** Mensalidades dos próximos `horizon` meses: previsto constante × taxa (pontos-base). */
-export function duesProjection(expectedCents: Cents, rateBp: number, start: Month, horizon = 12) {
-  return Array.from({ length: horizon }, (_, k) => ({ month: addMonths(start, k), expectedCents, receivedCents: atRate(expectedCents, rateBp) }));
-}
-
-/**
- * Cenário adicional sobre uma projeção existente, sem mexer na fórmula dela: a média histórica já contém as mensalidades
- * na taxa atual, então só entra a diferença (taxa do cenário − taxa atual) × previsto, acumulada no saldo.
- */
-export function withDuesScenario(base: ProjectionPoint[], expectedCents: Cents, baseBp: number, scenarioBp: number): ProjectionPoint[] {
-  const d = atRate(expectedCents, scenarioBp) - atRate(expectedCents, baseBp);
-  return base.map((p, k) => ({ ...p, receitaCents: p.receitaCents + d, saldoCents: p.saldoCents + d * (k + 1) }));
 }
 
 /**
@@ -199,6 +142,43 @@ export function regularity(items: DuesItem[], byMonth: Record<Month, Cents>, ref
   }
   const v = Object.values(byMonth), paid = v.filter(c => c > 0).length;
   return { pct: v.length ? Math.round((paid * 100) / v.length) : null, paid, of: v.length, basis: 'recibos' as const };
+}
+
+/** Contas de doação do sócio: Doações, Dízimos e Contribuições com destino (1.1.1.01.0002–0007 e 0010). */
+const DONATION_CODES = new Set(['0002', '0003', '0004', '0005', '0006', '0007', '0010'].map(c => `1.1.1.01.${c}`));
+const norm = (s: string) => s.trim().toLowerCase();
+/** A categoria do item de recibo é doação? Categoria → conta pelos tipos do Real Valor (descrição ou nome). Reembolso não é doação. */
+export function isDonation(tipos: Tipo[]): (category: string) => boolean {
+  const codeOf = new Map<string, string>();
+  for (const [descricao, , code, nome] of tipos) { codeOf.set(norm(descricao), code); if (!codeOf.has(norm(nome))) codeOf.set(norm(nome), code); }
+  return category => norm(category) !== 'reembolso' && DONATION_CODES.has(codeOf.get(norm(category)) ?? '');
+}
+/** Doações por sócio canônico nos recibos de `from` em diante. */
+export function donationsByMember(receipts: { month: Month; items: Pick<ReceiptItem, 'memberSlug' | 'category' | 'cents'>[] }[], donation: (category: string) => boolean, aliases: Record<string, string>, from: Month): Map<string, Cents> {
+  const out = new Map<string, Cents>();
+  for (const r of receipts) if (r.month >= from) for (const i of r.items) if (i.memberSlug && donation(i.category)) {
+    const k = canonicalSlug(i.memberSlug, aliases);
+    out.set(k, (out.get(k) ?? 0) + i.cents);
+  }
+  return out;
+}
+
+export interface MemberRow { slug: string; name: string; late: number | null; regPct: number | null; donatedCents: Cents; last: Month | null }
+/**
+ * Uma linha por sócio: meses em atraso pela planilha de Mensalidades (nulo sem planilha), regularidade nos 12 meses até o
+ * último mês fechado (mensalidades quitadas, ou meses importados com recibo), doações e último pagamento. Ordem por nome.
+ */
+export function memberRows(ix: MemberIndex, donated: Map<string, Cents>): MemberRow[] {
+  const late = new Map(aging(ix).rows.map(r => [r.slug, r.openMonths]));
+  const closed = ix.ref && ix.ref >= ix.now ? addMonths(ix.now, -1) : ix.ref;
+  const win = closed ? new Set(range(closed, 12)) : new Set<Month>();
+  const slugs = new Set([...ix.names.keys(), ...ix.receipts.keys(), ...ix.dues.keys()]);
+  return [...slugs].map(slug => {
+    const charged = [...(ix.dues.get(slug) ?? [])].filter(([m, c]) => win.has(m) && c.cents > 0);
+    const imp = [...win].filter(m => ix.imported.has(m));
+    const [paid, of] = charged.length ? [charged.filter(([, c]) => c.openCents <= 0).length, charged.length] : [imp.filter(m => rc(ix, slug, m) > 0).length, imp.length];
+    return { slug, name: nameOf(ix, slug), late: ix.dues.has(slug) ? (late.get(slug) ?? 0) : null, regPct: of ? Math.round((paid * 100) / of) : null, donatedCents: donated.get(slug) ?? 0, last: lastPaid(ix, slug) };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' }));
 }
 
 const csvCell = (s: string) => {

@@ -145,7 +145,7 @@ async function put(path: string, obj: { [k: string]: V }) {
   if (!r.ok) throw new Error(`seed ${path}: ${r.status}`);
 }
 
-test('sócios: exportar a inadimplência em CSV grava o registro de auditoria antes do download', async ({ page }) => {
+test('sócios: lista em atraso baixa o CSV e grava o registro de auditoria antes do download', async ({ page }) => {
   // dados próprios (nomes fictícios): um mês importado e mensalidades com 3 devedores e 1 em dia
   const M = '2026-08';
   await put(`months/${M}`, {
@@ -164,15 +164,16 @@ test('sócios: exportar a inadimplência em CSV grava o registro de auditoria an
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.waitForURL('**/');
 
-  await page.goto('/socios?aba=inadimplencia');
-  const table = page.getByRole('table', { name: 'Devedores por faixa de atraso' });
+  await page.goto('/socios');
+  await page.getByRole('button', { name: /^Em atraso/ }).click();
+  const table = page.getByRole('table', { name: 'Lista de sócios' });
   await expect(table.getByRole('row')).toHaveCount(4); // cabeçalho + 3 devedores
   await expect(table.getByRole('link', { name: 'Júlia E2E' })).toHaveCount(0);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  await page.getByRole('button', { name: 'Baixar lista em atraso' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^inadimplencia-\d{4}-\d{2}\.csv$/);
-  await expect(page.getByText(/exportação ficou registrada/)).toBeVisible();
+  expect(file.suggestedFilename()).toMatch(/^em-atraso-\d{4}-\d{2}\.csv$/);
+  await expect(page.getByText(/download ficou registrado/)).toBeVisible();
 
   const r = await fetch(`${FS}/exportLog`, { headers: { Authorization: 'Bearer owner' } });
   const docs = ((await r.json()) as { documents?: { fields: Record<string, Record<string, string>> }[] }).documents ?? [];

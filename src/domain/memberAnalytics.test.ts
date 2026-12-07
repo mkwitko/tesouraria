@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aging, agingCsv, currentMonth, duesBasis, duesProjection, duesRateBp, memberIndex, movement, overview, refMonth, regularity, risk, withDuesScenario } from './memberAnalytics';
-import type { DuesDoc, DuesItem, ProjectionPoint } from './types';
+import { aging, agingCsv, currentMonth, donationsByMember, duesBasis, duesRateBp, isDonation, memberIndex, memberRows, overview, refMonth, regularity } from './memberAnalytics';
+import type { Tipo } from './tipos';
+import type { DuesDoc, DuesItem } from './types';
 
 const di = (month: string, cents: number, paidCents: number, installment = '1/1'): DuesItem => ({ month, charge: 'Mensalidade', origin: 'Mensal', installment, cents, paidCents, openCents: cents - paidCents, status: paidCents < cents ? 'Em aberto' : 'Pago' });
 const doc = (name: string, ...items: DuesItem[]): DuesDoc => ({ name, items, updatedAt: '' });
@@ -100,48 +101,6 @@ describe('aging', () => {
   });
 });
 
-describe('movement', () => {
-  const ms = span(1, 8);
-  const ix = memberIndex([
-    mt(ms[0], { ana: 1, bia: 1 }), mt(ms[1], { ana: 1, caio: 1 }), mt(ms[2], { ana: 1 }), mt(ms[3], { ana: 1 }),
-    mt(ms[4], { ana: 1, dani: 1 }), mt(ms[5], { ana: 1, bia: 1 }), mt(ms[6], { ana: 1 }), mt(ms[7], { ana: 1 }),
-  ], {}, {}, [], NOW);
-  const m = movement(ix);
-  const at = (mo: string) => m.series.find(p => p.month === mo)!;
-  it('novo = primeiro recibo com os 3 meses anteriores importados', () => {
-    expect(at(ms[1]).newCount).toBe(0); // caio: jan importado, mas não há 3 meses antes
-    expect(at(ms[4]).newCount).toBe(1); // dani
-  });
-  it('parou = completa 3 meses sem recibo; reativado = volta depois de 3+ meses', () => {
-    expect(at('2026-04').stopped).toBe(1); // bia
-    expect(at('2026-05').stopped).toBe(1); // caio
-    expect(at('2026-08').stopped).toBe(1); // dani
-    expect(at('2026-06').reactivated).toBe(1); // bia volta
-  });
-  it('eventos com mês e volta', () => {
-    expect(m.events.map(e => [e.slug, e.kind, e.month, e.back])).toEqual([
-      ['dani', 'parou', '2026-08', null], ['bia', 'reativado', '2026-06', undefined], ['caio', 'parou', '2026-05', null], ['dani', 'novo', '2026-05', undefined], ['bia', 'parou', '2026-04', '2026-06'],
-    ]);
-  });
-  it('mês não importado na janela: nenhum evento', () => {
-    const g = movement(memberIndex([mt('2026-01', { a: 1, b: 1 }), mt('2026-02', { b: 1 }), mt('2026-05', { a: 1, b: 1 }), mt('2026-06', { b: 1 })], {}, {}, [], NOW));
-    expect(g.events).toEqual([]);
-    expect(g.series.find(p => p.month === '2026-03')?.imported).toBe(false);
-  });
-});
-
-describe('risk', () => {
-  const ms = span(1, 6);
-  const dues = { cai: doc('Cai', di('2026-05', 100, 0), di('2026-06', 100, 0)), sobe: doc('Sobe', di('2026-05', 100, 0), di('2026-06', 100, 0)), so: doc('So', di('2026-06', 100, 0)) };
-  const totals = (k: number) => ({ cai: k < 3 ? 300 : 100, sobe: k < 3 ? 100 : 300, so: 100 });
-  it('2+ meses em aberto e recibos dos últimos 3 meses abaixo dos 3 anteriores', () => {
-    expect(risk(memberIndex(ms.map((m, k) => mt(m, totals(k))), dues, {}, [], NOW))).toEqual({ complete: true, rows: [{ slug: 'cai', name: 'Cai', openMonths: 2, openCents: 200, recentCents: 300, previousCents: 900, trendPct: -67, lastPaid: '2026-06' }] });
-  });
-  it('sem os 6 meses importados não calcula', () => {
-    expect(risk(memberIndex(ms.filter(m => m !== '2026-02').map((m, k) => mt(m, totals(k))), dues, {}, [], NOW))).toEqual({ complete: false, rows: [] });
-  });
-});
-
 describe('duesRateBp e projeção', () => {
   const series = span(1, 7).map((month, k) => ({ month, expectedCents: 1000, paidCents: k === 0 ? 0 : 800 }));
   it('média móvel ponderada dos últimos 6 meses cobrados, em pontos-base', () => {
@@ -152,14 +111,6 @@ describe('duesRateBp e projeção', () => {
     const ix = memberIndex([mt('2026-01'), mt('2026-02')], { a: doc('A', di('2026-01', 1000, 1000), di('2026-02', 2000, 1000)) }, {}, [], NOW);
     expect(duesBasis(overview(ix, 3))).toEqual({ month: '2026-02', expectedCents: 2000, rateBp: 6667 });
     expect(duesBasis(overview(memberIndex([mt('2026-01', { a: 1 })], {}, {}, [], NOW), 3))).toBeNull();
-  });
-  it('previsto × taxa, centavos inteiros, horizonte a partir do mês dado', () => {
-    expect(duesProjection(3333, 8000, '2026-08', 2)).toEqual([{ month: '2026-08', expectedCents: 3333, receivedCents: 2666 }, { month: '2026-09', expectedCents: 3333, receivedCents: 2666 }]);
-  });
-  it('cenário de adimplência soma só a diferença contra a taxa atual, acumulada no saldo', () => {
-    const base: ProjectionPoint[] = [{ month: '2026-08', receitaCents: 500, despesaCents: 100, saldoCents: 1400 }, { month: '2026-09', receitaCents: 500, despesaCents: 100, saldoCents: 1800 }];
-    expect(withDuesScenario(base, 1000, 8000, 9000)).toEqual([{ month: '2026-08', receitaCents: 600, despesaCents: 100, saldoCents: 1500 }, { month: '2026-09', receitaCents: 600, despesaCents: 100, saldoCents: 2000 }]);
-    expect(withDuesScenario(base, 1000, 8000, 8000)).toEqual(base);
   });
 });
 
@@ -183,5 +134,38 @@ describe('agingCsv', () => {
       { slug: 'z', name: '  =HYPERLINK("x")', bucket: '1', since: '2026-06', openMonths: 1, openCents: 100, lastPaid: null },
     ]);
     expect(csv).toBe('﻿Nome;Em atraso desde;Faixa;Meses em aberto;Em aberto (R$);Último pagamento\r\n"\'=Ana ""A""; B";2026-04;2–3 meses;2;1234,05;2026-05\r\nBia;2026-06;1 mês;1;0,07;\r\n"\'  =HYPERLINK(""x"")";2026-06;1 mês;1;1,00;\r\n');
+  });
+});
+
+describe('doações e lista de sócios', () => {
+  const tipos: Tipo[] = [['Doação Sócio', 'entrada', '1.1.1.01.0002', 'Doações'], ['Dízimo', 'entrada', '1.1.1.01.0003', 'Dízimos'], ['Mensalidade', 'entrada', '1.1.1.01.0001', 'Mensalidades'],
+    ['Contribuição Construção/Obra', 'entrada', '1.1.1.01.0010', 'Contribuição Construção/Obra'], ['Reembolso', 'entrada', '1.1.1.01.0005', 'Contribuição Festividades']];
+  const it_ = (memberSlug: string, category: string, cents: number) => ({ beneficiary: '', memberSlug, description: '', category, complement: '', cents });
+  it('doação: categoria do recibo vira conta pelos tipos (descrição ou nome); mensalidade e reembolso não contam', () => {
+    const d = isDonation(tipos);
+    expect(['Doação Sócio', ' dízimos ', 'Contribuição Construção/Obra'].map(d)).toEqual([true, true, true]);
+    expect(['Mensalidade', 'Reembolso', 'Desconhecida'].map(d)).toEqual([false, false, false]);
+  });
+  it('soma por sócio canônico, só da janela', () => {
+    const r = [
+      { month: '2026-01', items: [it_('ana', 'Doação Sócio', 1000), it_('ana', 'Mensalidade', 5000)] },
+      { month: '2026-02', items: [it_('ana2', 'Dízimo', 300), it_('bia', 'Contribuição Construção/Obra', 200)] },
+      { month: '2025-01', items: [it_('bia', 'Dízimo', 999)] },
+    ];
+    const m = donationsByMember(r, isDonation(tipos), { ana2: 'ana' }, '2026-01');
+    expect(Object.fromEntries(m)).toEqual({ ana: 1300, bia: 200 });
+  });
+  it('linha do sócio: em dia, meses em atraso, sem planilha; regularidade de 12 meses; doou; último pagamento', () => {
+    const months = span(1, 11);
+    const ix = memberIndex(months.map(m => mt(m, m === '2026-03' ? { caio: 500 } : m <= '2026-06' ? { caio: 500 } : {})), {
+      ana: doc('Ana', ...months.map(m => di(m, 100, 100))),
+      bia: doc('Bia', ...months.map(m => di(m, 100, m >= '2026-10' ? 0 : 100))),
+    }, {}, [{ slug: 'caio', name: 'Caio' }], NOW);
+    const rows = memberRows(ix, new Map([['bia', 700]]));
+    const by = Object.fromEntries(rows.map(r => [r.slug, r]));
+    expect(rows.map(r => r.name)).toEqual(['Ana', 'Bia', 'Caio']);
+    expect(by.ana).toMatchObject({ late: 0, regPct: 100, donatedCents: 0, last: '2026-11' });
+    expect(by.bia).toMatchObject({ late: 2, regPct: 82, donatedCents: 700, last: '2026-09' });
+    expect(by.caio).toMatchObject({ late: null, regPct: 55, last: '2026-06' }); // 6 de 11 meses importados com recibo
   });
 });
