@@ -7,14 +7,13 @@ import { tipoValido, TIPOS_PADRAO, type Tipo } from '../domain/tipos';
 import { hasLegacyPending, type AccountMap, type AccountMapEntry } from '../domain/accounts';
 import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxes';
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
-import { parseScenario } from '../domain/simulator';
 import { buildMonthSummary } from '../domain/summary';
 import { migrateHealth } from '../domain/health';
 import { DEFAULT_AREAS, parseAreas, type Area } from '../domain/areas';
 import { parseBudget, withPrevious, type Budget, type BudgetData } from '../domain/budget';
 import { DEFAULT_HEALTH } from '../domain/types';
 import type {
-  BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthOverride, MonthSummary, PresentationSnapshot, Receipt, Scenario,
+  BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthOverride, MonthSummary, PresentationSnapshot, Receipt,
 } from '../domain/types';
 import { completeBundle, type MonthBundle } from '../import/bundle';
 import { replacedSources } from '../import/coverage';
@@ -282,17 +281,6 @@ export async function undoRealValorTipos(): Promise<Tipo[]> {
 }
 
 export const listForecastItems = () => all<ForecastItem>('forecastItems');
-export const saveForecastItem = (i: ForecastItem) => setDoc(doc(db, 'forecastItems', i.id), i);
-export const deleteForecastItem = (id: string) => deleteDoc(doc(db, 'forecastItems', id));
-
-// simulador: cenários nomeados (admin); o Firestore não aceita undefined, então períodos vazios saem do documento
-/** Cenários válidos (ordenados) e quantos documentos malformados foram ignorados. */
-export const listScenarios = () => all<unknown>('scenarios').then(raw => {
-  const ok = raw.map(parseScenario).filter((x): x is Scenario => x !== null).sort((x, y) => x.name.localeCompare(y.name, 'pt-BR'));
-  return { scenarios: ok, skipped: raw.length - ok.length };
-});
-export const saveScenario = (s: Scenario) => setDoc(doc(db, 'scenarios', s.id), JSON.parse(JSON.stringify(s)) as Scenario);
-export const deleteScenario = (id: string) => deleteDoc(doc(db, 'scenarios', id));
 
 export async function createSnapshot(s: PresentationSnapshot): Promise<string> {
   const ref = doc(col('snapshots'));

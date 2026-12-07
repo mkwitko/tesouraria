@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AREAS } from './areas';
 import { budgetTotals, type BudgetData } from './budget';
-import { baseline, budgetFor, compareRuns, duesDeltaCents, goalEvents, parseScenario, resolveDues, simulate } from './simulator';
+import { baseline, budgetFor, simulate } from './simulator';
 import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
 
 const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: `Conta ${code}`, level: code.split('.').length, kind, cents });
@@ -122,37 +122,6 @@ describe('simulate', () => {
   it('valores sempre em centavos inteiros', () => {
     const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03.0001', kind: 'despesa', mode: 'pct', value: -3.3 }], items: [] }, 12);
     for (const x of p) for (const v of [x.ownReceitaCents, x.ownDespesaCents, x.balanceCents]) expect(Number.isInteger(v)).toBe(true);
-  });
-});
-
-describe('goalEvents e compareRuns', () => {
-  const pt = (month: string, balanceCents: number, reserveMonths: number | null) => ({ month, balanceCents, reserveMonths, ownReceitaCents: 0, ownDespesaCents: 0, surplusCents: 0, fixedAvgCents: 0, status: 'atencao' as const, cappedCents: 0 });
-  it('meta atingida e perdida', () => {
-    expect(goalEvents(2, [pt('2025-01', 0, 2.5), pt('2025-02', 0, 3), pt('2025-03', 0, 2.9), pt('2025-04', 0, null)], 3)).toEqual([{ month: '2025-02', kind: 'reached' }, { month: '2025-03', kind: 'lost' }]);
-    expect(goalEvents(4, [pt('2025-01', 0, 3.5)], 3)).toEqual([]);
-  });
-  it('diferença contra a base por mês e no fim', () => {
-    const c = compareRuns([pt('2025-01', 100, 1), pt('2025-02', 200, 2)], [pt('2025-01', 150, 1.5), pt('2025-02', 300, 2.5)]);
-    expect(c.byMonth).toEqual([50, 100]);
-    expect(c.endCents).toBe(100);
-    expect(c.endReserve).toBeCloseTo(0.5);
-  });
-});
-
-describe('mensalidades e leitura', () => {
-  it('atalho de mensalidades guarda a taxa e recalcula o valor', () => {
-    expect(duesDeltaCents({ expectedCents: 100000, rateBp: 8000 }, 9500)).toBe(15000);
-    expect(duesDeltaCents(null, 9500)).toBe(0);
-    const sc = resolveDues({ adjustments: [{ code: '1.1.1.01.0001', kind: 'receita', mode: 'cents', value: 1, duesTargetBp: 9000 }], items: [] }, { expectedCents: 200000, rateBp: 8500 });
-    expect(sc.adjustments[0].value).toBe(10000);
-  });
-  it('cenário malformado é recusado na leitura', () => {
-    const ok = { id: 'a', name: 'A', adjustments: [{ code: '2.1.1.03.0024', kind: 'despesa', mode: 'pct', value: -10 }], items: [{ month: '2027-01', kind: 'receita', cents: 500, description: 'x' }], horizon: 99, updatedAt: '' };
-    expect(parseScenario(ok)).toMatchObject({ id: 'a', horizon: 12 });
-    expect(parseScenario({ ...ok, adjustments: [{ ...ok.adjustments[0], value: '-10' }] })).toBeNull();
-    expect(parseScenario({ ...ok, items: [{ ...ok.items[0], cents: 1.5 }] })).toBeNull();
-    expect(parseScenario({ ...ok, adjustments: [{ ...ok.adjustments[0], startMonth: '2027-13' }] })).toBeNull();
-    expect(parseScenario(null)).toBeNull();
   });
 });
 

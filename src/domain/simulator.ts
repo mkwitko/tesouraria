@@ -2,7 +2,7 @@ import { areaOf, budgeted, type Area } from './areas';
 import type { BudgetData } from './budget';
 import { leafLines, monthHealth, type HealthStatus } from './health';
 import { currentMonth } from './memberAnalytics';
-import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary, Scenario, ScenarioAdjustment, ScenarioItem } from './types';
+import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary, ScenarioAdjustment, ScenarioItem } from './types';
 
 /**
  * Simulador "e se" (admin): base "como está hoje" por categoria do plano de contas + ajustes do cenário.
@@ -142,45 +142,4 @@ export function simulate(b: Baseline, s: HealthSettings, sc: ScenarioInput, hori
     out.push({ month: m, ownReceitaCents: h.ownReceitaCents, ownDespesaCents: h.ownDespesaCents, surplusCents: h.surplusCents, balanceCents: balance, fixedAvgCents: h.fixedAvgCents, reserveMonths: h.reserveMonths, status: h.status, cappedCents: capped });
   }
   return out;
-}
-
-/** Meses em que a reserva cruza a meta: atingida (passa a ≥ meta) ou perdida (cai abaixo). */
-export function goalEvents(startReserve: number | null, pts: SimPoint[], goal: number): { month: Month; kind: 'reached' | 'lost' }[] {
-  const ok = (r: number | null) => r !== null && r >= goal;
-  let prev = ok(startReserve);
-  const ev: { month: Month; kind: 'reached' | 'lost' }[] = [];
-  for (const p of pts) {
-    const cur = ok(p.reserveMonths);
-    if (cur !== prev) ev.push({ month: p.month, kind: cur ? 'reached' : 'lost' });
-    prev = cur;
-  }
-  return ev;
-}
-
-/** Diferença do cenário contra a base: saldo por mês, no fim, e meses de reserva no fim. */
-export function compareRuns(base: SimPoint[], sc: SimPoint[]) {
-  const byMonth = sc.map((p, k) => p.balanceCents - (base[k]?.balanceCents ?? 0));
-  const a = base.at(-1)?.reserveMonths, z = sc.at(-1)?.reserveMonths;
-  return { byMonth, endCents: byMonth.at(-1) ?? 0, endReserve: a != null && z != null ? z - a : null };
-}
-
-/** Diferença mensal das mensalidades numa adimplência alvo contra a taxa atual (mesma conta de withDuesScenario). */
-export const duesDeltaCents = (basis: { expectedCents: Cents; rateBp: number } | null, targetBp: number): Cents =>
-  basis ? Math.max(0, Math.round((basis.expectedCents * targetBp) / 10000) - Math.round((basis.expectedCents * basis.rateBp) / 10000)) : 0;
-/** Ajustes de mensalidade guardam a taxa alvo; o valor em R$ é recalculado com a base atual a cada abertura. */
-export const resolveDues = (sc: ScenarioInput, basis: { expectedCents: Cents; rateBp: number } | null): ScenarioInput =>
-  ({ ...sc, adjustments: sc.adjustments.map(a => (a.duesTargetBp === undefined ? a : { ...a, value: duesDeltaCents(basis, a.duesTargetBp) })) });
-
-const isMonth = (m: unknown): m is Month => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
-const isKind = (k: unknown) => k === 'receita' || k === 'despesa';
-/** Documento lido do Firestore: devolve o cenário só se a forma estiver certa (o curinga de admin não valida). */
-export function parseScenario(raw: unknown): Scenario | null {
-  const r = raw as Partial<Record<keyof Scenario, unknown>> | null;
-  if (!r || typeof r.id !== 'string' || typeof r.name !== 'string' || !Array.isArray(r.adjustments) || !Array.isArray(r.items)) return null;
-  const adjOk = r.adjustments.every((a: Partial<ScenarioAdjustment>) => a && typeof a.code === 'string' && isKind(a.kind) && (a.mode === 'pct' || a.mode === 'cents') && Number.isFinite(a.value)
-    && (a.startMonth === undefined || isMonth(a.startMonth)) && (a.endMonth === undefined || isMonth(a.endMonth)) && (a.duesTargetBp === undefined || Number.isInteger(a.duesTargetBp)));
-  const itemsOk = r.items.every((i: Partial<ScenarioItem>) => i && isMonth(i.month) && isKind(i.kind) && Number.isSafeInteger(i.cents) && (i.cents as number) > 0 && typeof i.description === 'string');
-  if (!adjOk || !itemsOk) return null;
-  const horizon = Number.isInteger(r.horizon) && (r.horizon as number) >= 6 && (r.horizon as number) <= 36 ? (r.horizon as number) : 12;
-  return { id: r.id, name: r.name, adjustments: r.adjustments as ScenarioAdjustment[], items: r.items as ScenarioItem[], horizon, updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '' };
 }
