@@ -77,7 +77,11 @@ export function looksLikeCompany(name: string): boolean {
 /** Linhas próprias da tabela (nível ≥ 4, sem repasses); adiantamentos só no nível 4 (as subcontas podem ter nome de pessoa). */
 function ownLines(lines: BalanceteLine[], kind: 'receita' | 'despesa', s: HealthSettings) {
   const pass = kind === 'receita' ? s.passThroughReceitaPrefixes : s.passThroughDespesaPrefixes;
+  // repasse pode ser só parte de um grupo (ex.: fundos dentro de 2.1.1.02): o grupo mostra só o resto, e some se zerar
+  const passLeaves = leafLines(lines).filter(l => l.kind === kind && l.code && starts(l.code, pass));
   return lines.filter(l => l.kind === kind && l.level >= 4 && l.code && !starts(l.code, pass) && !(kind === 'despesa' && l.level > 4 && starts(l.code, s.advancePrefixes)))
+    .map(l => { const inner = passLeaves.filter(p => p.code.startsWith(l.code + '.')).reduce((t, p) => t + p.cents, 0); return inner ? { ...l, cents: l.cents - inner } : l; })
+    .filter(l => l.cents !== 0 || !passLeaves.some(p => p.code.startsWith(l.code + '.')))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
 
@@ -168,7 +172,7 @@ function suppress(atoms: { code: string; cents: Cents; row: boolean; forceHidden
 function repassesOf(cur: MonthSummary, input: SnapshotInput) {
   const s = input.settings, leaves = leafLines(cur.balancete.lines);
   const side = (kind: 'receita' | 'despesa', prefixes: string[]) => leaves.filter(l => l.kind === kind && l.code && starts(l.code, prefixes))
-    .map(l => ({ key: l.code.slice(prefixes.find(p => l.code.startsWith(p))!.length), l }));
+    .map(l => ({ key: l.code.split('.').slice(4).join('.'), l })); // par pelo número do fundo (1.1.1.02.0001 ↔ 2.1.1.02.0001)
   const r = side('receita', s.passThroughReceitaPrefixes), d = side('despesa', s.passThroughDespesaPrefixes);
   const funds = [...new Set([...r, ...d].map(x => x.key))].sort().map(k => {
     const a = r.find(x => x.key === k)?.l, b = d.find(x => x.key === k)?.l;

@@ -14,7 +14,9 @@ export interface MonthSummary { month: Month; balancete: Balancete; receitasByCa
 /** Substituição confirmada pelo usuário na importação (ex.: prévio sobre final); fica registrada no mês. */
 export interface MonthOverride { kind: string; reason: string; at: string }
 export interface HealthSettings { reserveMonths: number; passThroughReceitaPrefixes: string[]; passThroughDespesaPrefixes: string[]; advancePrefixes: string[]; fixedPrefixes: string[]; fixedExcludeCodes: string[] }
-export const DEFAULT_HEALTH: HealthSettings = { reserveMonths: 3, passThroughReceitaPrefixes: ['1.1.1.02'], passThroughDespesaPrefixes: ['2.1.1.02'], advancePrefixes: ['2.1.1.05'], fixedPrefixes: ['2.1.1.03', '2.1.1.04'], fixedExcludeCodes: ['2.1.1.03.0024', '2.1.1.03.0029'] };
+/** Repasse de despesa: só os fundos e as mensalidades de outros núcleos (eventos, departamentos e doações do grupo 2.1.1.02 são gasto próprio). */
+export const FUND_DESPESA_CODES = ['0001', '0002', '0003', '0004', '0005', '0006', '0007'].map(n => `2.1.1.02.${n}`);
+export const DEFAULT_HEALTH: HealthSettings = { reserveMonths: 3, passThroughReceitaPrefixes: ['1.1.1.02'], passThroughDespesaPrefixes: FUND_DESPESA_CODES, advancePrefixes: ['2.1.1.05'], fixedPrefixes: ['2.1.1.03', '2.1.1.04'], fixedExcludeCodes: ['2.1.1.03.0024', '2.1.1.03.0029'] };
 export interface ForecastItem { id: string; description: string; kind: 'receita' | 'despesa'; cents: Cents; startMonth: Month; endMonth?: Month; recurring: boolean; scenarios: ('conservador' | 'base' | 'otimista')[] }
 export interface ProjectionPoint { month: Month; receitaCents: Cents; despesaCents: Cents; saldoCents: Cents }
 /** Campos comuns às versões do snapshot (os slides reaproveitados leem só estes). */

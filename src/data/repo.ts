@@ -9,6 +9,7 @@ import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxe
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
 import { parseScenario } from '../domain/simulator';
 import { buildMonthSummary } from '../domain/summary';
+import { migrateHealth } from '../domain/health';
 import { DEFAULT_HEALTH } from '../domain/types';
 import type {
   BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthOverride, MonthSummary, PresentationSnapshot, Receipt, Scenario,
@@ -217,7 +218,13 @@ export async function reapplyAllRules(): Promise<{ changed: number }> {
 /** Fornecedores que o tesoureiro liberou para aparecer pelo nome na apresentação (só nomes; settings/fornecedoresPublicos). */
 export const getPublicSuppliers = () => getDoc(doc(db, 'settings', 'fornecedoresPublicos')).then(s => (s.exists() ? ((s.data().names as string[]) ?? []) : []));
 export const savePublicSuppliers = (names: string[]) => setDoc(doc(db, 'settings', 'fornecedoresPublicos'), { names });
-export const getHealthSettings = () => getDoc(doc(db, 'settings', 'health')).then(s => (s.exists() ? (s.data() as HealthSettings) : DEFAULT_HEALTH));
+export async function getHealthSettings(): Promise<HealthSettings> {
+  const snap = await getDoc(doc(db, 'settings', 'health'));
+  if (!snap.exists()) return DEFAULT_HEALTH;
+  const { settings, changed } = migrateHealth(snap.data() as HealthSettings);
+  if (changed) await setDoc(doc(db, 'settings', 'health'), settings); // uma vez: repasse passa a ser só os fundos
+  return settings;
+}
 export const saveHealthSettings = (s: HealthSettings) => setDoc(doc(db, 'settings', 'health'), s);
 
 /** Tipos do Real Valor atualizados em Configurações (só descrição, tipo, código e nome); sem eles vale o JSON do app. */

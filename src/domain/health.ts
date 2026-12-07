@@ -1,8 +1,9 @@
-import type { BalanceteLine, Cents, HealthSettings, MonthSummary } from './types';
+import { FUND_DESPESA_CODES, type BalanceteLine, type Cents, type HealthSettings, type MonthSummary } from './types';
 
 const starts = (code: string, prefixes: string[]) => prefixes.some(p => code.startsWith(p));
-const sumLevel4 = (lines: BalanceteLine[], kind: BalanceteLine['kind'], prefixes: string[]) =>
-  lines.filter(l => l.kind === kind && l.level === 4 && starts(l.code, prefixes)).reduce((s, l) => s + l.cents, 0);
+/** Soma das folhas com o prefixo (folha: pai e filha nunca contam duas vezes, e prefixo de nível 5 funciona). */
+const sumLeaves = (lines: BalanceteLine[], kind: BalanceteLine['kind'], prefixes: string[]) =>
+  leafLines(lines).filter(l => l.kind === kind && l.code && starts(l.code, prefixes)).reduce((s, l) => s + l.cents, 0);
 
 /** Linhas folha: sem filhas no mesmo balancete (maior nível de cada ramo). */
 export function leafLines(lines: BalanceteLine[]): BalanceteLine[] {
@@ -20,8 +21,8 @@ export type HealthStatus = 'saudavel' | 'atencao' | 'critico';
 /** Status: conta (superávit > 0) + (reserva >= meta); 2 = saudavel, 1 = atencao, 0 = critico. */
 export function monthHealth(m: MonthSummary, history: MonthSummary[], s: HealthSettings) {
   const { lines, totalReceitasCents, totalDespesasCents, totalAccountsCents } = m.balancete;
-  const ownReceitaCents = totalReceitasCents - sumLevel4(lines, 'receita', s.passThroughReceitaPrefixes);
-  const ownDespesaCents = totalDespesasCents - sumLevel4(lines, 'despesa', s.passThroughDespesaPrefixes) - sumLevel4(lines, 'despesa', s.advancePrefixes);
+  const ownReceitaCents = totalReceitasCents - sumLeaves(lines, 'receita', s.passThroughReceitaPrefixes);
+  const ownDespesaCents = totalDespesasCents - sumLeaves(lines, 'despesa', s.passThroughDespesaPrefixes) - sumLeaves(lines, 'despesa', s.advancePrefixes);
   const surplusCents = ownReceitaCents - ownDespesaCents;
   const window = [...history, m].filter((h, i, a) => h.month <= m.month && a.findIndex(x => x.month === h.month) === i)
     .sort((a, b) => a.month.localeCompare(b.month)).slice(-12);
@@ -30,4 +31,10 @@ export function monthHealth(m: MonthSummary, history: MonthSummary[], s: HealthS
   const score = Number(surplusCents > 0) + Number(reserveMonths !== null && reserveMonths >= s.reserveMonths);
   const status: HealthStatus = score === 2 ? 'saudavel' : score === 1 ? 'atencao' : 'critico';
   return { ownReceitaCents, ownDespesaCents, surplusCents, fixedAvgCents, reserveMonths, status };
+}
+
+/** Uma vez: o padrão antigo (grupo 2.1.1.02 inteiro como repasse) vira só os fundos; valor personalizado fica. */
+export function migrateHealth(s: HealthSettings): { settings: HealthSettings; changed: boolean } {
+  const old = s.passThroughDespesaPrefixes.length === 1 && s.passThroughDespesaPrefixes[0] === '2.1.1.02';
+  return old ? { settings: { ...s, passThroughDespesaPrefixes: [...FUND_DESPESA_CODES] }, changed: true } : { settings: s, changed: false };
 }

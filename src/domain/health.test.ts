@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { monthHealth } from './health';
-import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
+import { migrateHealth, monthHealth } from './health';
+import { DEFAULT_HEALTH, FUND_DESPESA_CODES, type BalanceteLine, type MonthSummary } from './types';
 
 const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: code, level: code.split('.').length, kind, cents });
 const month = (m: string, lines: BalanceteLine[], accounts: number): MonthSummary => {
@@ -10,7 +10,7 @@ const month = (m: string, lines: BalanceteLine[], accounts: number): MonthSummar
 // despesa 900: repasse 200 + adiantamento 100 + folha fixa 600 (folha nível 5)
 const base = (accounts: number) => month('2026-10', [
   L('1.1.1.01', 'receita', 80000), L('1.1.1.02', 'receita', 20000),
-  L('2.1.1.02', 'despesa', 20000), L('2.1.1.05', 'despesa', 10000), L('2.1.1.03', 'despesa', 60000), L('2.1.1.03.0001', 'despesa', 60000),
+  L('2.1.1.02', 'despesa', 20000), L('2.1.1.02.0001', 'despesa', 20000), L('2.1.1.05', 'despesa', 10000), L('2.1.1.03', 'despesa', 60000), L('2.1.1.03.0001', 'despesa', 60000),
 ], accounts);
 
 describe('monthHealth', () => {
@@ -58,5 +58,28 @@ describe('monthHealth', () => {
   it('status: superávit <= 0 e reserva baixa é crítico', () => {
     const m = month('2026-10', [L('2.1.1.03', 'despesa', 60000), L('2.1.1.03.0001', 'despesa', 60000)], 60000);
     expect(monthHealth(m, [], DEFAULT_HEALTH).status).toBe('critico');
+  });
+});
+
+describe('repasse só nos fundos', () => {
+  const m = month('2026-10', [L('2.1.1.02', 'despesa', 80000), L('2.1.1.02.0001', 'despesa', 50000), L('2.1.1.02.0011', 'despesa', 30000)], 0);
+  it('eventos contam como despesa própria; só o fundo sai', () => {
+    expect(monthHealth(m, [], DEFAULT_HEALTH).ownDespesaCents).toBe(30000);
+  });
+  it('prefixo antigo do grupo inteiro soma por folha sem duplicar pai e filha', () => {
+    expect(monthHealth(m, [], { ...DEFAULT_HEALTH, passThroughDespesaPrefixes: ['2.1.1.02'] }).ownDespesaCents).toBe(0);
+  });
+});
+
+describe('migrateHealth', () => {
+  it('troca o padrão antigo pelos códigos dos fundos', () => {
+    const r = migrateHealth({ ...DEFAULT_HEALTH, passThroughDespesaPrefixes: ['2.1.1.02'] });
+    expect(r.changed).toBe(true);
+    expect(r.settings.passThroughDespesaPrefixes).toEqual(FUND_DESPESA_CODES);
+  });
+  it('não mexe em valor personalizado', () => {
+    const r = migrateHealth({ ...DEFAULT_HEALTH, passThroughDespesaPrefixes: ['2.1.1.02', '2.1.1.09'] });
+    expect(r.changed).toBe(false);
+    expect(r.settings.passThroughDespesaPrefixes).toEqual(['2.1.1.02', '2.1.1.09']);
   });
 });
