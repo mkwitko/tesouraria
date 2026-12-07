@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthGate } from './AuthGate';
 import { Layout } from './Layout';
+import BudgetPage from '../pages/Budget';
 import Dashboard from '../pages/Dashboard';
 import Documents from '../pages/Documents';
 import Expenses from '../pages/Expenses';
@@ -25,6 +26,7 @@ export function AppRoutes() {
         <Route element={<AuthGate />}>
           <Route element={<Layout />}>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/orcamento" element={<BudgetPage />} />
             <Route path="/meses" element={<MonthDetail />} />
             <Route path="/meses/:month" element={<MonthDetail />} />
             <Route path="/receitas" element={<Receipts />} />
