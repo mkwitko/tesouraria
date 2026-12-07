@@ -49,7 +49,7 @@ export default function History() {
     <>
       <PageHeader title="Histórico" sub="O que entrou e saiu em cada mês, e em quais meses costuma subir ou descer." />
       <div className="space-y-5">
-        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os repasses à Regional. Toque num mês para abrir." actions={
+        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os repasses à Regional. Clique ou toque num mês para abrir." actions={
           <div className="flex gap-1.5" role="group" aria-label="Período do gráfico">
             {RANGES.map(([n, l]) => <button key={l} type="button" aria-pressed={range === n} onClick={() => setRange(n)} className={pill(range === n)}>{l}</button>)}
           </div>
@@ -102,8 +102,8 @@ export default function History() {
             <ResponsiveContainer>
               <BarChart data={pick.s.map(x => ({ mes: MES[x.mm - 1], mm: x.mm, pct: x.pct ?? 0, avg: x.avg, known: x.pct !== null }))} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="20%">
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="mes" tick={{ fontSize: 11, fill: CHART.tick }} axisLine={false} tickLine={false} interval={0} />
-                <YAxis tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${v}%`} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={52} />
+                <XAxis dataKey="mes" tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval={0} />
+                <YAxis tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${v}%`} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={44} />
                 <ReferenceLine y={0} stroke={CHART.ink} strokeOpacity={0.5} />
                 <Tooltip cursor={{ fill: CHART.cursor }} content={({ active, payload }) => {
                   const p = active ? payload?.[0]?.payload as { mm: number; pct: number; avg: number | null; known: boolean } | undefined : undefined;

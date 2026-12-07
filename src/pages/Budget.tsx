@@ -78,7 +78,7 @@ export default function BudgetPage() {
   const status = msg ? msg.text : invalid.size ? `Corrija ${invalid.size === 1 ? '1 valor' : `${invalid.size} valores`} para salvar` : dirty ? 'Há mudanças não salvas' : stored ? `Salvo em ${new Date(stored.updatedAt).toLocaleDateString('pt-BR')}` : 'Ainda não salvo';
   const focusInvalid = () => document.getElementById(`orc-${[...invalid][0]}`)?.focus();
   const sub = (f: (a: Area) => boolean) => pick(f).reduce((t, a) => t + avgMonthly(draft.months[a.id] ?? []), 0);
-  const steps: [string, number][] = [['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Eventos, departamentos e doações', totals.extras], ['Reserva para imprevistos', totals.imprevistos]];
+  const steps: [string, number][] = [['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Eventos, departamentos e doações', totals.extras]];
 
   return (
     <>
@@ -88,7 +88,7 @@ export default function BudgetPage() {
             {[THIS_YEAR, THIS_YEAR + 1].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
-        <button type="button" className={btnGhost} disabled={JSON.stringify(draft.months) === JSON.stringify(suggestion)} onClick={() => { if (!dirty || confirm('Trocar todos os valores pela sugestão do histórico?')) edited(() => setDraft(d => ({ ...d, months: suggestion }))); }}><WandSparkles aria-hidden className="size-4" />Usar sugestão</button>
+        {JSON.stringify(draft.months) !== JSON.stringify(suggestion) && <button type="button" className={btnGhost} onClick={() => { if (!dirty || confirm('Trocar todos os valores pela sugestão do histórico?')) edited(() => setDraft(d => ({ ...d, months: suggestion }))); }}><WandSparkles aria-hidden className="size-4" />Usar sugestão</button>}
         {stored?.previous && <button type="button" className={btnGhost} disabled={busy} onClick={() => { if (!dirty || confirm('Descartar as mudanças e voltar à versão salva anterior?')) run(() => undoBudget(year), 'Versão anterior restaurada.'); }}><Undo2 aria-hidden className="size-4" />Desfazer</button>}
       </>} />
       {(msg || !stored || base.unmapped > 0) && <div className="mb-5 space-y-3">
@@ -106,11 +106,8 @@ export default function BudgetPage() {
               <dl className={`mt-5 space-y-2 border-t pt-4 text-sm ${neg ? 'border-bad/25' : 'border-white/20'}`}>
                 <div className="flex justify-between gap-3"><dt>Entradas do núcleo</dt><dd className="font-semibold"><Money cents={totals.entradas - totals.fundosEntrada} /></dd></div>
                 {steps.map(([label, cents]) => <div key={label} className="flex justify-between gap-3"><dt><span aria-hidden>− </span>{label}</dt><dd><Money cents={cents} /></dd></div>)}
+                <div className="flex items-center justify-between gap-3"><dt className="flex flex-wrap items-center gap-x-2 gap-y-1"><span><span aria-hidden>− </span>Reserva para imprevistos</span><span className="flex items-center gap-1 text-xs"><input id="imprev" type="number" min={0} max={50} aria-label="Percentual para imprevistos" className="w-14 rounded-lg border border-line-strong bg-white px-1.5 py-1 text-right text-sm text-ink tabular-nums" value={draft.imprevistosPct} onChange={e => edited(() => setDraft(d => ({ ...d, imprevistosPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })))} />% do dia a dia</span></dt><dd><Money cents={totals.imprevistos} /></dd></div>
               </dl>
-              <div className={`mt-4 flex items-center justify-between gap-3 border-t pt-4 text-sm ${neg ? 'border-bad/25' : 'border-white/20'}`}>
-                <label htmlFor="imprev">Reserva para imprevistos<span className={`block text-xs ${neg ? 'text-muted' : 'text-white/85'}`}>% sobre as despesas do dia a dia</span></label>
-                <span className="flex items-center gap-1"><input id="imprev" type="number" min={0} max={50} className="w-16 rounded-xl border border-line-strong bg-white px-2 py-1.5 text-right text-sm text-ink tabular-nums" value={draft.imprevistosPct} onChange={e => edited(() => setDraft(d => ({ ...d, imprevistosPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })))} />%</span>
-              </div>
 <div className="hidden lg:block">
               <button type="button" className={`mt-5 w-full ${neg ? btnPrimary : 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-accent shadow-card transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60'}`} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : `Salvar orçamento ${year}`}</button>
               <p role="status" className={`mt-2 text-center text-sm ${neg ? 'text-ink' : 'text-white'}`}>{invalid.size ? <button type="button" className="underline" onClick={focusInvalid}>{status}</button> : status}</p>

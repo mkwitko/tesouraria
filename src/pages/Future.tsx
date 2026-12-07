@@ -89,7 +89,7 @@ export default function Future() {
                 <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
                 <YAxis tickFormatter={(c: number) => tickBRL(c).replace(/^R\$\s*/, '')} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={60} domain={[0, ticks.at(-1)!]} ticks={ticks} />
                 <Tooltip content={<BRLTooltip labelFmt={monthLong} />} />
-                <ChartArea type="monotone" stackId="s" dataKey="Reserva" name="Reserva mínima" stroke="none" fill={CHART.expense} fillOpacity={0.22} isAnimationActive={false} />
+                <ChartArea type="monotone" stackId="s" dataKey="Reserva" name="Reserva mínima" stroke="none" fill={CHART.expense} fillOpacity={0.38} isAnimationActive={false} />
                 <ChartArea type="monotone" stackId="s" dataKey="Livre" name="Livre para obra" stroke="none" fill={CHART.accent} fillOpacity={0.35} isAnimationActive={false} />
                 <Line type="monotone" dataKey="Saldo" name="Saldo em contas" stroke={CHART.accent} strokeWidth={3} dot={false} isAnimationActive={false} />
                 {short && <Line type="monotone" dataKey="Mínima" name="Reserva mínima (alvo)" stroke={CHART.ink} strokeDasharray="6 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
@@ -100,7 +100,7 @@ export default function Future() {
             </ResponsiveContainer>
           </div>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/30" />Reserva mínima</li>
+            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/40" />Reserva mínima</li>
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-accent/40" />Livre para obra</li>
             {meta && <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-2 border-dashed border-ink" />Reserva + custo da obra</li>}
             {alt && <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-[3px] border-dotted border-accent" />Com o corte</li>}
