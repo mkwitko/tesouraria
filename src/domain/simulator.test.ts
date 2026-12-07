@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { baseline, compareRuns, duesDeltaCents, goalEvents, parseScenario, resolveDues, simulate } from './simulator';
+import { DEFAULT_AREAS } from './areas';
+import type { BudgetData } from './budget';
+import { baseline, budgetFor, compareRuns, duesDeltaCents, goalEvents, parseScenario, resolveDues, simulate } from './simulator';
 import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
 
 const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: `Conta ${code}`, level: code.split('.').length, kind, cents });
@@ -151,5 +153,43 @@ describe('mensalidades e leitura', () => {
     expect(parseScenario({ ...ok, items: [{ ...ok.items[0], cents: 1.5 }] })).toBeNull();
     expect(parseScenario({ ...ok, adjustments: [{ ...ok.adjustments[0], startMonth: '2027-13' }] })).toBeNull();
     expect(parseScenario(null)).toBeNull();
+  });
+});
+
+describe('simulate com orçamento', () => {
+  const hist = Array.from({ length: 12 }, (_, i) => month(ym(24 + i))); // 2026-01..12
+  const b = baseline(hist, S, '2027-01')!;
+  const bud = (alim: number, rec: number): BudgetData => ({ imprevistosPct: 10, months: { mensalidades: Array(12).fill(rec), alimentacao: Array(12).fill(alim), 'contas-casa': Array(12).fill(30000) } });
+  const run = (o: Partial<NonNullable<Parameters<typeof simulate>[2]['budget']>> = {}, h = 1, base = b) =>
+    simulate(base, S, { adjustments: [], items: [], budget: { areas: DEFAULT_AREAS, byYear: { 2027: bud(10000, 200000) }, fallback: bud(0, 0), ...o } }, h);
+  it('cada área vale o orçado; imprevistos sobre o dia a dia', () => {
+    const p = run()[0];
+    expect(p.ownReceitaCents).toBe(200000);
+    expect(p.ownDespesaCents).toBe(10000 + 30000 + 4000);
+    expect(p.balanceCents).toBe(300000 + 200000 - 44000);
+  });
+  it('ano sem orçamento usa o ano anterior salvo', () => {
+    const pts = run({}, 13);
+    expect(pts[12].month).toBe('2028-01');
+    expect(pts[12].ownReceitaCents).toBe(200000);
+  });
+  it('gasto recente em obra não é projetado', () => {
+    const h2 = hist.map(m => ({ ...m, balancete: { ...m.balancete, lines: [...m.balancete.lines, L('2.1.1.07', 'despesa', 99999), L('2.1.1.07.0001', 'despesa', 99999)] } }));
+    expect(run({}, 1, baseline(h2, S, '2027-01')!)[0].ownDespesaCents).toBe(44000);
+  });
+  it('scale reduz só a área (e os imprevistos dela)', () => {
+    expect(run({ scale: { alimentacao: 0.8 } })[0].ownDespesaCents).toBe(8000 + 30000 + 3800);
+  });
+  it('área sem base vira linha própria', () => {
+    const p = run({ byYear: { 2027: { imprevistosPct: 0, months: { manutencao: Array(12).fill(5000) } } } })[0];
+    expect(p.ownDespesaCents).toBe(5000);
+    expect(p.ownReceitaCents).toBe(0);
+  });
+  it('budgetFor: exato, anterior, posterior, fallback', () => {
+    const x = bud(1, 1), y = bud(2, 2), f = bud(3, 3);
+    expect(budgetFor({ 2027: x, 2029: y }, f, 2029)).toBe(y);
+    expect(budgetFor({ 2027: x, 2029: y }, f, 2028)).toBe(x);
+    expect(budgetFor({ 2029: y }, f, 2027)).toBe(y);
+    expect(budgetFor({}, f, 2027)).toBe(f);
   });
 });

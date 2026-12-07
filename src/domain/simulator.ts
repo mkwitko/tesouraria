@@ -1,3 +1,5 @@
+import { areaOf, budgeted, type Area } from './areas';
+import type { BudgetData } from './budget';
 import { leafLines, monthHealth, type HealthStatus } from './health';
 import { currentMonth } from './memberAnalytics';
 import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary, Scenario, ScenarioAdjustment, ScenarioItem } from './types';
@@ -59,7 +61,40 @@ export function baseline(months: MonthSummary[], s: HealthSettings, now: Month =
 
 /** `cappedCents`: redução em R$ pedida no mês que não coube (maior que o total da categoria). */
 export interface SimPoint { month: Month; ownReceitaCents: Cents; ownDespesaCents: Cents; surplusCents: Cents; balanceCents: Cents; fixedAvgCents: Cents; reserveMonths: number | null; status: HealthStatus; cappedCents: Cents }
-export interface ScenarioInput { adjustments: ScenarioAdjustment[]; items: ScenarioItem[] }
+/** Orçamento como base da projeção: `byYear` = salvos; `fallback` = sugestão; `scale` = "e se" por área (ex.: 0.9). */
+export interface BudgetInput { areas: Area[]; byYear: Record<number, BudgetData>; fallback: BudgetData; scale?: Record<string, number> }
+export interface ScenarioInput { adjustments: ScenarioAdjustment[]; items: ScenarioItem[]; budget?: BudgetInput }
+
+/** Orçamento do ano: o salvo; senão o salvo anterior mais próximo; senão o posterior mais próximo; senão o fallback. */
+export function budgetFor(byYear: Record<number, BudgetData>, fallback: BudgetData, year: number): BudgetData {
+  const ys = Object.keys(byYear).map(Number).sort((a, c) => a - c);
+  const y = ys.includes(year) ? year : ys.filter(x => x < year).at(-1) ?? ys.find(x => x > year);
+  return y === undefined ? fallback : byYear[y];
+}
+
+/** Troca a base de cada conta pelo orçado da área (repartido na proporção da base); obra/neutro = 0; soma imprevistos. */
+function applyBudget(lines: BalanceteLine[], bi: BudgetInput, m: Month): void {
+  const bud = budgetFor(bi.byYear, bi.fallback, Number(m.slice(0, 4))), i = Number(m.slice(5, 7)) - 1;
+  const byArea = new Map<string, BalanceteLine[]>();
+  for (const l of lines) {
+    const a = areaOf(l.code, l.kind, bi.areas);
+    if (!budgeted(a)) l.cents = 0;
+    else byArea.set(a.id, [...(byArea.get(a.id) ?? []), l]);
+  }
+  let diaADia = 0;
+  for (const a of bi.areas) {
+    if (!budgeted(a) || a.group === 'fundos') continue;
+    const v = Math.max(0, Math.round((bud.months[a.id]?.[i] ?? 0) * (bi.scale?.[a.id] ?? 1)));
+    if (a.side === 'saida') diaADia += v;
+    const group = byArea.get(a.id) ?? [];
+    const total = group.reduce((t, l) => t + Math.max(0, l.cents), 0);
+    if (!group.length) { if (v) lines.push({ code: a.prefixes[0] ?? `area.${a.id}`, name: a.name, level: 5, kind: a.side === 'entrada' ? 'receita' : 'despesa', cents: v }); continue; }
+    let left = v;
+    group.forEach((l, n) => { const share = n === group.length - 1 ? left : total > 0 ? Math.round((v * Math.max(0, l.cents)) / total) : 0; left -= share; l.cents = share; });
+  }
+  const imp = Math.round((diaADia * bud.imprevistosPct) / 100);
+  if (imp) lines.push({ code: 'imprevistos', name: 'Imprevistos', level: 1, kind: 'despesa', cents: imp });
+}
 
 const inPeriod = (a: ScenarioAdjustment, m: Month) => (!a.startMonth || m >= a.startMonth) && (!a.endMonth || m <= a.endMonth);
 
@@ -80,6 +115,7 @@ export function simulate(b: Baseline, s: HealthSettings, sc: ScenarioInput, hori
   for (let k = 1; k <= horizon; k++) {
     const m = addMonths(b.start.month, k);
     const lines: BalanceteLine[] = sorted.map(([code, a]) => ({ code, name: a.name, level: a.level, kind: a.kind, cents: b.valueAt(code, m) }));
+    if (sc.budget) applyBudget(lines, sc.budget, m);
     const adj = sc.adjustments.filter(a => inPeriod(a, m));
     for (const a of adj) if (a.mode === 'pct') for (const l of lines) if (l.kind === a.kind && under(l.code, a.code)) l.cents = Math.max(0, Math.round(l.cents * (1 + a.value / 100)));
     let capped = 0;
