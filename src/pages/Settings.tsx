@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { BookOpen, Check, HeartPulse, ListTree, X } from 'lucide-react';
+import { BookOpen, Check, HeartPulse, ListTree, Wallet, X } from 'lucide-react';
 import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
 import { Alert, Card, EmptyState, Loading, PageHeader, Summary, Tag, btnGhost, btnPrimary, field, pill } from '../components/ui';
-import { getHealthSettings, getRealValorTipos, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos, undoRealValorTipos } from '../data/repo';
-import { autoMatch, chartOf, type AccountMap } from '../domain/accounts';
+import { getAreas, getHealthSettings, getRealValorTipos, saveAreas, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos, undoRealValorTipos } from '../data/repo';
+import { autoMatch, chartOf, leafAccounts, type AccountMap } from '../domain/accounts';
+import { DEFAULT_AREAS, areaOf, moveCode, type Area } from '../domain/areas';
 import { mergeTipos, parseTipos, tiposCount, type Tipo } from '../domain/tipos';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
@@ -246,15 +247,63 @@ function PlanoRealValor({ tipos, onSaved }: { tipos: Tipo[]; onSaved: (t: Tipo[]
   );
 }
 
+/** Áreas do orçamento: nome, marca recorrente (dia a dia) e área de cada conta do plano. */
+function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: MonthSummary[]; tipos: Tipo[] }) {
+  const [areas, setAreas] = useState(initial);
+  const [msg, setMsg] = useState('');
+  const chart = chartOf(months.flatMap(m => m.balancete.lines), tipos);
+  const accounts = (['receita', 'despesa'] as const).flatMap(kind => leafAccounts(chart, kind).map(a => ({ ...a, kind })));
+  const dia = areas.filter(a => a.group === 'dia-a-dia');
+  const set = (id: string, patch: Partial<Area>) => setAreas(as => as.map(a => (a.id === id ? { ...a, ...patch } : a)));
+  async function save() {
+    setMsg('');
+    try { await saveAreas(areas); setMsg('Áreas salvas. O Orçamento usa a regra nova na próxima abertura.'); } catch (e) { setMsg(`Não foi possível salvar: ${(e as Error).message}`); }
+  }
+  return (
+    <div id="areas" className="mt-5">
+      <Card icon={Wallet} title="Áreas do orçamento" note="Cada conta do Real Valor pertence a uma área. Fundos aparecem nos dois lados; investimento e adiantamentos não são orçados." actions={<>
+        <button type="button" className={btnGhost} onClick={() => { if (confirm('Voltar às áreas padrão?')) setAreas(DEFAULT_AREAS); }}>Restaurar padrão</button>
+        <button type="button" className={btnPrimary} onClick={save}>Salvar áreas</button>
+      </>}>
+        {msg && <p role="status" className="mb-3 text-sm font-medium">{msg}</p>}
+        <h3 className="text-sm font-semibold">Dia a dia</h3>
+        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+          {dia.map(a => (
+            <li key={a.id} className="flex items-center gap-3">
+              <label className="sr-only" htmlFor={`area-${a.id}`}>Nome da área {a.name}</label>
+              <input id={`area-${a.id}`} className={`${field} min-w-0 flex-1`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
+              <label className="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" checked={!!a.recorrente} onChange={e => set(a.id, { recorrente: e.target.checked })} />Recorrente</label>
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-5 text-sm font-semibold">Conta → área</h3>
+        <ul className="mt-2 divide-y divide-line">
+          {accounts.map(acc => {
+            const side = acc.kind === 'receita' ? 'entrada' : 'saida';
+            return (
+              <li key={`${acc.kind}-${acc.code}`} className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center">
+                <label htmlFor={`acc-${acc.kind}-${acc.code}`} className="text-sm"><span className="tabular-nums text-muted">{acc.code}</span> {acc.name}</label>
+                <select id={`acc-${acc.kind}-${acc.code}`} className={field} value={areaOf(acc.code, acc.kind, areas).id} onChange={e => setAreas(as => moveCode(as, acc.code, acc.kind, e.target.value))}>
+                  {areas.filter(a => a.side === side).map(a => <option key={a.id} value={a.id}>{a.name}{a.group === 'fundos' ? ` (${side})` : ''}</option>)}
+                </select>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
 export default function Settings() {
-  const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[]), listAccountMap(), getRealValorTipos()]));
+  const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[]), listAccountMap(), getRealValorTipos(), getAreas()]));
   const [fresh, setFresh] = useState<Tipo[] | null>(null);
   const { hash } = useLocation();
   useEffect(() => { if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [data, hash]);
   return (
     <>
       <PageHeader title="Configurações" sub="Regras que classificam o balancete do Real Valor para o painel. Os valores do Real Valor não mudam." />
-      {data ? <><Form initial={data[0]} month={data[1].at(-1)} /><LegacyAccounts initial={data[2]} months={data[1]} tipos={fresh ?? data[3]} /><PlanoRealValor tipos={fresh ?? data[3]} onSaved={setFresh} /></> : <Loading loading={loading} error={error} />}
+      {data ? <><Form initial={data[0]} month={data[1].at(-1)} /><LegacyAccounts initial={data[2]} months={data[1]} tipos={fresh ?? data[3]} /><PlanoRealValor tipos={fresh ?? data[3]} onSaved={setFresh} /><BudgetAreas initial={data[4]} months={data[1]} tipos={fresh ?? data[3]} /></> : <Loading loading={loading} error={error} />}
     </>
   );
 }

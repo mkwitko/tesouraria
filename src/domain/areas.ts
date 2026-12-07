@@ -63,3 +63,10 @@ export function parseAreas(raw: unknown): Area[] | null {
   }
   return out;
 }
+
+/** Move a conta para outra área do mesmo lado: tira o código exato das outras e só o acrescenta se o prefixo não bastar. */
+export function moveCode(areas: Area[], code: string, kind: 'receita' | 'despesa', targetId: string): Area[] {
+  const out = areas.map(a => ({ ...a, prefixes: a.prefixes.filter(p => p !== code) }));
+  if (areaOf(code, kind, out).id !== targetId) out.forEach(a => { if (a.id === targetId) a.prefixes = [...a.prefixes, code]; });
+  return out;
+}

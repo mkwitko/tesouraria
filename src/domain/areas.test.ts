@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AREAS, OUTRAS_ENTRADAS, OUTRAS_SAIDAS, areaOf, budgeted, parseAreas } from './areas';
+import { DEFAULT_AREAS, OUTRAS_ENTRADAS, OUTRAS_SAIDAS, areaOf, budgeted, moveCode, parseAreas } from './areas';
 import tipos from './realValorTipos.json';
 
 const A = DEFAULT_AREAS;
@@ -43,5 +43,20 @@ describe('parseAreas', () => {
   it('rejeita forma inválida e aceita o padrão', () => {
     expect(parseAreas([{ id: 'x' }])).toBeNull();
     expect(parseAreas(JSON.parse(JSON.stringify(DEFAULT_AREAS)))).toEqual(DEFAULT_AREAS);
+  });
+});
+
+describe('moveCode', () => {
+  it('move conta exata para outra área', () => {
+    const r = moveCode(A, '2.1.1.03.0036', 'despesa', 'contas-casa');
+    expect(areaOf('2.1.1.03.0036', 'despesa', r).id).toBe('contas-casa');
+    expect(r.find(a => a.id === 'alimentacao')!.prefixes).not.toContain('2.1.1.03.0036');
+  });
+  it('conta coberta por prefixo de grupo sai para área nova e volta sem duplicar', () => {
+    const r = moveCode(A, '2.1.1.03.0039', 'despesa', 'manutencao');
+    expect(areaOf('2.1.1.03.0039', 'despesa', r).id).toBe('manutencao');
+    const back = moveCode(r, '2.1.1.03.0039', 'despesa', OUTRAS_SAIDAS);
+    expect(areaOf('2.1.1.03.0039', 'despesa', back).id).toBe(OUTRAS_SAIDAS);
+    expect(back.find(a => a.id === OUTRAS_SAIDAS)!.prefixes).toEqual(['2.1.1.03']);
   });
 });
