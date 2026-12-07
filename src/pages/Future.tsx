@@ -21,14 +21,14 @@ const HORIZON = 24;
 const CUTS = [0, 10, 20];
 
 export default function Future() {
-  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), getAreas(), listDues(), listAliases(), getBudget(THIS_YEAR), getBudget(THIS_YEAR + 1)]));
+  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), getAreas(), listDues(), listAliases(), getBudget(THIS_YEAR - 1), getBudget(THIS_YEAR), getBudget(THIS_YEAR + 1)]));
   const [cut, setCut] = useState<Record<string, number>>({}); // "e se": % de corte por área, só nesta tela
   const [custo, setCusto] = useState(''); // custo de obra para testar a data, só nesta tela
   const custoId = useId();
 
   const view = useMemo(() => {
     if (!data) return null;
-    const [months, settings, areas, dues, aliases, cur, next] = data;
+    const [months, settings, areas, dues, aliases, prev, cur, next] = data;
     const b = baseline(months, settings, NOW);
     if (!b) return { empty: true as const };
     const dues_ = duesSuggestion(months, dues, aliases);
@@ -37,6 +37,7 @@ export default function Future() {
       return saved ? { ...saved, months: { ...s, ...saved.months } } : { months: s, imprevistosPct: DEFAULT_IMPREVISTOS_PCT };
     };
     const byYear: Record<number, BudgetData> = {};
+    if (prev) byYear[THIS_YEAR - 1] = withSuggestion(THIS_YEAR - 1, prev);
     if (cur) byYear[THIS_YEAR] = withSuggestion(THIS_YEAR, cur);
     if (next) byYear[THIS_YEAR + 1] = withSuggestion(THIS_YEAR + 1, next);
     const input: BudgetInput = { areas, byYear, fallback: withSuggestion(THIS_YEAR, null) };
@@ -45,7 +46,7 @@ export default function Future() {
     const reserveHoje = Math.round(settings.reserveMonths * h.fixedAvgCents);
     const today: CapPoint = { month: b.start.month, balanceCents: b.startCents, reserveCents: reserveHoje, livreCents: b.startCents - reserveHoje };
     const run = (scale?: Record<string, number>) => capacitySeries(simulate(b, settings, { adjustments: [], items: [], budget: { ...input, scale } }, HORIZON), settings.reserveMonths);
-    const cuttable = areas.filter(a => budgeted(a) && a.side === 'saida' && a.group === 'dia-a-dia' && avgMonthly(budget.months[a.id] ?? []) > 0);
+    const cuttable = areas.filter(a => budgeted(a) && a.side === 'saida' && (a.group === 'dia-a-dia' || a.group === 'extra') && avgMonthly(budget.months[a.id] ?? []) > 0);
     return { empty: false as const, settings, budget, today, cap: run(), run, cuttable, saved: !!(cur || next), sobra: budgetTotals(budget, areas).sobra, history: b.used.length };
   }, [data]);
 
@@ -139,13 +140,13 @@ export default function Future() {
 
 function WhatIfResult({ base, alt, meta, short }: { base: CapPoint[]; alt: CapPoint[] | null; meta?: { nome: string; cents: number }; short: boolean }) {
   if (!alt) return <p className="text-sm text-muted">Escolha um corte para ver quanto a data e o valor livre mudam.</p>;
-  const end = alt.at(-1)!, gain = end.livreCents - base.at(-1)!.livreCents;
+  const end = alt.at(-1)!, gain = end.balanceCents - base.at(-1)!.balanceCents;
   const target = short ? 0 : meta?.cents, label = short ? 'A reserva fica completa' : meta ? (meta.nome ? `A obra "${meta.nome}" fica possível` : 'A obra fica possível') : null;
   const idx = (c: CapPoint[]) => (target === undefined ? -1 : c.findIndex(p => p.livreCents >= target));
   const a = idx(base), z = idx(alt), m = target === undefined ? null : monthReaching(alt, target);
   return (
     <div role="status" className="rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-strong">
-      <p><strong>+<Money cents={gain} /></strong> livre em {monthShort(end.month)}.</p>
+      <p><strong>+<Money cents={gain} /></strong> a mais no caixa em {monthShort(end.month)}.</p>
       {label && m && <p>{label} em {monthShort(m)}{a > z ? `, ${a - z} ${a - z === 1 ? 'mês' : 'meses'} antes` : a < 0 ? ', dentro do prazo (antes não chegava)' : ''}.</p>}
     </div>
   );

@@ -1,12 +1,14 @@
 /** Áreas do orçamento: agrupam contas folha do plano do Real Valor por prefixo de código. */
 export type AreaSide = 'entrada' | 'saida';
-export type AreaGroup = 'fundos' | 'receita' | 'dia-a-dia' | 'investimento' | 'neutro';
+/** `extra`: gasto orçado fora do dia a dia (eventos arrecadam, departamentos investem, doação é beneficência): sem imprevistos e fora da reserva. */
+export type AreaGroup = 'fundos' | 'receita' | 'dia-a-dia' | 'extra' | 'investimento' | 'neutro';
 /** `linkedTo`: contribuição com destino aponta para a área de saída que ela ajuda a pagar. */
 export interface Area { id: string; name: string; side: AreaSide; group: AreaGroup; recorrente?: boolean; prefixes: string[]; linkedTo?: string }
 
 export const OUTRAS_ENTRADAS = 'outras-entradas', OUTRAS_SAIDAS = 'outras-saidas';
 
 const ent = (id: string, name: string, prefixes: string[], group: AreaGroup = 'receita', linkedTo?: string): Area => ({ id, name, side: 'entrada', group, prefixes, ...(linkedTo && { linkedTo }) });
+const extra = (id: string, name: string, prefixes: string[]): Area => ({ id, name, side: 'saida', group: 'extra', prefixes });
 const dia = (id: string, name: string, recorrente: boolean, prefixes: string[]): Area => ({ id, name, side: 'saida', group: 'dia-a-dia', recorrente, prefixes });
 
 export const DEFAULT_AREAS: Area[] = [
@@ -27,9 +29,9 @@ export const DEFAULT_AREAS: Area[] = [
   dia('taxas', 'Taxas e tarifas', true, ['2.1.1.04']),
   dia('preparo', 'Preparo e plantio', true, ['2.1.1.03.0026', '2.1.1.03.0027']),
   dia('manutencao', 'Manutenção', false, ['2.1.1.03.0018', '2.1.1.03.0019', '2.1.1.03.0020']),
-  dia('eventos', 'Eventos e festividades', false, ['2.1.1.02.0011', '2.1.1.03.0029', '2.1.1.03.0030']),
-  dia('departamentos', 'Departamentos', false, ['2.1.1.02.0012']),
-  dia('doacoes-saida', 'Doações e repasses próprios', false, ['2.1.1.02.0008', '2.1.1.02.0009']),
+  extra('eventos', 'Eventos e festividades', ['2.1.1.02.0011', '2.1.1.03.0029', '2.1.1.03.0030']),
+  extra('departamentos', 'Departamentos', ['2.1.1.02.0012']),
+  extra('doacoes-saida', 'Doações e beneficência', ['2.1.1.02.0008', '2.1.1.02.0009']),
   dia(OUTRAS_SAIDAS, 'Outras despesas', false, ['2.1.1.03']),
   { id: 'investimento', name: 'Obras e bens', side: 'saida', group: 'investimento', prefixes: ['2.1.1.06', '2.1.1.07'] },
   { id: 'adiantamentos', name: 'Adiantamentos', side: 'saida', group: 'neutro', prefixes: ['2.1.1.05'] },
@@ -48,7 +50,7 @@ export function areaOf(code: string, kind: 'receita' | 'despesa', areas: Area[])
 
 export const budgeted = (a: Area) => a.group !== 'investimento' && a.group !== 'neutro';
 
-const GROUPS: AreaGroup[] = ['fundos', 'receita', 'dia-a-dia', 'investimento', 'neutro'];
+const GROUPS: AreaGroup[] = ['fundos', 'receita', 'dia-a-dia', 'extra', 'investimento', 'neutro'];
 const isStr = (x: unknown): x is string => typeof x === 'string';
 
 /** Valida `settings/areas.list`; forma inválida → null (quem chama cai no padrão). */

@@ -64,22 +64,24 @@ export function scaleMonths(arr: Cents[], monthlyAvg: Cents): Cents[] {
   return out;
 }
 
-export interface BudgetTotals { entradas: Cents; fundosEntrada: Cents; fundosSaida: Cents; recorrente: Cents; naoRecorrente: Cents; imprevistos: Cents; sobra: Cents }
+export interface BudgetTotals { entradas: Cents; fundosEntrada: Cents; fundosSaida: Cents; recorrente: Cents; naoRecorrente: Cents; extras: Cents; imprevistos: Cents; sobra: Cents }
 
-/** Totais de um mês (`monthIdx` 0..11) ou da média mensal do ano. Sobra = entradas − fundos (saída) − dia a dia − imprevistos. */
+/** Totais de um mês (`monthIdx` 0..11) ou da média mensal do ano. Sobra = entradas − fundos recebidos (só passam, inteiros) − dia a dia − extras − imprevistos (só sobre o dia a dia);
+ * recebido e ainda não repassado é devido, não sobra (mesma regra da projeção, onde fundos são neutros). */
 export function budgetTotals(b: BudgetData, areas: Area[], monthIdx?: number): BudgetTotals {
   const v = (id: string) => { const arr = b.months[id]; return arr ? (monthIdx === undefined ? avgMonthly(arr) : arr[monthIdx] ?? 0) : 0; };
-  const t = { entradas: 0, fundosEntrada: 0, fundosSaida: 0, recorrente: 0, naoRecorrente: 0 };
+  const t = { entradas: 0, fundosEntrada: 0, fundosSaida: 0, recorrente: 0, naoRecorrente: 0, extras: 0 };
   for (const a of areas) {
     if (!budgeted(a)) continue;
     const c = v(a.id);
     if (a.side === 'entrada') { t.entradas += c; if (a.group === 'fundos') t.fundosEntrada += c; }
     else if (a.group === 'fundos') t.fundosSaida += c;
+    else if (a.group === 'extra') t.extras += c;
     else if (a.recorrente) t.recorrente += c;
     else t.naoRecorrente += c;
   }
   const imprevistos = Math.round(((t.recorrente + t.naoRecorrente) * b.imprevistosPct) / 100);
-  return { ...t, imprevistos, sobra: t.entradas - t.fundosSaida - t.recorrente - t.naoRecorrente - imprevistos };
+  return { ...t, imprevistos, sobra: t.entradas - t.fundosEntrada - t.recorrente - t.naoRecorrente - t.extras - imprevistos };
 }
 
 /** Orçado × realizado acumulado no ano, só com os meses fechados (não prévios) importados. */

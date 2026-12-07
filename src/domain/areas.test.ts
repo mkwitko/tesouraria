@@ -9,7 +9,7 @@ describe('areaOf', () => {
     expect(areaOf('2.1.1.03.0024', 'despesa', A).id).toBe('alimentacao');
     const ev = areaOf('2.1.1.02.0011', 'despesa', A);
     expect(ev.id).toBe('eventos');
-    expect(ev.recorrente).toBe(false);
+    expect(ev.group).toBe('extra'); // eventos, departamentos e doações: fora do dia a dia
   });
   it('fundos dos dois lados', () => {
     expect(areaOf('2.1.1.02.0003', 'despesa', A).id).toBe('fundos-saida');

@@ -85,10 +85,11 @@ function applyBudget(lines: BalanceteLine[], bi: BudgetInput, m: Month): void {
   for (const a of bi.areas) {
     if (!budgeted(a) || a.group === 'fundos') continue;
     const v = Math.max(0, Math.round((bud.months[a.id]?.[i] ?? 0) * (bi.scale?.[a.id] ?? 1)));
-    if (a.side === 'saida') diaADia += v;
+    if (a.group === 'dia-a-dia') diaADia += v; // imprevistos só sobre o dia a dia (extras ficam fora)
     const group = byArea.get(a.id) ?? [];
     const total = group.reduce((t, l) => t + Math.max(0, l.cents), 0);
-    if (!group.length) { if (v) lines.push({ code: a.prefixes[0] ?? `area.${a.id}`, name: a.name, level: 5, kind: a.side === 'entrada' ? 'receita' : 'despesa', cents: v }); continue; }
+    const p = a.prefixes[0], code = !p ? `area.${a.id}` : lines.some(l => l.code.startsWith(p + '.')) ? `${p}.orcado` : p; // folha, para contar na reserva
+    if (!group.length) { if (v) lines.push({ code, name: a.name, level: 5, kind: a.side === 'entrada' ? 'receita' : 'despesa', cents: v }); continue; }
     let left = v;
     group.forEach((l, n) => { const share = n === group.length - 1 ? left : total > 0 ? Math.round((v * Math.max(0, l.cents)) / total) : 0; left -= share; l.cents = share; });
   }

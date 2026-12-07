@@ -72,7 +72,7 @@ export default function BudgetPage() {
   const status = msg ? msg.text : invalid.size ? `Corrija ${invalid.size === 1 ? '1 valor' : `${invalid.size} valores`} para salvar` : dirty ? 'Há mudanças não salvas' : stored ? `Salvo em ${new Date(stored.updatedAt).toLocaleDateString('pt-BR')}` : 'Ainda não salvo';
   const focusInvalid = () => document.getElementById(`orc-${[...invalid][0]}`)?.focus();
   const sub = (f: (a: Area) => boolean) => pick(f).reduce((t, a) => t + avgMonthly(draft.months[a.id] ?? []), 0);
-  const steps: [string, number][] = [['Fundos repassados', totals.fundosSaida], ['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Reserva para imprevistos', totals.imprevistos]];
+  const steps: [string, number][] = [['Fundos (recebidos para repassar)', totals.fundosEntrada], ['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Eventos, departamentos e doações', totals.extras], ['Reserva para imprevistos', totals.imprevistos]];
 
   return (
     <>
@@ -118,7 +118,8 @@ export default function BudgetPage() {
               {totals.fundosEntrada !== totals.fundosSaida && <li className="py-3 text-sm text-muted">{totals.fundosEntrada > totals.fundosSaida ? 'Recebido e ainda não repassado' : 'Repassado a mais do que recebido'}: <Money cents={Math.abs(totals.fundosEntrada - totals.fundosSaida)} /> por mês</li>}
             </Group>
             <Group title="Contas fixas do dia a dia" total={totals.recorrente} note="Se repetem todo mês: alimentação, energia, internet, contador, limpeza, taxas.">{pick(a => a.group === 'dia-a-dia' && !!a.recorrente).map(row)}</Group>
-            <Group title="Despesas que variam" total={sub(a => a.group === 'dia-a-dia' && !a.recorrente)} note="Não recorrentes: eventos, departamentos, doações, manutenção e outras.">{pick(a => a.group === 'dia-a-dia' && !a.recorrente).map(row)}</Group>
+            <Group title="Despesas que variam" total={sub(a => a.group === 'dia-a-dia' && !a.recorrente)} note="Do dia a dia, mas não todo mês: manutenção e outras.">{pick(a => a.group === 'dia-a-dia' && !a.recorrente).map(row)}</Group>
+            <Group title="Eventos, departamentos e doações" total={totals.extras} note="Fora do dia a dia: eventos servem para arrecadar, departamentos são investimento, doação é beneficência. Não entram nos imprevistos nem na reserva mínima.">{pick(a => a.group === 'extra').map(row)}</Group>
           </Card>
         </div>
       </div>

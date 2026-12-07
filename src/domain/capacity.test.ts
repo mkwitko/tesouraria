@@ -23,6 +23,9 @@ describe('capacidade', () => {
     expect(capacitySentence({ livreHoje: 0, cap, meta: { nome: 'Cozinha', cents: 150000 }, sobraMensal: 1 })).toBe('Obra "Cozinha" (R$ 1.500,00): dinheiro disponível em mar/27.');
     expect(capacitySentence({ livreHoje: 0, cap, meta: { nome: 'Cozinha', cents: 999999 }, sobraMensal: 1 })).toBe('Obra "Cozinha" (R$ 9.999,99): não chega em 3 meses; em mar/27 haverá R$ 1.500,00 livre.');
   });
+  it('meta já coberta hoje', () => {
+    expect(capacitySentence({ livreHoje: 200000, cap, meta: { nome: '', cents: 150000 }, sobraMensal: 1 })).toBe('Obra de R$ 1.500,00: o dinheiro já está disponível, acima da reserva.');
+  });
   it('sem meta: livre no fim e quanto dá por mês', () => {
     expect(capacitySentence({ livreHoje: 0, cap, sobraMensal: 100000 })).toBe('Seguindo o orçamento, em mar/27 o núcleo terá R$ 1.500,00 livre para obra. Dá para investir até R$ 1.000,00/mês.');
     expect(capacitySentence({ livreHoje: 0, cap, sobraMensal: -5 })).toMatch(/O orçamento não deixa sobra para obra\.$/);

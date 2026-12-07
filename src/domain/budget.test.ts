@@ -43,10 +43,12 @@ describe('scaleMonths', () => {
 });
 
 describe('budgetTotals', () => {
-  it('fundos dos dois lados; imprevistos sobre o dia a dia; sobra', () => {
+  it('fundos dos dois lados; eventos fora do dia a dia (sem imprevistos); sobra', () => {
     const b: BudgetData = { imprevistosPct: 10, months: { mensalidades: twelve(7000), 'fundos-entrada': twelve(3000), 'fundos-saida': twelve(3000), alimentacao: twelve(2000), eventos: twelve(1000) } };
-    expect(budgetTotals(b, A)).toEqual({ entradas: 10000, fundosEntrada: 3000, fundosSaida: 3000, recorrente: 2000, naoRecorrente: 1000, imprevistos: 300, sobra: 3700 });
-    expect(budgetTotals(b, A, 0).sobra).toBe(3700);
+    expect(budgetTotals(b, A)).toEqual({ entradas: 10000, fundosEntrada: 3000, fundosSaida: 3000, recorrente: 2000, naoRecorrente: 0, extras: 1000, imprevistos: 200, sobra: 3800 });
+    expect(budgetTotals(b, A, 0).sobra).toBe(3800);
+    // recebido e ainda não repassado não vira sobra
+    expect(budgetTotals({ ...b, months: { ...b.months, 'fundos-entrada': twelve(5000) } }, A).sobra).toBe(3800);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AREAS } from './areas';
-import type { BudgetData } from './budget';
+import { budgetTotals, type BudgetData } from './budget';
 import { baseline, budgetFor, compareRuns, duesDeltaCents, goalEvents, parseScenario, resolveDues, simulate } from './simulator';
 import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
 
@@ -184,6 +184,16 @@ describe('simulate com orçamento', () => {
     const p = run({ byYear: { 2027: { imprevistosPct: 0, months: { manutencao: Array(12).fill(5000) } } } })[0];
     expect(p.ownDespesaCents).toBe(5000);
     expect(p.ownReceitaCents).toBe(0);
+  });
+  it('área sem base cujo prefixo cobre outras contas vira folha e conta na reserva', () => {
+    const p = run({ byYear: { 2027: { imprevistosPct: 0, months: { 'outras-saidas': Array(12).fill(6000), 'contas-casa': Array(12).fill(30000) } } } })[0];
+    expect(p.ownDespesaCents).toBe(36000);
+    expect(p.fixedAvgCents).toBe(Math.round((11 * 50000 + 36000) / 12));
+  });
+  it('um mês de projeção cresce o mesmo que a sobra do orçamento', () => {
+    const bd = { ...bud(10000, 200000), months: { ...bud(10000, 200000).months, 'fundos-entrada': Array(12).fill(5000), 'fundos-saida': Array(12).fill(4000) } };
+    const p = run({ byYear: { 2027: bd } })[0];
+    expect(p.balanceCents - 300000).toBe(budgetTotals(bd, DEFAULT_AREAS, 0).sobra);
   });
   it('budgetFor: exato, anterior, posterior, fallback', () => {
     const x = bud(1, 1), y = bud(2, 2), f = bud(3, 3);
