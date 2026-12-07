@@ -10,6 +10,8 @@ import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
 import { parseScenario } from '../domain/simulator';
 import { buildMonthSummary } from '../domain/summary';
 import { migrateHealth } from '../domain/health';
+import { DEFAULT_AREAS, parseAreas, type Area } from '../domain/areas';
+import { parseBudget, withPrevious, type Budget, type BudgetData } from '../domain/budget';
 import { DEFAULT_HEALTH } from '../domain/types';
 import type {
   BankTx, Cashbox, CashboxRule, DuesDoc, DuesMonthly, Expense, ForecastItem, HealthSettings, Month, MonthOverride, MonthSummary, PresentationSnapshot, Receipt, Scenario,
@@ -226,6 +228,28 @@ export async function getHealthSettings(): Promise<HealthSettings> {
   return settings;
 }
 export const saveHealthSettings = (s: HealthSettings) => setDoc(doc(db, 'settings', 'health'), s);
+
+/** Áreas do orçamento (settings/areas.list); ausente ou inválido → padrão. */
+export const getAreas = () => getDoc(doc(db, 'settings', 'areas')).then(s => (s.exists() && parseAreas(s.data().list)) || DEFAULT_AREAS);
+export const saveAreas = (list: Area[]) => setDoc(doc(db, 'settings', 'areas'), { list: JSON.parse(JSON.stringify(list)) as Area[] });
+/** Orçamento do ano (budgets/{ano}). */
+export const getBudget = (year: number) => getDoc(doc(db, 'budgets', String(year))).then(s => (s.exists() ? parseBudget(s.data()) : null));
+/** Grava a nova versão guardando a atual como anterior (desfazer um passo). */
+export async function saveBudget(next: BudgetData & { year: number }): Promise<Budget> {
+  const by = auth.currentUser?.email;
+  if (!by) throw new Error('Sessão sem e-mail: entre novamente');
+  const b = withPrevious(await getBudget(next.year), { ...next, updatedAt: new Date().toISOString(), updatedBy: by });
+  await setDoc(doc(db, 'budgets', String(next.year)), JSON.parse(JSON.stringify(b)) as Budget);
+  return b;
+}
+/** Volta para a versão anterior; sem anterior → null. */
+export async function undoBudget(year: number): Promise<Budget | null> {
+  const cur = await getBudget(year);
+  if (!cur?.previous) return null;
+  const b: Budget = { year, ...cur.previous };
+  await setDoc(doc(db, 'budgets', String(year)), JSON.parse(JSON.stringify(b)) as Budget);
+  return b;
+}
 
 /** Tipos do Real Valor atualizados em Configurações (só descrição, tipo, código e nome); sem eles vale o JSON do app. */
 export const getRealValorTipos = () => getDoc(doc(db, 'settings', 'realValorTipos')).then(s => {
