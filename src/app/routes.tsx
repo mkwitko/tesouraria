@@ -5,6 +5,7 @@ import BudgetPage from '../pages/Budget';
 import Dashboard from '../pages/Dashboard';
 import Documents from '../pages/Documents';
 import Expenses from '../pages/Expenses';
+import Future from '../pages/Future';
 import Import from '../pages/Import';
 import MemberDetail from '../pages/MemberDetail';
 import Members from '../pages/Members';
@@ -27,6 +28,7 @@ export function AppRoutes() {
           <Route element={<Layout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/orcamento" element={<BudgetPage />} />
+            <Route path="/futuro" element={<Future />} />
             <Route path="/meses" element={<MonthDetail />} />
             <Route path="/meses/:month" element={<MonthDetail />} />
             <Route path="/receitas" element={<Receipts />} />

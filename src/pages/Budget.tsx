@@ -7,8 +7,8 @@ import { Alert, Card, Loading, PageHeader, btnGhost, btnPrimary, field } from '.
 import { getAreas, getBudget, getHealthSettings, listAliases, listDues, listMonths, saveBudget, undoBudget } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { budgeted, type Area } from '../domain/areas';
-import { DEFAULT_IMPREVISTOS_PCT, actualByArea, avgMonthly, budgetTotals, scaleMonths, suggestBudget, ytd, type Budget, type BudgetData } from '../domain/budget';
-import { currentMonth, duesBasis, memberIndex, overview } from '../domain/memberAnalytics';
+import { DEFAULT_IMPREVISTOS_PCT, actualByArea, avgMonthly, budgetTotals, duesSuggestion, scaleMonths, suggestBudget, ytd, type Budget, type BudgetData } from '../domain/budget';
+import { currentMonth } from '../domain/memberAnalytics';
 import { formatBRL, parseBRL } from '../domain/money';
 
 const NOW = currentMonth();
@@ -28,8 +28,7 @@ export default function BudgetPage() {
   const base = useMemo(() => {
     if (!data) return null;
     const [months, settings, areas, dues, aliases] = data;
-    const basis = duesBasis(overview(memberIndex(months, dues, aliases), 24));
-    const suggestion = suggestBudget(months, settings, areas, year, NOW, basis ? { mensalidadesCents: Math.round((basis.expectedCents * basis.rateBp) / 10000) } : {});
+    const suggestion = suggestBudget(months, settings, areas, year, NOW, duesSuggestion(months, dues, aliases));
     const window = months.filter(m => !m.balancete.preliminary && m.month < NOW).slice(-12);
     const unmapped = window.reduce((t, m) => t + actualByArea(m, areas).unmapped, 0);
     return { months, areas, suggestion, unmapped };

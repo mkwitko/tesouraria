@@ -219,3 +219,14 @@ test('orçamento: abre com a sobra para obras', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Orçamento', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sobra para obras' })).toBeVisible({ timeout: 15000 }); // primeira abertura compila a página no Vite
 });
+
+test('futuro: abre com a frase-resumo ou o aviso de falta de dados', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+  await page.getByRole('link', { name: 'Futuro' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Futuro', level: 1 })).toBeVisible();
+  await expect(page.getByText(/livre para obra|para completar a reserva|Obra "|Ainda não dá para projetar/).first()).toBeVisible({ timeout: 15000 });
+});

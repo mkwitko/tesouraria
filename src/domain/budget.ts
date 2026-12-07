@@ -1,5 +1,6 @@
 import { areaOf, budgeted, type Area } from './areas';
 import { leafLines } from './health';
+import { duesBasis, memberIndex, overview } from './memberAnalytics';
 import { baseline } from './simulator';
 import type { Cents, HealthSettings, Month, MonthSummary } from './types';
 
@@ -23,6 +24,12 @@ export function actualByArea(m: MonthSummary, areas: Area[]): { byArea: Record<s
     byArea[id] = (byArea[id] ?? 0) + l.cents;
   }
   return { byArea, unmapped };
+}
+
+/** Mensalidades sugeridas pela planilha (previsto × adimplência), quando houver; mesma conta no Orçamento e no Futuro. */
+export function duesSuggestion(...a: Parameters<typeof memberIndex>): { mensalidadesCents?: Cents } {
+  const basis = duesBasis(overview(memberIndex(...a), 24));
+  return basis ? { mensalidadesCents: Math.round((basis.expectedCents * basis.rateBp) / 10000) } : {};
 }
 
 /** Sugestão: média dos 12 meses fechados (com fator sazonal a partir de 24 meses), fundos incluídos, por área orçável. */
