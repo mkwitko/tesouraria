@@ -60,7 +60,7 @@ export default function BudgetPage() {
   const run = async (f: () => Promise<Budget | null>, ok: string) => {
     setBusy(true); setMsg(null);
     try { const b = await f(); if (b) { setSavedNow({ year, b }); setEdit(null); setMsg({ ok: true, text: ok }); } else setMsg({ ok: false, text: 'Não há versão anterior para restaurar.' }); }
-    catch (e) { setMsg({ ok: false, text: `Não foi possível salvar: ${(e as Error).message}` }); }
+    catch (e) { console.error('orçamento', e); setMsg({ ok: false, text: `Não foi possível salvar. Confira a conexão e tente de novo. (${(e as Error).message})` }); }
     finally { setBusy(false); }
   };
   const edited = (f: () => void) => { setMsg(null); f(); };
@@ -70,7 +70,8 @@ export default function BudgetPage() {
   const neg = totals.sobra < 0;
   const canSave = (dirty || !stored) && !busy && invalid.size === 0;
   const save = () => run(() => saveBudget({ year, ...draft }), `Orçamento ${year} salvo.`);
-  const status = invalid.size ? `Corrija ${invalid.size === 1 ? '1 valor' : `${invalid.size} valores`} para salvar` : dirty ? 'Há mudanças não salvas' : stored ? `Salvo em ${new Date(stored.updatedAt).toLocaleDateString('pt-BR')}` : 'Ainda não salvo';
+  const status = msg ? msg.text : invalid.size ? `Corrija ${invalid.size === 1 ? '1 valor' : `${invalid.size} valores`} para salvar` : dirty ? 'Há mudanças não salvas' : stored ? `Salvo em ${new Date(stored.updatedAt).toLocaleDateString('pt-BR')}` : 'Ainda não salvo';
+  const focusInvalid = () => document.getElementById(`orc-${[...invalid][0]}`)?.focus();
   const sub = (f: (a: Area) => boolean) => pick(f).reduce((t, a) => t + avgMonthly(draft.months[a.id] ?? []), 0);
   const steps: [string, number][] = [['Fundos repassados', totals.fundosSaida], ['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Reserva para imprevistos', totals.imprevistos]];
 
@@ -106,7 +107,7 @@ export default function BudgetPage() {
                 <span className="flex items-center gap-1"><input id="imprev" type="number" min={0} max={50} className="w-16 rounded-xl border border-line-strong bg-white px-2 py-1.5 text-right text-sm text-ink tabular-nums" value={draft.imprevistosPct} onChange={e => edited(() => setDraft(d => ({ ...d, imprevistosPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })))} />%</span>
               </div>
               <button type="button" className={`mt-5 w-full ${neg ? btnPrimary : 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-accent shadow-card transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60'}`} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : `Salvar orçamento ${year}`}</button>
-              <p className={`mt-2 text-center text-sm ${neg ? 'text-ink' : 'text-white'}`}>{status}</p>
+              <p role="status" className={`mt-2 text-center text-sm ${neg ? 'text-ink' : 'text-white'}`}>{invalid.size ? <button type="button" className="underline" onClick={focusInvalid}>{status}</button> : status}</p>
             </div>
           </section>
         </aside>
@@ -123,7 +124,7 @@ export default function BudgetPage() {
         </div>
       </div>
       <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-line bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
-        <p className="min-w-0 text-sm"><span className="block text-muted">{neg ? 'Falta por mês' : 'Sobra para obras'}</span><span className={`text-lg font-semibold ${neg ? 'text-bad' : 'text-ok'}`}><Money cents={totals.sobra} /></span>{invalid.size > 0 && <span className="block text-xs text-bad">{status}</span>}</p>
+        <p className="min-w-0 text-sm"><span className="block text-muted">{neg ? 'Falta por mês' : 'Sobra para obras'}</span><span className={`text-lg font-semibold ${neg ? 'text-bad' : 'text-ok'}`}><Money cents={totals.sobra} /></span>{invalid.size > 0 && <button type="button" className="block text-xs text-bad underline" onClick={focusInvalid}>{status}</button>}</p>
         <button type="button" className={btnPrimary} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : 'Salvar'}</button>
       </div>
     </>
@@ -161,7 +162,7 @@ function AreaRow({ area, areas, value, avg, ytd: y, onChange, onInvalid, label }
   return (
     <li className={`grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-x-4 gap-y-2 py-3 ${y ? 'sm:grid-cols-[minmax(0,1.3fr)_10rem_minmax(0,1.4fr)]' : 'sm:grid-cols-[minmax(0,1fr)_10rem]'}`}>
       <div className="min-w-0">
-        <label htmlFor={id} className="flex flex-wrap items-center gap-2 font-medium">{label ?? area.name}</label>
+        <label htmlFor={id} className={`flex flex-wrap items-center gap-2 ${value === 0 && avg === 0 && !show ? 'text-muted' : 'font-medium'}`}>{label ?? area.name}</label>
         {hint.length > 0 && <p className="text-[0.8125rem] text-muted">{hint.map((h, k) => <span key={k}>{k > 0 && ' · '}{h}</span>)}</p>}
       </div>
       <div>
