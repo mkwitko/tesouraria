@@ -97,7 +97,6 @@ function ReserveBar({ saldo, reserva }: { saldo: number; reserva: number }) {
         <span className="h-full bg-white/55" style={{ width: `${res}%` }} />
         <span className="h-full bg-white" style={{ width: `${free}%` }} />
       </div>
-      <p className="mt-1.5 flex justify-between text-xs text-white/85"><span>Reserva</span><span>{saldo >= reserva ? 'Livre' : 'Falta'}</span></p>
     </div>
   );
 }

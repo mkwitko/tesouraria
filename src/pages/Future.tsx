@@ -71,7 +71,7 @@ export default function Future() {
 
   return (
     <>
-      <PageHeader title="Futuro" sub={`Para onde o caixa vai nos próximos ${HORIZON} meses se o orçamento for seguido. Obras ainda não entram como gasto.`} />
+      <PageHeader title="Futuro" sub={`Para onde o caixa vai nos próximos ${HORIZON} meses se o orçamento for seguido.`} />
       <div className="space-y-5">
         <section aria-label="Resumo" className="rounded-[var(--radius-card)] bg-[radial-gradient(120%_90%_at_100%_0%,var(--color-accent-glow)_0%,transparent_55%),linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] p-5 text-white shadow-card sm:p-6">
           <p className="max-w-[48ch] text-[clamp(1.25rem,2.4vw,1.625rem)] font-semibold leading-snug tracking-tight text-balance" role="status">{sentence}</p>
@@ -102,7 +102,7 @@ export default function Future() {
           </div>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/30" />Reserva mínima</li>
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-accent/40" />Livre para obra: <strong><Money cents={Math.max(0, end.livreCents)} /></strong></li>
+            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-accent/40" />Livre para obra</li>
             {meta && <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-2 border-dashed border-ink" />Reserva + custo da obra</li>}
             {alt && <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-[3px] border-dotted border-accent" />Com o corte</li>}
           </ul>
@@ -118,9 +118,8 @@ export default function Future() {
           </details>
         </Card>
 
-        {cuttable.length > 0 && <Card icon={SlidersHorizontal} title="E se gastarmos menos?" note="Toque para testar um corte; toque de novo para desfazer. Nada é salvo." actions={<button type="button" className={btnGhost} disabled={!Object.values(cut).some(Boolean)} onClick={() => setCut({})}>Limpar</button>}>
-          <WhatIfResult base={cap} alt={whatIf} meta={meta} short={short} />
-          <ul className={`divide-y divide-line ${whatIf ? 'mt-4' : ''}`}>
+        {cuttable.length > 0 && <Card icon={SlidersHorizontal} title="E se gastarmos menos?" note="Toque para testar um corte; toque de novo para desfazer. Nada é salvo." actions={Object.values(cut).some(Boolean) && <button type="button" className={btnGhost} onClick={() => setCut({})}>Limpar</button>}>
+          <ul className="divide-y divide-line">
             {cuttable.map(a => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
                 <span className="min-w-0"><span className="font-medium">{a.name}</span><span className="block text-sm text-muted"><Money cents={avgMonthly(budget.months[a.id] ?? [])} /> por mês no orçamento</span></span>
@@ -130,6 +129,7 @@ export default function Future() {
               </li>
             ))}
           </ul>
+          <WhatIfResult base={cap} alt={whatIf} meta={meta} short={short} />
         </Card>}
       </div>
     </>
@@ -143,7 +143,7 @@ function WhatIfResult({ base, alt, meta, short }: { base: CapPoint[]; alt: CapPo
   const idx = (c: CapPoint[]) => (target === undefined ? -1 : c.findIndex(p => p.livreCents >= target));
   const a = idx(base), z = idx(alt), m = target === undefined ? null : monthReaching(alt, target);
   return (
-    <div role="status" className="rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-strong">
+    <div role="status" className="sticky bottom-3 mt-4 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-strong shadow-card">
       <p><strong>+<Money cents={gain} /></strong> a mais no caixa em {monthShort(end.month)}.</p>
       {label && m && <p>{label} em {monthShort(m)}{a > z ? `, ${a - z} ${a - z === 1 ? 'mês' : 'meses'} antes` : a < 0 ? ', dentro do prazo (antes não chegava)' : ''}.</p>}
     </div>

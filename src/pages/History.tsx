@@ -49,7 +49,7 @@ export default function History() {
     <>
       <PageHeader title="Histórico" sub="O que entrou e saiu em cada mês, e em quais meses costuma subir ou descer." />
       <div className="space-y-5">
-        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os fundos. Toque num mês para abrir." actions={
+        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os repasses à Regional. Toque num mês para abrir." actions={
           <div className="flex gap-1.5" role="group" aria-label="Período do gráfico">
             {RANGES.map(([n, l]) => <button key={l} type="button" aria-pressed={range === n} onClick={() => setRange(n)} className={pill(range === n)}>{l}</button>)}
           </div>
@@ -86,7 +86,7 @@ export default function History() {
           </details>
         </Card>
 
-        <Card icon={CalendarRange} title="Meses fortes e fracos" note="Cada mês do ano comparado à média dos meses: acima de zero, o mês costuma ser maior; abaixo, menor." actions={
+        <Card icon={CalendarRange} title="Meses fortes e fracos" note="Em quais meses costuma entrar ou sair mais que a média." actions={
           <label className="flex items-center gap-2 text-sm"><span className="text-muted">Ver</span>
             <select className={`${field} min-h-10 w-auto`} value={key} onChange={e => setKey(e.target.value)}>
               <option value="receita">Entradas</option>
@@ -102,7 +102,7 @@ export default function History() {
             <ResponsiveContainer>
               <BarChart data={pick.s.map(x => ({ mes: MES[x.mm - 1], mm: x.mm, pct: x.pct ?? 0, avg: x.avg, known: x.pct !== null }))} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="20%">
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="mes" tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={4} />
+                <XAxis dataKey="mes" tick={{ fontSize: 11, fill: CHART.tick }} axisLine={false} tickLine={false} interval={0} />
                 <YAxis tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${v}%`} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={52} />
                 <ReferenceLine y={0} stroke={CHART.ink} strokeOpacity={0.5} />
                 <Tooltip cursor={{ fill: CHART.cursor }} content={({ active, payload }) => {
@@ -120,18 +120,15 @@ export default function History() {
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-ink/80" />Mês maior que a média</li>
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/45" />Mês menor que a média</li>
           </ul>
-          <p className="mt-2 text-xs text-muted">Média de cada mês do ano nos anos importados; só meses fechados.</p>
         </Card>
 
         {recentYears.length > 0 && <Card icon={TableProperties} title="Por ano e área" note="Total de cada ano por área. Anos incompletos mostram quantos meses têm.">
-          {([['Entradas', ins], ['Saídas', outs]] as const).map(([t, list]) => (
-            <section key={t} className="mt-4 first:mt-0">
-              <h3 className="mb-2 text-base font-semibold">{t}</h3>
-              <Table caption={`${t} por ano e área`} head={['Área', ...recentYears.map(y => <span key={y.year} className="block text-right">{y.year}{y.months < 12 && <span className="block font-normal">{y.months} {y.months === 1 ? 'mês' : 'meses'}</span>}</span>)]}>
-                {list.map(a => <YearRow key={a.id} name={a.name} vals={recentYears.map(y => y.byArea[a.id] ?? 0)} />)}
-              </Table>
-            </section>
-          ))}
+          <Table caption="Total por ano e área" head={['Área', ...recentYears.map(y => <span key={y.year} className="block text-right">{y.year}{y.months < 12 && <span className="block font-normal">{y.months} {y.months === 1 ? 'mês' : 'meses'}</span>}</span>)]}>
+            {([['Entradas', ins], ['Saídas', outs]] as const).flatMap(([t, list]) => [
+              <tr key={t} className="bg-canvas/60"><th scope="colgroup" colSpan={recentYears.length + 1} className="px-3 py-2.5 text-left font-semibold">{t}</th></tr>,
+              ...list.map(a => <YearRow key={a.id} name={a.name} vals={recentYears.map(y => y.byArea[a.id] ?? 0)} />),
+            ])}
+          </Table>
         </Card>}
       </div>
     </>

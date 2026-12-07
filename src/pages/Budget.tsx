@@ -107,18 +107,19 @@ export default function BudgetPage() {
                 <div className="flex justify-between gap-3"><dt>Entradas do núcleo</dt><dd className="font-semibold"><Money cents={totals.entradas - totals.fundosEntrada} /></dd></div>
                 {steps.map(([label, cents]) => <div key={label} className="flex justify-between gap-3"><dt><span aria-hidden>− </span>{label}</dt><dd><Money cents={cents} /></dd></div>)}
               </dl>
-              {totals.fundosEntrada > 0 && <p className={`mt-2 text-xs ${neg ? 'text-muted' : 'text-white/85'}`}>Fundos (<Money cents={totals.fundosEntrada} />) entram e saem: não contam.</p>}
               <div className={`mt-4 flex items-center justify-between gap-3 border-t pt-4 text-sm ${neg ? 'border-bad/25' : 'border-white/20'}`}>
                 <label htmlFor="imprev">Reserva para imprevistos<span className={`block text-xs ${neg ? 'text-muted' : 'text-white/85'}`}>% sobre as despesas do dia a dia</span></label>
                 <span className="flex items-center gap-1"><input id="imprev" type="number" min={0} max={50} className="w-16 rounded-xl border border-line-strong bg-white px-2 py-1.5 text-right text-sm text-ink tabular-nums" value={draft.imprevistosPct} onChange={e => edited(() => setDraft(d => ({ ...d, imprevistosPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })))} />%</span>
               </div>
+<div className="hidden lg:block">
               <button type="button" className={`mt-5 w-full ${neg ? btnPrimary : 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-accent shadow-card transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60'}`} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : `Salvar orçamento ${year}`}</button>
               <p role="status" className={`mt-2 text-center text-sm ${neg ? 'text-ink' : 'text-white'}`}>{invalid.size ? <button type="button" className="underline" onClick={focusInvalid}>{status}</button> : status}</p>
+              </div>
             </div>
           </section>
         </aside>
         <div className="min-w-0 space-y-5 lg:order-1">
-          <Card title="Áreas" note={<>Valor médio por mês de cada área. Meses que costumam ser maiores (festas, por exemplo) mantêm a proporção do histórico.{!hasYtd && <> Ainda não há mês fechado em {year} para comparar orçado e realizado.</>}</>}>
+          <Card title="Áreas" note={<>Valor médio por mês de cada área.{!hasYtd && <> Ainda não há mês fechado em {year} para comparar orçado e realizado.</>}</>}>
             <Group title="Entradas" total={totals.entradas - totals.fundosEntrada} note="O que o núcleo recebe.">{list(pick(a => a.side === 'entrada' && a.group !== 'fundos'))}</Group>
             <Group title="Fundos e repasses" total={totals.fundosSaida} note="Recebido só para repassar à Regional e a outros núcleos. Entra e sai; não conta na sobra.">
               {pick(a => a.group === 'fundos').map(row)}
@@ -126,12 +127,12 @@ export default function BudgetPage() {
             </Group>
             <Group title="Contas fixas do dia a dia" total={totals.recorrente} note="Todo mês: alimentação, energia, limpeza, taxas.">{list(pick(a => a.group === 'dia-a-dia' && !!a.recorrente))}</Group>
             <Group title="Despesas que variam" total={sub(a => a.group === 'dia-a-dia' && !a.recorrente)} note="Do dia a dia, mas nem todo mês.">{list(pick(a => a.group === 'dia-a-dia' && !a.recorrente))}</Group>
-            <Group title="Eventos, departamentos e doações" total={totals.extras} note="Fora do dia a dia: eventos arrecadam, departamentos investem, doação é beneficência. Sem imprevistos e fora da reserva.">{list(pick(a => a.group === 'extra'))}</Group>
+            <Group title="Eventos, departamentos e doações" total={totals.extras} note="Fora do dia a dia: eventos arrecadam, departamentos investem, doação é beneficência.">{list(pick(a => a.group === 'extra'))}</Group>
           </Card>
         </div>
       </div>
       <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-line bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
-        <p className="min-w-0 text-sm"><span className="block text-muted">{neg ? 'Falta por mês' : 'Sobra para obras'}</span><span className={`text-lg font-semibold ${neg ? 'text-bad' : 'text-ok'}`}><Money cents={totals.sobra} /></span>{invalid.size > 0 && <button type="button" className="block text-xs text-bad underline" onClick={focusInvalid}>{status}</button>}</p>
+        <p className="min-w-0 text-sm"><span className="block text-muted">{neg ? 'Falta por mês' : 'Sobra para obras'}</span><span className={`text-lg font-semibold ${neg ? 'text-bad' : 'text-ok'}`}><Money cents={totals.sobra} /></span>{invalid.size > 0 ? <button type="button" className="block text-xs text-bad underline" onClick={focusInvalid}>{status}</button> : <span role="status" className="block text-xs text-muted">{status}</span>}</p>
         <button type="button" className={btnPrimary} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : 'Salvar'}</button>
       </div>
     </>
