@@ -18,7 +18,7 @@ import { baseline, budgetFor, simulate, type BudgetInput } from '../domain/simul
 const NOW = currentMonth();
 const THIS_YEAR = Number(NOW.slice(0, 4));
 const HORIZON = 24;
-const CUTS = [0, 10, 20];
+const CUTS = [10, 20];
 
 export default function Future() {
   const { data, error, loading } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), getAreas(), listDues(), listAliases(), getBudget(THIS_YEAR - 1), getBudget(THIS_YEAR), getBudget(THIS_YEAR + 1)]));
@@ -120,14 +120,14 @@ export default function Future() {
           </details>
         </Card>
 
-        {cuttable.length > 0 && <Card icon={SlidersHorizontal} title="E se gastarmos menos?" note="Teste cortes por área. Nada é salvo." actions={<button type="button" className={btnGhost} disabled={!Object.values(cut).some(Boolean)} onClick={() => setCut({})}>Limpar</button>}>
+        {cuttable.length > 0 && <Card icon={SlidersHorizontal} title="E se gastarmos menos?" note="Toque em −10% ou −20% numa ou mais áreas; toque de novo para desfazer. Nada é salvo." actions={<button type="button" className={btnGhost} disabled={!Object.values(cut).some(Boolean)} onClick={() => setCut({})}>Limpar</button>}>
           <WhatIfResult base={cap} alt={whatIf} meta={meta} short={short} />
           <ul className="mt-4 divide-y divide-line">
             {cuttable.map(a => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
                 <span className="min-w-0"><span className="font-medium">{a.name}</span><span className="block text-sm text-muted"><Money cents={avgMonthly(budget.months[a.id] ?? [])} /> por mês no orçamento</span></span>
                 <span className="flex gap-2" role="group" aria-label={`Corte em ${a.name}`}>
-                  {CUTS.map(p => <button key={p} type="button" aria-pressed={(cut[a.id] ?? 0) === p} className={pill((cut[a.id] ?? 0) === p)} onClick={() => setCut(c => ({ ...c, [a.id]: p }))}>{p ? `−${p}%` : 'Como está'}</button>)}
+                  {CUTS.map(p => <button key={p} type="button" aria-pressed={cut[a.id] === p} className={pill(cut[a.id] === p)} onClick={() => setCut(c => ({ ...c, [a.id]: c[a.id] === p ? 0 : p }))}>−{p}%</button>)}
                 </span>
               </li>
             ))}
@@ -139,7 +139,7 @@ export default function Future() {
 }
 
 function WhatIfResult({ base, alt, meta, short }: { base: CapPoint[]; alt: CapPoint[] | null; meta?: { nome: string; cents: number }; short: boolean }) {
-  if (!alt) return <p className="text-sm text-muted">Escolha um corte para ver quanto a data e o valor livre mudam.</p>;
+  if (!alt) return <p className="text-sm text-muted">Escolha um corte para ver quanto dinheiro a mais fica no caixa.</p>;
   const end = alt.at(-1)!, gain = end.balanceCents - base.at(-1)!.balanceCents;
   const target = short ? 0 : meta?.cents, label = short ? 'A reserva fica completa' : meta ? (meta.nome ? `A obra "${meta.nome}" fica possível` : 'A obra fica possível') : null;
   const idx = (c: CapPoint[]) => (target === undefined ? -1 : c.findIndex(p => p.livreCents >= target));

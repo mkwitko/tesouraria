@@ -72,7 +72,7 @@ export default function BudgetPage() {
   const status = msg ? msg.text : invalid.size ? `Corrija ${invalid.size === 1 ? '1 valor' : `${invalid.size} valores`} para salvar` : dirty ? 'Há mudanças não salvas' : stored ? `Salvo em ${new Date(stored.updatedAt).toLocaleDateString('pt-BR')}` : 'Ainda não salvo';
   const focusInvalid = () => document.getElementById(`orc-${[...invalid][0]}`)?.focus();
   const sub = (f: (a: Area) => boolean) => pick(f).reduce((t, a) => t + avgMonthly(draft.months[a.id] ?? []), 0);
-  const steps: [string, number][] = [['Fundos (recebidos para repassar)', totals.fundosEntrada], ['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Eventos, departamentos e doações', totals.extras], ['Reserva para imprevistos', totals.imprevistos]];
+  const steps: [string, number][] = [['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Eventos, departamentos e doações', totals.extras], ['Reserva para imprevistos', totals.imprevistos]];
 
   return (
     <>
@@ -98,9 +98,10 @@ export default function BudgetPage() {
               <p className={`text-sm ${neg ? 'text-bad' : 'text-white/85'}`}>{neg ? 'O orçamento gasta mais do que entra.' : 'Média por mês, depois do dia a dia e da reserva.'}</p>
               <p className={`mt-3 text-[2.25rem] font-semibold leading-none tracking-tight ${neg ? 'text-bad' : ''}`}><Money cents={totals.sobra} /></p>
               <dl className={`mt-5 space-y-2 border-t pt-4 text-sm ${neg ? 'border-bad/25' : 'border-white/20'}`}>
-                <div className="flex justify-between gap-3"><dt>Entradas</dt><dd className="font-semibold"><Money cents={totals.entradas} /></dd></div>
+                <div className="flex justify-between gap-3"><dt>Entradas do núcleo</dt><dd className="font-semibold"><Money cents={totals.entradas - totals.fundosEntrada} /></dd></div>
                 {steps.map(([label, cents]) => <div key={label} className="flex justify-between gap-3"><dt><span aria-hidden>− </span>{label}</dt><dd><Money cents={cents} /></dd></div>)}
               </dl>
+              {totals.fundosEntrada > 0 && <p className={`mt-2 text-xs ${neg ? 'text-muted' : 'text-white/85'}`}>Fundos (<Money cents={totals.fundosEntrada} />) entram e saem: não contam.</p>}
               <div className={`mt-4 flex items-center justify-between gap-3 border-t pt-4 text-sm ${neg ? 'border-bad/25' : 'border-white/20'}`}>
                 <label htmlFor="imprev">Reserva para imprevistos<span className={`block text-xs ${neg ? 'text-muted' : 'text-white/85'}`}>% sobre as despesas do dia a dia</span></label>
                 <span className="flex items-center gap-1"><input id="imprev" type="number" min={0} max={50} className="w-16 rounded-xl border border-line-strong bg-white px-2 py-1.5 text-right text-sm text-ink tabular-nums" value={draft.imprevistosPct} onChange={e => edited(() => setDraft(d => ({ ...d, imprevistosPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })))} />%</span>

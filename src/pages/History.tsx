@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { BarChart3, CalendarRange, TableProperties } from 'lucide-react';
 import { monthLong, monthShort, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
@@ -51,12 +51,12 @@ export default function History() {
     <>
       <PageHeader title="Histórico" sub="O que entrou e saiu em cada mês, e em quais meses costuma subir ou descer." />
       <div className="space-y-5">
-        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os fundos, que só passam pelo caixa. A linha é o saldo em contas. Toque num mês para ver o detalhe." actions={
+        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os fundos, que só passam pelo caixa. Toque num mês para ver o detalhe." actions={
           <div className="flex gap-1.5" role="group" aria-label="Período do gráfico">
             {RANGES.map(([n, l]) => <button key={l} type="button" aria-pressed={range === n} onClick={() => setRange(n)} className={pill(range === n)}>{l}</button>)}
           </div>
         }>
-          <div role="img" aria-label={`Barras do que entrou e saiu em ${shown.length} meses, de ${monthShort(shown[0].month)} a ${monthShort(shown.at(-1)!.month)}, com o saldo em linha`} className="h-80 w-full">
+          <div role="img" aria-label={`Barras do que entrou e saiu em ${shown.length} meses, de ${monthShort(shown[0].month)} a ${monthShort(shown.at(-1)!.month)}`} className="h-80 w-full">
             <ResponsiveContainer>
               <ComposedChart data={shown} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="22%" onClick={e => { const i = Number(e?.activeTooltipIndex); if (Number.isInteger(i) && shown[i]) nav(`/meses/${shown[i].month}`); }} className="cursor-pointer">
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
@@ -65,24 +65,23 @@ export default function History() {
                 <Tooltip content={<BRLTooltip labelFmt={monthLong} />} cursor={{ fill: CHART.cursor }} />
                 <Bar dataKey="Entrou" fill={CHART.accent} radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="Saiu" fill={CHART.expense} fillOpacity={0.55} radius={[6, 6, 0, 0]} isAnimationActive={false} />
-                <Line type="monotone" dataKey="Saldo" name="Saldo em contas" stroke={CHART.ink} strokeWidth={2} dot={false} isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-accent" />Entrou</li>
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/55" />Saiu</li>
-            <li className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-4 rounded bg-ink" />Saldo em contas</li>
           </ul>
           <details className="mt-4">
             <summary className="cursor-pointer text-sm font-medium">Ver os meses em lista</summary>
-            <Table className="mt-3" caption="Entrou, saiu e sobrou por mês" head={['Mês', <span key="e" className="block text-right">Entrou</span>, <span key="s" className="block text-right">Saiu</span>, <span key="r" className="block text-right">Sobrou</span>]}>
+            <Table className="mt-3" caption="Entrou, saiu e sobrou por mês" head={['Mês', <span key="e" className="block text-right">Entrou</span>, <span key="s" className="block text-right">Saiu</span>, <span key="r" className="block text-right">Sobrou</span>, <span key="b" className="block text-right">Saldo no fim</span>]}>
               {[...shown].reverse().map(p => (
                 <tr key={p.month}>
                   <td><Link className="font-medium text-accent underline" to={`/meses/${p.month}`}>{monthLong(p.month)}</Link> {p.preliminary && <PreliminaryBadge />}</td>
                   <td className="text-right"><Money cents={p.Entrou} /></td>
                   <td className="text-right"><Money cents={p.Saiu} /></td>
                   <td className={`text-right font-medium ${p.Entrou - p.Saiu < 0 ? 'text-bad' : ''}`}><Money cents={p.Entrou - p.Saiu} /></td>
+                  <td className="text-right text-muted"><Money cents={p.Saldo} /></td>
                 </tr>
               ))}
             </Table>
@@ -100,7 +99,8 @@ export default function History() {
           </label>
         }>
           <div className="mb-4 space-y-1 text-[0.9375rem]" role="status">
-            {key === 'receita' || key === 'despesa' ? <><p>{view.entradas}</p><p>{view.saidas}</p></> : <p>{pick.sentence}</p>}
+            <p className="font-medium">{pick.sentence}</p>
+            {(key === 'receita' || key === 'despesa') && <p className="text-muted">{key === 'receita' ? view.saidas : view.entradas}</p>}
           </div>
           <div role="img" aria-label={pick.sentence} className="h-64 w-full">
             <ResponsiveContainer>
@@ -115,11 +115,15 @@ export default function History() {
                   return <div className="rounded-xl bg-night px-3.5 py-2.5 text-xs text-white shadow-pop"><p className="font-semibold">{MES_LONGO[p.mm - 1]}</p>{p.known ? <><p>{p.pct > 0 ? '+' : p.pct < 0 ? '−' : ''}{Math.abs(p.pct)}% em relação à média</p><p className="text-white/80">Média do mês: <Money cents={p.avg ?? 0} /></p></> : <p className="text-white/80">Sem dados deste mês</p>}</div>;
                 }} />
                 <Bar dataKey="pct" name={pick.label} radius={[4, 4, 4, 4]} isAnimationActive={false}>
-                  {pick.s.map(x => <Cell key={x.mm} fill={(x.pct ?? 0) >= 0 ? CHART.accent : CHART.red} fillOpacity={(x.pct ?? 0) >= 0 ? 0.75 : 0.55} />)}
+                  {pick.s.map(x => <Cell key={x.mm} fill={(x.pct ?? 0) >= 0 ? CHART.accent : CHART.expense} fillOpacity={(x.pct ?? 0) >= 0 ? 0.85 : 0.5} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
+          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-accent/85" />Mês acima da média</li>
+            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/50" />Mês abaixo da média</li>
+          </ul>
           <p className="mt-2 text-xs text-muted">Média de cada mês do ano nos anos importados; só meses fechados.</p>
         </Card>
 
