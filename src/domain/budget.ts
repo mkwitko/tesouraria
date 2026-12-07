@@ -1,0 +1,117 @@
+import { areaOf, budgeted, type Area } from './areas';
+import { leafLines } from './health';
+import { baseline } from './simulator';
+import type { Cents, HealthSettings, Month, MonthSummary } from './types';
+
+/** Valores por área, 12 por ano (jan..dez), em centavos. */
+export interface BudgetData { months: Record<string, Cents[]>; imprevistosPct: number; metaObra?: { nome: string; cents: Cents } }
+/** Documento budgets/{ano}; `previous` guarda só a versão anterior (desfazer um passo). */
+export interface Budget extends BudgetData { year: number; updatedAt: string; updatedBy: string; previous?: BudgetData & { updatedAt: string; updatedBy: string } }
+export const DEFAULT_IMPREVISTOS_PCT = 10;
+
+const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0);
+const monthsOf = (year: number): Month[] => Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+export const avgMonthly = (arr: Cents[]): Cents => Math.round(sum(arr) / 12);
+
+/** Realizado do mês por área (folhas); `unmapped` = linhas de mês antigo sem código resolvido (caem em Outras). */
+export function actualByArea(m: MonthSummary, areas: Area[]): { byArea: Record<string, Cents>; unmapped: number } {
+  const byArea: Record<string, Cents> = {};
+  let unmapped = 0;
+  for (const l of leafLines(m.balancete.lines)) {
+    if (!l.code) unmapped++;
+    const id = areaOf(l.code, l.kind, areas).id;
+    byArea[id] = (byArea[id] ?? 0) + l.cents;
+  }
+  return { byArea, unmapped };
+}
+
+/** Sugestão: média dos 12 meses fechados (com fator sazonal a partir de 24 meses), fundos incluídos, por área orçável. */
+export function suggestBudget(months: MonthSummary[], s: HealthSettings, areas: Area[], year: number, now: Month, opts: { mensalidadesCents?: Cents } = {}): Record<string, Cents[]> {
+  const out: Record<string, Cents[]> = Object.fromEntries(areas.filter(budgeted).map(a => [a.id, Array(12).fill(0) as Cents[]]));
+  const b = baseline(months, { ...s, passThroughReceitaPrefixes: [], passThroughDespesaPrefixes: [] }, now);
+  if (b) monthsOf(year).forEach((m, i) => {
+    for (const [code, acc] of b.codes) {
+      const id = areaOf(code, acc.kind, areas).id;
+      if (out[id]) out[id][i] += b.valueAt(code, m);
+    }
+  });
+  if (opts.mensalidadesCents !== undefined && out.mensalidades) out.mensalidades = Array(12).fill(opts.mensalidadesCents);
+  return out;
+}
+
+/** Novo valor mensal médio mantendo a proporção entre os meses; tudo zero distribui igual; resto vai para dezembro. */
+export function scaleMonths(arr: Cents[], monthlyAvg: Cents): Cents[] {
+  const target = Math.max(0, Math.round(monthlyAvg)) * 12, total = sum(arr);
+  const out = arr.map(x => (total > 0 ? Math.floor((x * target) / total) : Math.floor(target / 12)));
+  out[11] += target - sum(out);
+  return out;
+}
+
+export interface BudgetTotals { entradas: Cents; fundosEntrada: Cents; fundosSaida: Cents; recorrente: Cents; naoRecorrente: Cents; imprevistos: Cents; sobra: Cents }
+
+/** Totais de um mês (`monthIdx` 0..11) ou da média mensal do ano. Sobra = entradas − fundos (saída) − dia a dia − imprevistos. */
+export function budgetTotals(b: BudgetData, areas: Area[], monthIdx?: number): BudgetTotals {
+  const v = (id: string) => { const arr = b.months[id]; return arr ? (monthIdx === undefined ? avgMonthly(arr) : arr[monthIdx] ?? 0) : 0; };
+  const t = { entradas: 0, fundosEntrada: 0, fundosSaida: 0, recorrente: 0, naoRecorrente: 0 };
+  for (const a of areas) {
+    if (!budgeted(a)) continue;
+    const c = v(a.id);
+    if (a.side === 'entrada') { t.entradas += c; if (a.group === 'fundos') t.fundosEntrada += c; }
+    else if (a.group === 'fundos') t.fundosSaida += c;
+    else if (a.recorrente) t.recorrente += c;
+    else t.naoRecorrente += c;
+  }
+  const imprevistos = Math.round(((t.recorrente + t.naoRecorrente) * b.imprevistosPct) / 100);
+  return { ...t, imprevistos, sobra: t.entradas - t.fundosSaida - t.recorrente - t.naoRecorrente - imprevistos };
+}
+
+/** Orçado × realizado acumulado no ano, só com os meses fechados (não prévios) importados. */
+export function ytd(months: MonthSummary[], b: BudgetData, areas: Area[], year: number): Record<string, { orcado: Cents; realizado: Cents }> {
+  const out: Record<string, { orcado: Cents; realizado: Cents }> = {};
+  for (const m of months) {
+    if (m.balancete.preliminary || !m.month.startsWith(`${year}-`)) continue;
+    const i = Number(m.month.slice(5, 7)) - 1, { byArea } = actualByArea(m, areas);
+    for (const a of areas.filter(budgeted)) {
+      const r = (out[a.id] ??= { orcado: 0, realizado: 0 });
+      r.orcado += b.months[a.id]?.[i] ?? 0;
+      r.realizado += byArea[a.id] ?? 0;
+    }
+  }
+  return out;
+}
+
+const isCents = (x: unknown): x is Cents => Number.isInteger(x) && (x as number) >= 0;
+function parseData(r: Record<string, unknown>): BudgetData | null {
+  if (!r.months || typeof r.months !== 'object' || !Number.isFinite(r.imprevistosPct)) return null;
+  const months: Record<string, Cents[]> = {};
+  for (const [k, v] of Object.entries(r.months as Record<string, unknown>)) {
+    if (!Array.isArray(v) || v.length !== 12 || !v.every(isCents)) return null;
+    months[k] = [...v];
+  }
+  const meta = r.metaObra as { nome?: unknown; cents?: unknown } | undefined;
+  if (meta !== undefined && (typeof meta?.nome !== 'string' || !isCents(meta.cents))) return null;
+  return { months, imprevistosPct: r.imprevistosPct as number, ...(meta && { metaObra: { nome: meta.nome as string, cents: meta.cents as Cents } }) };
+}
+
+/** Valida budgets/{ano}; inválido → null. */
+export function parseBudget(raw: unknown): Budget | null {
+  const r = raw as Record<string, unknown> | null;
+  if (!r || !Number.isInteger(r.year) || typeof r.updatedAt !== 'string' || typeof r.updatedBy !== 'string') return null;
+  const d = parseData(r);
+  if (!d) return null;
+  let previous: Budget['previous'];
+  if (r.previous !== undefined) {
+    const p = r.previous as Record<string, unknown>, pd = parseData(p);
+    if (!pd || typeof p.updatedAt !== 'string' || typeof p.updatedBy !== 'string') return null;
+    previous = { ...pd, updatedAt: p.updatedAt, updatedBy: p.updatedBy };
+  }
+  return { year: r.year as number, ...d, updatedAt: r.updatedAt, updatedBy: r.updatedBy, ...(previous && { previous }) };
+}
+
+/** Nova versão guardando a atual como anterior (um nível). */
+export function withPrevious(old: Budget | null, next: Omit<Budget, 'previous'>): Budget {
+  if (!old) return { ...next };
+  const { previous: _drop, year: _y, ...prev } = old;
+  void _drop; void _y;
+  return { ...next, previous: prev };
+}
