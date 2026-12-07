@@ -209,7 +209,7 @@ test('simulador: cenário "Alimentação −10%" salvo mostra a diferença contr
   await expect(page.getByRole('button', { name: 'Editar Alimentação −10%' })).toBeVisible();
 });
 
-test('orçamento: abre com a sobra para investimento', async ({ page }) => {
+test('orçamento: abre com a sobra para obras', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('E-mail').fill(EMAIL);
   await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
@@ -217,5 +217,5 @@ test('orçamento: abre com a sobra para investimento', async ({ page }) => {
   await page.waitForURL('**/');
   await page.getByRole('link', { name: 'Orçamento' }).first().click();
   await expect(page.getByRole('heading', { name: 'Orçamento', level: 1 })).toBeVisible();
-  await expect(page.getByText('Sobra para investimento').first()).toBeVisible({ timeout: 15000 }); // primeira abertura compila a página no Vite
+  await expect(page.getByRole('heading', { name: 'Sobra para obras' })).toBeVisible({ timeout: 15000 }); // primeira abertura compila a página no Vite
 });
