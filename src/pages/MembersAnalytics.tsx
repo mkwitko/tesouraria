@@ -276,7 +276,7 @@ export function DuesForecastTab({ ov, months, settings, items, targetBp, onSaved
           })}
         </Table>
       </Card>
-      <Card icon={Target} title="Efeito no saldo projetado" note={<>Projeção base da página <Link className="font-medium text-accent underline" to="/projecao">Projeção</Link>, partindo de {monthLong(last.month)}, com só a diferença de mensalidades de cada cenário. Eixo recortado na faixa dos cenários{showGoal ? '; a linha tracejada é a meta de reserva' : ''}.</>}>
+      <Card icon={Target} title="Efeito no saldo projetado" note={<>Projeção pela média dos últimos 12 meses, partindo de {monthLong(last.month)}, com só a diferença de mensalidades de cada cenário. Eixo recortado na faixa dos cenários{showGoal ? '; a linha tracejada é a meta de reserva' : ''}.</>}>
         <div role="img" aria-label={`Gráfico do saldo projetado por cenário de adimplência; ${runs.map(r => `${r.label} ${pct(r.bp)}: ${tickBRL(r.pts[H - 1].saldoCents)}`).join('; ')}`} className="h-72 w-full">
           <ResponsiveContainer>
             <LineChart data={chart} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>

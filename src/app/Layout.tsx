@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
-import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, ChevronRight, FlaskConical, FolderOpen, Landmark, LayoutGrid, LogOut, Menu, Presentation, Settings, Telescope, TrendingUp, Upload, Users, Wallet, X, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, ChevronRight, FolderOpen, History, Landmark, LayoutGrid, LogOut, Menu, Presentation, Settings, Telescope, Upload, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import { auth } from '../data/firebase';
 import { listMonths } from '../data/repo';
 import { MonthSelect, btnPrimary } from '../components/ui';
@@ -9,12 +9,12 @@ import type { MonthSummary } from '../domain/types';
 import { isMonth, monthRange } from '../import/coverage';
 
 const GROUPS: [string, [string, string, LucideIcon][]][] = [
-  ['Principal', [['/', 'Painel', LayoutGrid], ['/orcamento', 'Orçamento', Wallet], ['/futuro', 'Futuro', Telescope], ['/meses', 'Meses', CalendarDays], ['/receitas', 'Receitas', ArrowDownToLine], ['/despesas', 'Despesas', ArrowUpFromLine]]],
-  ['Gestão', [['/socios', 'Sócios', Users], ['/projecao', 'Projeção', TrendingUp], ['/simulador', 'Simulador', FlaskConical]]],
-  ['Dados', [['/importar', 'Importar', Upload], ['/documentos', 'Documentos', FolderOpen], ['/apresentacoes', 'Apresentações', Presentation]]],
-  ['Geral', [['/configuracoes', 'Configurações', Settings]]],
+  ['Principal', [['/', 'Hoje', LayoutGrid], ['/historico', 'Histórico', History], ['/orcamento', 'Orçamento', Wallet], ['/futuro', 'Futuro', Telescope], ['/socios', 'Sócios', Users]]],
+  ['Dados', [['/importar', 'Importar', Upload], ['/apresentacoes', 'Apresentações', Presentation], ['/configuracoes', 'Configurações', Settings]]],
 ];
-const ALL = GROUPS.flatMap(([, l]) => l);
+/** Detalhes fora do menu: só para o título/caminho do cabeçalho. */
+const DETAIL: [string, string, LucideIcon][] = [['/meses', 'Mês em detalhe', CalendarDays], ['/receitas', 'Receitas', ArrowDownToLine], ['/despesas', 'Despesas', ArrowUpFromLine], ['/documentos', 'Documentos', FolderOpen]];
+const ALL = [...GROUPS.flatMap(([, l]) => l), ...DETAIL];
 const item = 'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors';
 /** Rotas cuja tela lê o mês do cabeçalho. */
 const MONTHLY = ['/', '/receitas', '/despesas', '/meses', '/importar'];

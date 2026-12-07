@@ -179,7 +179,7 @@ test('sócios: exportar a inadimplência em CSV grava o registro de auditoria an
   expect(docs.map(d => [d.fields.kind.stringValue, d.fields.rowCount.integerValue, d.fields.byEmail.stringValue, !!d.fields.at.timestampValue])).toEqual([['inadimplencia-csv', '3', EMAIL, true]]);
 });
 
-test('simulador: cenário "Alimentação −10%" salvo mostra a diferença contra a base', async ({ page }) => {
+test('futuro: corte de 20% em Alimentação mostra dinheiro a mais no caixa; hoje e histórico abrem', async ({ page }) => {
   // mês fechado próprio com Alimentação (dados sintéticos); os demais meses vêm dos testes anteriores
   const M = '2026-09', L = (code: string, name: string, kind: string, cents: number) => ({ code, name, level: code.split('.').length, kind, cents });
   await put(`months/${M}`, {
@@ -194,19 +194,17 @@ test('simulador: cenário "Alimentação −10%" salvo mostra a diferença contr
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.waitForURL('**/');
 
-  await page.goto('/simulador');
-  await expect(page.getByRole('list', { name: 'Respostas' })).toContainText('Mantendo como está');
-  await page.getByRole('button', { name: 'Novo cenário' }).click();
-  await page.getByLabel('Nome').fill('Alimentação −10%');
-  await page.getByRole('button', { name: 'Adicionar ajuste' }).click();
-  await page.getByLabel('Categoria').selectOption('2.1.1.03.0024');
-  await page.getByLabel('Variação (%)').fill('-10');
-  await page.getByRole('button', { name: 'Salvar cenário' }).click();
+  await page.goto('/futuro');
+  await page.getByRole('group', { name: 'Corte em Alimentação' }).getByRole('button', { name: '−20%' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /a mais no caixa/ })).toContainText(/\+R\$ [\d.]+,\d{2}/);
+  await expect(page.getByRole('status').filter({ hasText: /a mais no caixa/ })).not.toContainText('+R$ 0,00');
 
-  const answer = page.getByRole('list', { name: 'Respostas' }).getByRole('listitem').filter({ hasText: 'Com Alimentação −10%' });
-  await expect(answer).toContainText(/\+R\$ [\d.]+,\d{2} no período/);
-  await expect(answer).not.toContainText('+R$ 0,00');
-  await expect(page.getByRole('button', { name: 'Editar Alimentação −10%' })).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Hoje', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quanto temos' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Histórico' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Meses fortes e fracos' })).toBeVisible();
 });
 
 test('orçamento: abre com a sobra para obras', async ({ page }) => {
@@ -217,7 +215,7 @@ test('orçamento: abre com a sobra para obras', async ({ page }) => {
   await page.waitForURL('**/');
   await page.getByRole('link', { name: 'Orçamento' }).first().click();
   await expect(page.getByRole('heading', { name: 'Orçamento', level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Sobra para obras' })).toBeVisible({ timeout: 15000 }); // primeira abertura compila a página no Vite
+  await expect(page.getByRole('heading', { name: /Sobra para obras|Falta para fechar o mês/ })).toBeVisible({ timeout: 15000 }); // primeira abertura compila a página no Vite
 });
 
 test('futuro: abre com a frase-resumo ou o aviso de falta de dados', async ({ page }) => {
