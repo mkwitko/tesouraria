@@ -1,6 +1,6 @@
 # Orçamento, capacidade de investimento e simplificação do painel
 
-Status: rascunho para aprovação (2026-12-07).
+Status: aprovado pelo usuário em 2026-12-07.
 Substitui, quando implementado: Projeção, Simulador e Sazonalidade (`2026-12-01-apresentacao-e-socios.md` Parte C), as abas de Sócios (Parte B) e os slides v2 (Parte A) como formato padrão de nova apresentação.
 
 ## Intenção
@@ -66,6 +66,7 @@ Uma **área** agrupa contas folha do plano (por prefixo de código) e tem um **t
 | Investimento | Obras e bens (2.1.1.07.*, Móveis, Ferramentas, Equipamentos) |
 | Neutro | Adiantamentos (2.1.1.05.*): fora do orçamento, como hoje |
 
+- **Dia a dia se divide em recorrente e não recorrente** (decisão do usuário 2026-12-07: eventos, departamentos e doações são gastos não recorrentes). Cada área do dia a dia tem a marca `recorrente: boolean`, editável em Configurações. Padrão recorrente: Alimentação, Contas da casa, Limpeza e consumo, Taxas e tarifas, Preparo e plantio. Padrão não recorrente: Eventos e festividades, Departamentos, Doações e repasses próprios (2.1.1.02.0008/0009, área própria, separada de "Outras"), Manutenção, Outras. O Orçamento, o Hoje e os slides mostram os dois subtotais.
 - Os códigos exatos são resolvidos pelo builder a partir de `DEFAULT_CHART`/`realValorTipos.json`. Conta sem área cai em "Outras" do seu lado (nunca some do total).
 - O mapeamento é editável em Configurações (mover conta entre áreas, renomear área, criar área). Fica em `settings/areas`.
 - **Correção do repasse**: os prefixos de repasse de despesa passam a ser os códigos dos fundos (2.1.1.02.0001–0007), não o grupo inteiro. Isso muda a receita/despesa própria e o status de saúde de meses passados. A mudança é intencional e precisa estar na nota de versão.
