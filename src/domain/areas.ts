@@ -23,7 +23,7 @@ export const DEFAULT_AREAS: Area[] = [
   ent('eventos-vendas', 'Eventos e vendas', ['1.1.1.03']),
   ent(OUTRAS_ENTRADAS, 'Outras entradas', []),
   { id: 'fundos-saida', name: 'Fundos e repasses', side: 'saida', group: 'fundos', prefixes: ['0001', '0002', '0003', '0004', '0005', '0006', '0007'].map(n => `2.1.1.02.${n}`) },
-  dia('alimentacao', 'Alimentação', true, ['2.1.1.03.0024', '2.1.1.03.0036']),
+  dia('alimentacao', 'Alimentação', true, ['2.1.1.03.0024', '2.1.1.03.0036', '2.1.1.05.0003']), // 2.1.1.05.0003 Adiantamento Organ = compra de alimentação
   dia('contas-casa', 'Contas da casa', true, ['2.1.1.03.0001', '2.1.1.03.0005', '2.1.1.03.0012', '2.1.1.03.0014']),
   dia('limpeza-consumo', 'Limpeza e consumo', true, ['2.1.1.03.0006', '2.1.1.03.0007', '2.1.1.03.0022', '2.1.1.03.0023']),
   dia('taxas', 'Taxas e tarifas', true, ['2.1.1.04']),
@@ -63,6 +63,9 @@ export function parseAreas(raw: unknown): Area[] | null {
       || (r.linkedTo !== undefined && !isStr(r.linkedTo))) return null;
     out.push({ id: r.id, name: r.name, side: r.side, group: r.group as AreaGroup, ...(r.recorrente !== undefined && { recorrente: r.recorrente as boolean }), prefixes: [...r.prefixes as string[]], ...(r.linkedTo !== undefined && { linkedTo: r.linkedTo as string }) });
   }
+  // áreas salvas antes de o Adiantamento Organ virar alimentação
+  const ali = out.find(a => a.id === 'alimentacao');
+  if (ali && !out.some(a => a.prefixes.includes('2.1.1.05.0003'))) ali.prefixes.push('2.1.1.05.0003');
   return out;
 }
 

@@ -13,7 +13,7 @@ const month = (m: string, o: { rec?: number; energia?: number; alim?: number; pa
     L('1.1.1.02', 'receita', pass), L('1.1.1.02.0001', 'receita', pass),
     L('2.1.1.02', 'despesa', pass), L('2.1.1.02.0001', 'despesa', pass),
     L('2.1.1.03', 'despesa', energia + alim), L('2.1.1.03.0001', 'despesa', energia), L('2.1.1.03.0024', 'despesa', alim),
-    ...(adv ? [L('2.1.1.05', 'despesa', adv), L('2.1.1.05.0003', 'despesa', adv)] : []),
+    ...(adv ? [L('2.1.1.05', 'despesa', adv), L('2.1.1.05.0009', 'despesa', adv)] : []),
   ];
   const r = rec + pass, d = pass + energia + alim + adv;
   return {

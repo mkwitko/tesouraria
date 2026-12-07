@@ -96,3 +96,16 @@ describe('migrateHealth', () => {
     expect(r.settings.passThroughDespesaPrefixes).toEqual(['2.1.1.02', '2.1.1.09']);
   });
 });
+
+describe('Adiantamento Organ (alimentação)', () => {
+  const m = month('2026-10', [
+    L('1.1.1.01', 'receita', 80000),
+    L('2.1.1.05', 'despesa', 50000), L('2.1.1.05.0003', 'despesa', 30000), L('2.1.1.05.0009', 'despesa', 20000),
+  ], 0);
+  it('conta como despesa própria e fixa; outros adiantamentos seguem fora', () => {
+    expect(monthHealth(m, [], DEFAULT_HEALTH)).toMatchObject({ ownDespesaCents: 30000, fixedAvgCents: 30000 });
+  });
+  it('configuração salva com os fixos antigos ganha o Organ', () => {
+    expect(migrateHealth({ ...DEFAULT_HEALTH, fixedPrefixes: ['2.1.1.03', '2.1.1.04'] }).settings.fixedPrefixes).toEqual(['2.1.1.03', '2.1.1.04', '2.1.1.05.0003']);
+  });
+});

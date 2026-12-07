@@ -1,9 +1,11 @@
-import { FUND_DESPESA_CODES, type BalanceteLine, type Cents, type HealthSettings, type MonthSummary } from './types';
+import { FUND_DESPESA_CODES, SPENT_ADVANCE_CODES, type BalanceteLine, type Cents, type HealthSettings, type MonthSummary } from './types';
 
 const starts = (code: string, prefixes: string[]) => prefixes.some(p => code.startsWith(p));
 /** Soma das folhas com o prefixo (folha: pai e filha nunca contam duas vezes, e prefixo de nível 5 funciona). */
-const sumLeaves = (lines: BalanceteLine[], kind: BalanceteLine['kind'], prefixes: string[]) =>
-  leafLines(lines).filter(l => l.kind === kind && l.code && starts(l.code, prefixes)).reduce((s, l) => s + l.cents, 0);
+const sumLeaves = (lines: BalanceteLine[], kind: BalanceteLine['kind'], prefixes: string[], except: string[] = []) =>
+  leafLines(lines).filter(l => l.kind === kind && l.code && starts(l.code, prefixes) && !except.includes(l.code)).reduce((s, l) => s + l.cents, 0);
+/** Adiantamento que fica fora da despesa própria (os de SPENT_ADVANCE_CODES contam como gasto). */
+export const isAdvance = (code: string, s: HealthSettings) => starts(code, s.advancePrefixes) && !SPENT_ADVANCE_CODES.includes(code);
 
 /** Linhas folha: sem filhas no mesmo balancete (maior nível de cada ramo). */
 export function leafLines(lines: BalanceteLine[]): BalanceteLine[] {
@@ -22,7 +24,7 @@ export type HealthStatus = 'saudavel' | 'atencao' | 'critico';
 export function monthHealth(m: MonthSummary, history: MonthSummary[], s: HealthSettings) {
   const { lines, totalReceitasCents, totalDespesasCents, totalAccountsCents } = m.balancete;
   const ownReceitaCents = totalReceitasCents - sumLeaves(lines, 'receita', s.passThroughReceitaPrefixes);
-  const ownDespesaCents = totalDespesasCents - sumLeaves(lines, 'despesa', s.passThroughDespesaPrefixes) - sumLeaves(lines, 'despesa', s.advancePrefixes);
+  const ownDespesaCents = totalDespesasCents - sumLeaves(lines, 'despesa', s.passThroughDespesaPrefixes) - sumLeaves(lines, 'despesa', s.advancePrefixes, SPENT_ADVANCE_CODES);
   const surplusCents = ownReceitaCents - ownDespesaCents;
   const window = [...history, m].filter((h, i, a) => h.month <= m.month && a.findIndex(x => x.month === h.month) === i)
     .sort((a, b) => a.month.localeCompare(b.month)).slice(-12);
@@ -40,5 +42,6 @@ export function migrateHealth(s: HealthSettings): { settings: HealthSettings; ch
   let out = s;
   if (same(s.passThroughDespesaPrefixes, ['2.1.1.02'])) out = { ...out, passThroughDespesaPrefixes: [...FUND_DESPESA_CODES] };
   if (same(s.fixedExcludeCodes, ['2.1.1.03.0024', '2.1.1.03.0029'])) out = { ...out, fixedExcludeCodes: ['2.1.1.03.0029', '2.1.1.03.0030'] };
+  if (same(s.fixedPrefixes, ['2.1.1.03', '2.1.1.04'])) out = { ...out, fixedPrefixes: ['2.1.1.03', '2.1.1.04', ...SPENT_ADVANCE_CODES] };
   return { settings: out, changed: out !== s };
 }

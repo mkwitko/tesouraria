@@ -1,6 +1,6 @@
 import { areaOf, budgeted, type Area } from './areas';
 import type { BudgetData } from './budget';
-import { leafLines, monthHealth, type HealthStatus } from './health';
+import { isAdvance, leafLines, monthHealth, type HealthStatus } from './health';
 import { currentMonth } from './memberAnalytics';
 import type { BalanceteLine, Cents, HealthSettings, Month, MonthSummary, ScenarioAdjustment, ScenarioItem } from './types';
 
@@ -16,7 +16,7 @@ export const addMonths = (m: Month, n: number): Month => {
 };
 const starts = (code: string, prefixes: string[]) => prefixes.some(p => code.startsWith(p));
 /** Linha excluída do "próprio": repasse (receita ou despesa) ou adiantamento. */
-export const isNeutral = (code: string, s: HealthSettings) => starts(code, [...s.passThroughReceitaPrefixes, ...s.passThroughDespesaPrefixes, ...s.advancePrefixes]);
+export const isNeutral = (code: string, s: HealthSettings) => starts(code, [...s.passThroughReceitaPrefixes, ...s.passThroughDespesaPrefixes]) || isAdvance(code, s);
 /** Código pertence à categoria (ela mesma ou uma filha). */
 export const under = (code: string, cat: string) => code === cat || code.startsWith(cat + '.');
 

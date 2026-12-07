@@ -16,7 +16,7 @@ type ListKey = 'passThroughReceitaPrefixes' | 'passThroughDespesaPrefixes' | 'ad
 const LISTS: [ListKey, string, string][] = [
   ['passThroughReceitaPrefixes', 'Receitas de repasse (prefixos de código)', 'Excluídas da receita própria.'],
   ['passThroughDespesaPrefixes', 'Despesas de repasse (prefixos)', 'Excluídas da despesa própria.'],
-  ['advancePrefixes', 'Adiantamentos (prefixos)', 'Excluídos da despesa própria.'],
+  ['advancePrefixes', 'Adiantamentos (prefixos)', 'Excluídos da despesa própria, menos o Adiantamento Organ (2.1.1.05.0003), que é compra de alimentação.'],
   ['fixedPrefixes', 'Gasto do dia a dia (prefixos)', 'Base da reserva e da meta da projeção.'],
   ['fixedExcludeCodes', 'Códigos fora da reserva', 'Códigos exatos (ex.: eventos e festividades).'],
 ];

@@ -60,3 +60,12 @@ describe('moveCode', () => {
     expect(back.find(a => a.id === OUTRAS_SAIDAS)!.prefixes).toEqual(['2.1.1.03']);
   });
 });
+
+describe('Adiantamento Organ', () => {
+  it('cai em Alimentação, também nas áreas salvas antes da mudança', () => {
+    expect(areaOf('2.1.1.05.0003', 'despesa', DEFAULT_AREAS).id).toBe('alimentacao');
+    const old = DEFAULT_AREAS.map(a => ({ ...a, prefixes: a.prefixes.filter(p => p !== '2.1.1.05.0003') }));
+    expect(areaOf('2.1.1.05.0003', 'despesa', parseAreas(old)!).id).toBe('alimentacao');
+    expect(areaOf('2.1.1.05.0009', 'despesa', parseAreas(old)!).id).toBe('adiantamentos');
+  });
+});
