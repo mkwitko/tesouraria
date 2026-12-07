@@ -80,9 +80,9 @@ describe('simulate', () => {
     expect(p).toHaveLength(12);
     expect(p[0]).toMatchObject({ month: '2025-01', ownReceitaCents: 100000, ownDespesaCents: 50000, surplusCents: 50000, balanceCents: 350000 });
     expect(p[11].balanceCents).toBe(300000 + 12 * 50000);
-    // fixa = Energia (Alimentação excluída) = 30000 → reserva = saldo / 30000
-    expect(p[0].fixedAvgCents).toBe(30000);
-    expect(p[0].reserveMonths).toBeCloseTo(350000 / 30000);
+    // reserva = Energia + Alimentação = 50000 → reserva = saldo / 50000
+    expect(p[0].fixedAvgCents).toBe(50000);
+    expect(p[0].reserveMonths).toBeCloseTo(350000 / 50000);
     expect(p[0].status).toBe('saudavel');
   });
   it('Alimentação −10% reduz a despesa só nessa categoria', () => {
@@ -105,7 +105,7 @@ describe('simulate', () => {
     const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03', kind: 'despesa', mode: 'cents', value: -40000 }], items: [] }, 1);
     expect(p[0].ownDespesaCents).toBe(10000);
     expect(p[0].cappedCents).toBe(0);
-    expect(p[0].fixedAvgCents).toBeLessThan(30000); // parte da redução cai na Energia (fixa)
+    expect(p[0].fixedAvgCents).toBeLessThan(50000); // a redução cai no gasto do dia a dia
   });
   it('redução maior que o total do grupo é limitada ao total e registrada', () => {
     const p = simulate(b, S, { adjustments: [{ code: '2.1.1.03', kind: 'despesa', mode: 'cents', value: -70000 }], items: [] }, 2);

@@ -57,14 +57,14 @@ export default function Projection() {
             {SC.map(n => <button key={n} aria-pressed={sel === n} onClick={() => setSel(n)} className={pill(sel === n)}>{LABEL[n]}</button>)}
           </div>
         }>
-          {st.kind === 'na' ? <div className="mb-4"><Alert tone="warn">Sem despesa fixa média no histórico: a meta de reserva não pode ser calculada.</Alert></div> : (
+          {st.kind === 'na' ? <div className="mb-4"><Alert tone="warn">Sem gasto médio do dia a dia no histórico: a meta de reserva não pode ser calculada.</Alert></div> : (
             <div className={`mb-4 flex items-start gap-3 rounded-xl px-4 py-3 text-sm ${st.kind === 'miss' ? 'bg-warn-soft text-warn' : 'bg-accent-soft text-accent-strong'}`} role="status">
               {st.kind === 'miss' ? <Target aria-hidden className="mt-0.5 size-4 shrink-0" /> : <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" />}
               <p>
                 {st.kind === 'met' && <><strong>Meta de reserva já atingida:</strong> saldo de <Money cents={start} /> em {monthShort(last.month)} ≥ meta de <Money cents={goal} />.</>}
                 {st.kind === 'hit' && <><strong>Meta atingida em {monthLong(st.month)}</strong> no cenário {LABEL[sel].toLowerCase()}.</>}
                 {st.kind === 'miss' && <>Meta não atingida em {HORIZON} meses no cenário {LABEL[sel].toLowerCase()}. <strong>Superávit mensal necessário: <Money cents={needed} /></strong>.</>}
-                <span className="block text-ink/80">Meta = {reserve} meses × despesa fixa média (<Money cents={fixedAvg} />) = <Money cents={goal} />.</span>
+                <span className="block text-ink/80">Meta = {reserve} meses × gasto médio do dia a dia (<Money cents={fixedAvg} />) = <Money cents={goal} />.</span>
               </p>
             </div>
           )}

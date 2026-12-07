@@ -17,8 +17,8 @@ const LISTS: [ListKey, string, string][] = [
   ['passThroughReceitaPrefixes', 'Receitas de repasse (prefixos de código)', 'Excluídas da receita própria.'],
   ['passThroughDespesaPrefixes', 'Despesas de repasse (prefixos)', 'Excluídas da despesa própria.'],
   ['advancePrefixes', 'Adiantamentos (prefixos)', 'Excluídos da despesa própria.'],
-  ['fixedPrefixes', 'Despesas fixas (prefixos)', 'Base da reserva e da meta da projeção.'],
-  ['fixedExcludeCodes', 'Códigos excluídos das fixas', 'Códigos exatos (ex.: festividades).'],
+  ['fixedPrefixes', 'Gasto do dia a dia (prefixos)', 'Base da reserva e da meta da projeção.'],
+  ['fixedExcludeCodes', 'Códigos fora da reserva', 'Códigos exatos (ex.: eventos e festividades).'],
 ];
 /** Código do plano de contas: números separados por ponto (ex.: 2.1.1.03). */
 const CODE = /^\d+(\.\d+)*$/;
@@ -68,7 +68,7 @@ function Form({ initial, month }: { initial: HealthSettings; month?: MonthSummar
     const n = Number(reserve);
     if (!Number.isFinite(n) || n <= 0) { setMsg({ ok: false, t: 'A meta de reserva deve ser maior que zero.' }); return; }
     if (invalid) { setMsg({ ok: false, t: 'Corrija os códigos marcados em vermelho antes de salvar.' }); return; }
-    if (!window.confirm('Salvar as regras de saúde financeira? Elas mudam receita e despesa própria, despesa fixa, reserva e meta em todas as telas.')) return;
+    if (!window.confirm('Salvar as regras de saúde financeira? Elas mudam receita e despesa própria, gasto do dia a dia, reserva e meta em todas as telas.')) return;
     try {
       const v: HealthSettings = { ...saved, reserveMonths: n, ...lists };
       await saveHealthSettings(v);
@@ -77,10 +77,10 @@ function Form({ initial, month }: { initial: HealthSettings; month?: MonthSummar
   }
   return (
     <form onSubmit={e => void save(e)}>
-      <Card icon={HeartPulse} title="Saúde financeira" note="Define receita e despesa própria, despesa fixa e a meta de reserva. As mudanças valem na próxima abertura das telas.">
+      <Card icon={HeartPulse} title="Saúde financeira" note="Define receita e despesa própria, gasto do dia a dia e a meta de reserva. As mudanças valem na próxima abertura das telas.">
         <label className="block text-sm font-medium" htmlFor="reserve">Meta de reserva</label>
         <span className="relative mt-1.5 inline-block"><input id="reserve" type="number" min="0.5" step="0.5" className={`${field} w-32 pr-16 text-right tabular-nums`} value={reserve} onChange={e => setReserve(e.target.value)} /><span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted">meses</span></span>
-        <p className="mt-1 text-xs text-muted">Meses de despesa fixa média guardados em conta.</p>
+        <p className="mt-1 text-xs text-muted">Meses de gasto médio do dia a dia guardados em conta.</p>
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           {LISTS.map(([k, label, help]) => <Codes key={k} k={k} label={label} help={help} values={lists[k]} month={month} onChange={v => { setLists({ ...lists, [k]: v }); setMsg(null); }} />)}
         </div>

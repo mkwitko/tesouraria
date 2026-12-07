@@ -107,12 +107,12 @@ function Scenarios({ b, months, settings, scenarios, onChanged, basis, targetBp 
     <div className="space-y-5">
       <Kpis items={[
         { label: `Mantendo como está, em ${monthShort(end.month)}`, icon: Wallet, value: brl(end.balanceCents), cents: end.balanceCents, hint: `Saldo em contas; hoje ${brl(b.startCents)} (${monthShort(b.start.month)})` },
-        { label: 'Reserva', icon: ShieldCheck, value: end.reserveMonths === null ? '—' : months_(end.reserveMonths), hint: `Meta: ${goal} meses de despesa fixa` },
+        { label: 'Reserva', icon: ShieldCheck, value: end.reserveMonths === null ? '—' : months_(end.reserveMonths), hint: `Meta: ${goal} meses de gasto do dia a dia` },
         { label: 'Saúde', icon: HeartPulse, value: <Health p={end} />, hint: shown(end) === 'negativo' ? `Em ${monthShort(end.month)}: a conta ficaria no vermelho` : `Em ${monthShort(end.month)}, pelas regras da saúde financeira` },
         { label: 'Superávit médio', icon: CalendarClock, value: brl(avgSurplus), cents: avgSurplus, hint: 'Receita − despesa próprias, por mês' },
       ]} />
 
-      <Card icon={LineChart} title="Comparação" note={`Saldo em contas mês a mês, de ${monthShort(base[0].month)} a ${monthShort(end.month)}. A tracejada escura é a meta de reserva (${goal} × despesa fixa média) da base.`} actions={
+      <Card icon={LineChart} title="Comparação" note={`Saldo em contas mês a mês, de ${monthShort(base[0].month)} a ${monthShort(end.month)}. A tracejada escura é a meta de reserva (${goal} × gasto médio do dia a dia) da base.`} actions={
         <label className="flex items-center gap-2 text-sm font-medium">Horizonte<select className={`${field} w-auto`} value={horizon} onChange={e => setHorizon(Number(e.target.value))}>{HORIZONS.map(h => <option key={h} value={h}>{h} meses</option>)}</select></label>
       }>
         <ul className="mb-5 max-w-[75ch] space-y-2 text-sm" aria-label="Respostas">
@@ -155,7 +155,7 @@ function Scenarios({ b, months, settings, scenarios, onChanged, basis, targetBp 
           <li className="flex items-center gap-2"><span aria-hidden className="w-5 border-t-2 border-dashed border-ink" />Meta de reserva</li>
           {low < 0 && <li className="flex items-center gap-2"><span aria-hidden className="h-3 w-5 rounded-sm bg-bad-soft" />Abaixo de zero: saldo negativo</li>}
         </ul>
-        <p className="mt-3 text-xs text-muted">Base: média dos últimos {b.used.length} meses fechados por conta do plano{b.seasonal ? ', com fator sazonal por mês do ano' : ' (sem fator sazonal: menos de 24 meses fechados)'}; meses não importados ficam fora da média. Repasses e adiantamentos são neutros. Saúde, reserva e despesa fixa de cada mês pelas mesmas regras do painel. Difere da base da <Link className="font-medium text-accent underline" to="/projecao">Projeção</Link>, que projeta o total pela média de 12 meses e parte do último mês importado, mesmo prévio.</p>
+        <p className="mt-3 text-xs text-muted">Base: média dos últimos {b.used.length} meses fechados por conta do plano{b.seasonal ? ', com fator sazonal por mês do ano' : ' (sem fator sazonal: menos de 24 meses fechados)'}; meses não importados ficam fora da média. Repasses e adiantamentos são neutros. Saúde, reserva e gasto do dia a dia de cada mês pelas mesmas regras do painel. Difere da base da <Link className="font-medium text-accent underline" to="/projecao">Projeção</Link>, que projeta o total pela média de 12 meses e parte do último mês importado, mesmo prévio.</p>
       </Card>
 
       <Card icon={Table2} title="Mês a mês" actions={

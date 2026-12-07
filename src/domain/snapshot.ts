@@ -216,7 +216,7 @@ export function attentionPoints(input: SnapshotInput): string[] {
   const { cur, hist, h } = context(input), s = input.settings, out: string[] = [];
   if (cur.balancete.preliminary) out.push('Mês prévio: o balancete ainda pode mudar no fechamento.');
   if (h.reserveMonths !== null && h.reserveMonths < s.reserveMonths)
-    out.push(`Reserva de ${num(h.reserveMonths)} ${h.reserveMonths >= 2 ? 'meses' : 'mês'} de despesa fixa, abaixo da meta de ${num(s.reserveMonths)} meses.`);
+    out.push(`Reserva de ${num(h.reserveMonths)} ${h.reserveMonths >= 2 ? 'meses' : 'mês'} de gasto do dia a dia, abaixo da meta de ${num(s.reserveMonths)} meses.`);
   const before = hist.filter(m => m.month < input.month && !m.balancete.preliminary).slice(-12); // prévio não entra na média
   if (before.length >= 3) {
     for (const l of leafLines(ownLines(cur.balancete.lines, 'despesa', s))) {

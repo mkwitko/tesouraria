@@ -235,7 +235,7 @@ describe('attentionPoints', () => {
     const a = attentionPoints(input({ months: ms, contributors: 40, prevContributors: 50 }));
     expect(a).toEqual([
       'Mês prévio: o balancete ainda pode mudar no fechamento.',
-      'Reserva de 2,5 meses de despesa fixa, abaixo da meta de 3 meses.',
+      'Reserva de 0,9 mês de gasto do dia a dia, abaixo da meta de 3 meses.',
       'Alimentação: R$ 1.300,00, mais que o dobro da média dos meses anteriores (R$ 600,00).',
       'Contribuintes no mês caíram de 50 para 40 (−20%).',
       'Repasse agrupado com diferença entre entrada e saída.',

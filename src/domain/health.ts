@@ -33,8 +33,12 @@ export function monthHealth(m: MonthSummary, history: MonthSummary[], s: HealthS
   return { ownReceitaCents, ownDespesaCents, surplusCents, fixedAvgCents, reserveMonths, status };
 }
 
-/** Uma vez: o padrão antigo (grupo 2.1.1.02 inteiro como repasse) vira só os fundos; valor personalizado fica. */
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** Uma vez cada, só sobre o padrão antigo (valor personalizado fica):
+ * repasse = grupo 2.1.1.02 inteiro vira só os fundos; reserva sem Alimentação passa a incluí-la (eventos seguem fora). */
 export function migrateHealth(s: HealthSettings): { settings: HealthSettings; changed: boolean } {
-  const old = s.passThroughDespesaPrefixes.length === 1 && s.passThroughDespesaPrefixes[0] === '2.1.1.02';
-  return old ? { settings: { ...s, passThroughDespesaPrefixes: [...FUND_DESPESA_CODES] }, changed: true } : { settings: s, changed: false };
+  let out = s;
+  if (same(s.passThroughDespesaPrefixes, ['2.1.1.02'])) out = { ...out, passThroughDespesaPrefixes: [...FUND_DESPESA_CODES] };
+  if (same(s.fixedExcludeCodes, ['2.1.1.03.0024', '2.1.1.03.0029'])) out = { ...out, fixedExcludeCodes: ['2.1.1.03.0029', '2.1.1.03.0030'] };
+  return { settings: out, changed: out !== s };
 }

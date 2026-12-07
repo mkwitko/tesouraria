@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrateHealth, monthHealth } from './health';
+import { fixedCents, migrateHealth, monthHealth } from './health';
 import { DEFAULT_HEALTH, FUND_DESPESA_CODES, type BalanceteLine, type MonthSummary } from './types';
 
 const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: code, level: code.split('.').length, kind, cents });
@@ -31,7 +31,7 @@ describe('monthHealth', () => {
     expect(h.status).toBe('atencao');
   });
   it('reserva abaixo de 1 mês é crítico; código excluído não conta como fixo', () => {
-    const m = month('2026-10', [L('2.1.1.03', 'despesa', 100000), L('2.1.1.03.0001', 'despesa', 70000), L('2.1.1.03.0024', 'despesa', 30000)], 10000);
+    const m = month('2026-10', [L('2.1.1.03', 'despesa', 100000), L('2.1.1.03.0001', 'despesa', 70000), L('2.1.1.03.0029', 'despesa', 30000)], 10000);
     const h = monthHealth(m, [], DEFAULT_HEALTH);
     expect(h.fixedAvgCents).toBe(70000);
     expect(h.status).toBe('critico');
@@ -76,6 +76,19 @@ describe('migrateHealth', () => {
     const r = migrateHealth({ ...DEFAULT_HEALTH, passThroughDespesaPrefixes: ['2.1.1.02'] });
     expect(r.changed).toBe(true);
     expect(r.settings.passThroughDespesaPrefixes).toEqual(FUND_DESPESA_CODES);
+  });
+  it('alimentação passa a contar na reserva; eventos continuam fora', () => {
+    const r = migrateHealth({ ...DEFAULT_HEALTH, fixedExcludeCodes: ['2.1.1.03.0024', '2.1.1.03.0029'] });
+    expect(r.changed).toBe(true);
+    expect(r.settings.fixedExcludeCodes).toEqual(['2.1.1.03.0029', '2.1.1.03.0030']);
+    expect(migrateHealth(DEFAULT_HEALTH).changed).toBe(false);
+  });
+  it('exclusões personalizadas ficam', () => {
+    expect(migrateHealth({ ...DEFAULT_HEALTH, fixedExcludeCodes: ['2.1.1.03.0024'] }).changed).toBe(false);
+  });
+  it('reserva: alimentação entra; eventos e departamentos ficam fora', () => {
+    const m = month('2026-10', [L('2.1.1.03', 'despesa', 150), L('2.1.1.03.0024', 'despesa', 100), L('2.1.1.03.0030', 'despesa', 50), L('2.1.1.02', 'despesa', 30), L('2.1.1.02.0012', 'despesa', 30)], 0);
+    expect(fixedCents(m, DEFAULT_HEALTH)).toBe(100);
   });
   it('não mexe em valor personalizado', () => {
     const r = migrateHealth({ ...DEFAULT_HEALTH, passThroughDespesaPrefixes: ['2.1.1.02', '2.1.1.09'] });

@@ -18,7 +18,7 @@ type FlowPoint = { month: string; Receitas: number; Despesas: number; Resultado:
 function ReserveMeter({ months, goal }: { months: number | null; goal: number }) {
   const n = Math.min(12, Math.max(Math.ceil(goal), Math.ceil(months ?? 0)));
   const below = months === null || months < goal;
-  const text = months === null ? 'Sem despesa fixa registrada' : `${num(months)} ${months === 1 ? 'mês' : 'meses'} de reserva`;
+  const text = months === null ? 'Sem gasto do dia a dia registrado' : `${num(months)} ${months === 1 ? 'mês' : 'meses'} de reserva`;
   return (
     <div>
       <p className="flex items-baseline justify-between gap-2 text-sm"><span className="font-semibold">{text}</span><span className="text-muted">meta {num(goal)} meses</span></p>
@@ -32,7 +32,7 @@ function ReserveMeter({ months, goal }: { months: number | null; goal: number })
           );
         })}
       </div>
-      <p className="mt-1.5 text-xs text-muted">{below ? 'Abaixo da meta de reserva' : 'Meta de reserva atingida'} · cada segmento = 1 mês de despesa fixa</p>
+      <p className="mt-1.5 text-xs text-muted">{below ? 'Abaixo da meta de reserva' : 'Meta de reserva atingida'} · cada segmento = 1 mês de gasto do dia a dia</p>
     </div>
   );
 }
