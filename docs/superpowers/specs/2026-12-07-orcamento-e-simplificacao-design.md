@@ -31,7 +31,7 @@ Público: o tesoureiro (admin, desktop) e a diretoria/assembleia, leigos, que ve
 ## Antiobjetivos (falha mesmo funcionando)
 
 - Números do Orçamento, do Futuro, do Hoje e dos slides que não batem entre si. Uma só fonte de cálculo.
-- Repasses (fundos) inflando receita ou despesa própria.
+- Repasses (fundos) escondidos ou distorcendo a sobra. Decisão do usuário (2026-12-07): os fundos **aparecem** nos totais, como entrada e como saída (área "Fundos e repasses" dos dois lados), para que todos vejam o dinheiro que passa pelo núcleo. A sobra para investimento não muda, porque o que entra e sai se anula, e a eventual diferença líquida aparece na própria área.
 - Gráfico que exige explicação: leigo precisa entender sem legenda longa.
 - Nome, inicial ou valor individual de sócio em slide.
 
@@ -76,7 +76,7 @@ Uma **área** agrupa contas folha do plano (por prefixo de código) e tem um **t
 - Documento `budgets/{ano}`: por área, valor mensal em centavos (inteiro) e, opcionalmente, valor por mês do ano para áreas sazonais (Festividades em dezembro, por exemplo). Inclui `imprevistosPct` (padrão 10% do dia a dia) e `metaObra?: { nome, cents }`. Guarda `updatedAt` e `updatedBy`.
 - **Sugestão**: média dos últimos 12 meses fechados da área, com fator sazonal quando há ≥ 24 meses. É o mesmo `valueAt` do `baseline`. Botão "usar sugestão" por área e para todas.
 - **Tela Orçamento**, de cima para baixo:
-  1. Faixa-resumo: Receita própria prevista − Dia a dia − Imprevistos = **Sobra para investimento /mês**. Repasses aparecem à parte, como "passa pelo núcleo".
+  1. Faixa-resumo: Entradas previstas (incluindo fundos) − Saídas do dia a dia (incluindo fundos) − Imprevistos = **Sobra para investimento /mês**. A área "Fundos e repasses" aparece nos dois lados, com entrada, saída e diferença.
   2. Lista de áreas do dia a dia: nome, média histórica, orçado (campo editável em R$), barra orçado × realizado no ano, variação vs. média.
   3. Receitas previstas por área, também editáveis (a sugestão de Mensalidades vem de previsto × adimplência de `duesBasis`, quando houver planilha).
   4. Tudo recalcula ao editar. Salvar é explícito ("Salvar orçamento 2027"), com versão anterior preservada para desfazer.
@@ -99,8 +99,9 @@ Uma **área** agrupa contas folha do plano (por prefixo de código) e tem um **t
 
 - **Hoje** (substitui o Painel): saldo em contas com a reserva mínima marcada; resultado do mês; orçado × realizado do mês por área (barras horizontais, só as 5 maiores + "outras"); alertas curtos (área acima do orçado, reserva abaixo, mês prévio). Mantém o seletor de mês.
 - **Histórico** (substitui Meses, Receitas, Despesas e Documentos como item de menu): barras mensais entrou × saiu com o saldo em linha, de 12/24/todos os meses; tabela por ano e área; clicar num mês abre o detalhe atual (balancete, receitas, despesas, documentos), que é mantido como subtela.
+- **Meses fortes e fracos** (pedido do usuário 2026-12-07), no Histórico: para cada mês do ano (jan–dez), a média de entradas e de saídas comparada com a média anual, em barras acima/abaixo de zero ("dezembro: entrada +40% acima da média"). Filtro por área, para ver, por exemplo, quando Alimentação ou Manutenção sobem. Frase-resumo automática com os 2 meses que mais sobem e os 2 que mais descem, de cada lado. Reusa `domain/seasonality.ts` (`monthlyValues`, `byCalendarMonth`), que fica no projeto. A mesma informação alimenta a sugestão sazonal do Orçamento e entra nos slides (slide 3).
 - **Menu**: Hoje, Histórico, Orçamento, Futuro, Sócios; abaixo, separado: Importar, Apresentações, Configurações.
-- **Removidos**: páginas Projection, Simulator, Seasonality; itens de menu Meses/Receitas/Despesas/Documentos (as rotas `/meses/:month` etc. continuam como detalhe); `domain/projection.ts`, `seasonality.ts` e as Premissas manuais (`ForecastItem`), quando nada mais os usar. Os cenários salvos do Simulador são descartados; avisar o usuário antes de apagar dados existentes.
+- **Removidos**: páginas Projection, Simulator, Seasonality (o conteúdo útil da Sazonalidade vai para "Meses fortes e fracos"); itens de menu Meses/Receitas/Despesas/Documentos (as rotas `/meses/:month` etc. continuam como detalhe); `domain/projection.ts` e as Premissas manuais (`ForecastItem`), quando nada mais os usar. Os cenários salvos do Simulador são descartados; avisar o usuário antes de apagar dados existentes.
 
 ### 5. Sócios
 
@@ -116,8 +117,8 @@ Uma **área** agrupa contas folha do plano (por prefixo de código) e tem um **t
 Snapshot v3, imutável, só agregados, mesmas regras de supressão da v2. Um slide por pergunta, título em forma de frase com o veredito:
 
 1. **Onde estamos**: "Temos R$ 38 mil; a reserva mínima é R$ 30 mil." Barra única com saldo, reserva marcada e livre para obra.
-2. **De onde vem e para onde vai**: barras horizontais do mês (ou acumulado do ano): receitas próprias por área à esquerda e saídas por área à direita; repasses numa linha cinza "passa pelo núcleo".
-3. **Como foi o ano**: 12 barras de sobra/falta por mês (verde/vermelho com sinal e rótulo, nunca só cor) e a linha do saldo.
+2. **De onde vem e para onde vai**: barras horizontais do mês (ou acumulado do ano): entradas por área à esquerda e saídas por área à direita, com "Fundos e repasses" dos dois lados.
+3. **Como foi o ano**: 12 barras de sobra/falta por mês (verde/vermelho com sinal e rótulo, nunca só cor) e a linha do saldo, com destaque para os meses que costumam subir ou descer.
 4. **Orçamento × realizado**: uma barra por área do dia a dia, orçado marcado; acima/abaixo em texto.
 5. **Para onde vamos**: linha do saldo projetado com a reserva e o "livre para obra"; frase da data/valor.
 6. **Pontos de atenção** (opcional, regra existente, editável).
