@@ -40,7 +40,7 @@ export default function BudgetPage() {
   const initial: BudgetData | null = !base || saved.loading ? null : storedData ?? { months: base.suggestion, imprevistosPct: DEFAULT_IMPREVISTOS_PCT };
   const draft = edit?.year === year ? edit.data : initial;
   const setDraft = (f: (d: BudgetData) => BudgetData) => draft && setEdit({ year, data: f(draft) });
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(storedData);
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(storedData ?? initial); // sugestão intocada não é mudança
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -49,6 +49,7 @@ export default function BudgetPage() {
   }, [dirty]);
 
   if (!data || !base) return <><PageHeader title="Orçamento" /><Loading loading={loading} error={error} /></>;
+  if (saved.error) return <><PageHeader title="Orçamento" /><Loading loading={false} error={saved.error} /></>; // erro de leitura não vira "ainda não aprovado"
   if (!draft) return <><PageHeader title="Orçamento" /><Loading loading error={saved.error} /></>;
 
   const { areas, suggestion } = base;
@@ -74,7 +75,7 @@ export default function BudgetPage() {
         </label>
         <button type="button" className={btnGhost} onClick={() => setDraft(d => ({ ...d, months: suggestion }))}><WandSparkles aria-hidden className="size-4" />Usar sugestão</button>
         {stored?.previous && <button type="button" className={btnGhost} disabled={busy} onClick={() => run(() => undoBudget(year), 'Versão anterior restaurada.')}><Undo2 aria-hidden className="size-4" />Desfazer</button>}
-        <button type="button" className={btnPrimary} disabled={!dirty || busy} onClick={() => run(() => saveBudget({ year, ...draft }), `Orçamento ${year} salvo.`)}>Salvar orçamento {year}</button>
+        <button type="button" className={btnPrimary} disabled={(!dirty && !!stored) || busy} onClick={() => run(() => saveBudget({ year, ...draft }), `Orçamento ${year} salvo.`)}>Salvar orçamento {year}</button>
       </>} />
       <div className="space-y-5">
         {msg && <p role="status" className="text-sm font-medium">{msg}</p>}

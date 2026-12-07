@@ -106,3 +106,19 @@ describe('parseBudget / withPrevious', () => {
 it('avgMonthly arredonda a média', () => {
   expect(avgMonthly([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])).toBe(7);
 });
+
+describe('revisão final', () => {
+  it('linha antiga sem código entra em Outras na sugestão (média do ano)', () => {
+    const ms = Array.from({ length: 12 }, (_, i) => month(`2026-${String(i + 1).padStart(2, '0')}`, i === 0 ? { extra: [L('', 'despesa', 1200)] } : {}));
+    expect(suggestBudget(ms, DEFAULT_HEALTH, A, 2027, '2027-01')['outras-saidas']).toEqual(twelve(100));
+  });
+  it('sugestão nunca negativa', () => {
+    const ms = Array.from({ length: 12 }, (_, i) => month(`2026-${String(i + 1).padStart(2, '0')}`, { extra: [L('2.1.1.03.0039', 'despesa', -5000)] }));
+    expect(suggestBudget(ms, DEFAULT_HEALTH, A, 2027, '2027-01')['outras-saidas'].every(x => x >= 0)).toBe(true);
+  });
+  it('scaleMonths com mês negativo não gera negativo', () => {
+    const r = scaleMonths([-100, 300, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 100);
+    expect(r.every(x => x >= 0)).toBe(true);
+    expect(r.reduce((t, x) => t + x, 0)).toBe(1200);
+  });
+});

@@ -224,7 +224,7 @@ export async function getHealthSettings(): Promise<HealthSettings> {
   const snap = await getDoc(doc(db, 'settings', 'health'));
   if (!snap.exists()) return DEFAULT_HEALTH;
   const { settings, changed } = migrateHealth(snap.data() as HealthSettings);
-  if (changed) await setDoc(doc(db, 'settings', 'health'), settings); // uma vez: repasse passa a ser só os fundos
+  if (changed) await setDoc(doc(db, 'settings', 'health'), settings).catch(() => undefined); // repasse passa a ser só os fundos; falha na gravação não impede a leitura
   return settings;
 }
 export const saveHealthSettings = (s: HealthSettings) => setDoc(doc(db, 'settings', 'health'), s);
@@ -238,7 +238,10 @@ export const getBudget = (year: number) => getDoc(doc(db, 'budgets', String(year
 export async function saveBudget(next: BudgetData & { year: number }): Promise<Budget> {
   const by = auth.currentUser?.email;
   if (!by) throw new Error('Sessão sem e-mail: entre novamente');
-  const b = withPrevious(await getBudget(next.year), { ...next, updatedAt: new Date().toISOString(), updatedBy: by });
+  const ref = await getDoc(doc(db, 'budgets', String(next.year)));
+  const cur = ref.exists() ? parseBudget(ref.data()) : null;
+  if (ref.exists() && !cur) throw new Error('o orçamento gravado está ilegível; nada foi sobrescrito');
+  const b = withPrevious(cur, { ...next, updatedAt: new Date().toISOString(), updatedBy: by });
   await setDoc(doc(db, 'budgets', String(next.year)), JSON.parse(JSON.stringify(b)) as Budget);
   return b;
 }

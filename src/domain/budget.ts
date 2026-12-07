@@ -35,14 +35,24 @@ export function suggestBudget(months: MonthSummary[], s: HealthSettings, areas: 
       if (out[id]) out[id][i] += b.valueAt(code, m);
     }
   });
+  if (b) { // linhas de mês antigo sem código resolvido: média nos meses usados, em Outras do lado (nunca somem)
+    const used = months.filter(m => b.used.includes(m.month));
+    const loose = { receita: 0, despesa: 0 };
+    for (const m of used) for (const l of leafLines(m.balancete.lines)) if (!l.code) loose[l.kind] += l.cents;
+    for (const kind of ['receita', 'despesa'] as const) {
+      const id = areaOf('', kind, areas).id, avg = Math.round(loose[kind] / (used.length || 1));
+      if (avg && out[id]) out[id] = out[id].map(x => x + avg);
+    }
+  }
   if (opts.mensalidadesCents !== undefined && out.mensalidades) out.mensalidades = Array(12).fill(opts.mensalidadesCents);
+  for (const id of Object.keys(out)) out[id] = out[id].map(x => Math.max(0, x)); // estorno não vira orçamento negativo
   return out;
 }
 
 /** Novo valor mensal médio mantendo a proporção entre os meses; tudo zero distribui igual; resto vai para dezembro. */
 export function scaleMonths(arr: Cents[], monthlyAvg: Cents): Cents[] {
-  const target = Math.max(0, Math.round(monthlyAvg)) * 12, total = sum(arr);
-  const out = arr.map(x => (total > 0 ? Math.floor((x * target) / total) : Math.floor(target / 12)));
+  const pos = arr.map(x => Math.max(0, x)), target = Math.max(0, Math.round(monthlyAvg)) * 12, total = sum(pos);
+  const out = pos.map(x => (total > 0 ? Math.floor((x * target) / total) : Math.floor(target / 12)));
   out[11] += target - sum(out);
   return out;
 }
