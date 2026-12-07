@@ -1,10 +1,10 @@
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Area as ChartArea, CartesianGrid, ComposedChart, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Hammer, Landmark, ShieldCheck, SlidersHorizontal, TrendingUp } from 'lucide-react';
+import { SlidersHorizontal, TrendingUp } from 'lucide-react';
 import { monthLong, monthShort, niceTicks, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, BRLTooltip, CHART, Card, EmptyState, Kpis, Loading, PageHeader, btnGhost, field, pill } from '../components/ui';
+import { Alert, BRLTooltip, CHART, Card, EmptyState, Loading, PageHeader, btnGhost, field, pill } from '../components/ui';
 import { getAreas, getBudget, getHealthSettings, listAliases, listDues, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { budgeted } from '../domain/areas';
@@ -73,56 +73,54 @@ export default function Future() {
     <>
       <PageHeader title="Futuro" sub={`Para onde o caixa vai nos próximos ${HORIZON} meses se o orçamento for seguido. Obras ainda não entram como gasto.`} />
       <div className="space-y-5">
-        <p className="max-w-[60ch] text-[clamp(1.25rem,2.4vw,1.625rem)] font-semibold leading-snug tracking-tight text-balance" role="status">{sentence}</p>
-        <Kpis items={[
-          { label: short ? 'Falta para a reserva' : 'Livre para obra hoje', icon: Hammer, cents: today.livreCents, ...(short && { value: <Money cents={-today.livreCents} /> }), hint: short ? 'Primeiro completar a reserva mínima' : 'Saldo acima da reserva mínima' },
-          { label: 'Saldo em contas', icon: Landmark, cents: today.balanceCents, hint: `Fim de ${monthLong(today.month)}` },
-          { label: 'Reserva mínima', icon: ShieldCheck, cents: today.reserveCents, hint: `${settings.reserveMonths} meses do gasto do dia a dia` },
-        ]} />
+        <section aria-label="Resumo" className="rounded-[var(--radius-card)] bg-[radial-gradient(120%_90%_at_100%_0%,var(--color-accent-glow)_0%,transparent_55%),linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] p-5 text-white shadow-card sm:p-6">
+          <p className="max-w-[48ch] text-[clamp(1.25rem,2.4vw,1.625rem)] font-semibold leading-snug tracking-tight text-balance" role="status">{sentence}</p>
+          <p className="mt-3 text-sm text-white/85">Hoje: saldo <Money cents={today.balanceCents} className="font-semibold text-white" /> · reserva mínima <Money cents={today.reserveCents} className="font-semibold text-white" /> · {short ? <>faltam <Money cents={-today.livreCents} className="font-semibold text-white" /> para a reserva</> : <>livre <Money cents={today.livreCents} className="font-semibold text-white" /></>}</p>
+        </section>
         {(!saved || history < 12) && <div className="space-y-3">
           {!saved && <Alert tone="warn">Orçamento ainda não aprovado: a projeção usa a média dos meses fechados. <Link className="font-medium underline" to="/orcamento">Revisar e salvar o orçamento</Link>.</Alert>}
           {history < 12 && <Alert tone="info">Baseado em {history === 1 ? '1 mês fechado' : `${history} meses fechados`}. Com 12 meses a projeção fica mais confiável.</Alert>}
         </div>}
 
-        <Card icon={TrendingUp} title="Saldo seguindo o orçamento" note="Linha: saldo em contas mês a mês." actions={
-          <span className="flex flex-col items-end gap-1">
-            <label htmlFor={custoId} className="flex items-center gap-2 text-sm"><span className="text-muted">Custo da obra</span>
-              <span className="relative"><span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">R$</span>
-                <input id={custoId} inputMode="decimal" placeholder={budget.metaObra ? formatBRL(budget.metaObra.cents).replace(/^R\$\s*/, '') : '0,00'} aria-invalid={badCusto || undefined} className={`${field} w-36 pl-9 text-right tabular-nums ${badCusto ? 'border-bad' : ''}`} value={custo} onChange={e => setCusto(e.target.value)} /></span>
-            </label>
-            {badCusto && <span role="alert" className="text-xs text-bad">Digite um valor, ex.: 40.000,00</span>}
-          </span>}>
+        <Card icon={TrendingUp} title="Saldo seguindo o orçamento" note="Quanto o núcleo terá, mês a mês.">
           <div role="img" aria-label={`Saldo projetado: hoje ${formatBRL(today.balanceCents)}, em ${monthShort(end.month)} ${formatBRL(end.balanceCents)}; reserva mínima ${formatBRL(end.reserveCents)}; livre para obra ${formatBRL(Math.max(0, end.livreCents))}.`} className="h-80 w-full">
             <ResponsiveContainer>
-              <ComposedChart data={rows} margin={{ top: 20, right: 48, left: 0, bottom: 0 }}>
+              <ComposedChart data={rows} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
                 <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
-                <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={84} domain={[0, ticks.at(-1)!]} ticks={ticks} />
+                <YAxis tickFormatter={(c: number) => tickBRL(c).replace(/^R\$\s*/, '')} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={60} domain={[0, ticks.at(-1)!]} ticks={ticks} />
                 <Tooltip content={<BRLTooltip labelFmt={monthLong} />} />
                 <ChartArea type="monotone" stackId="s" dataKey="Reserva" name="Reserva mínima" stroke="none" fill={CHART.expense} fillOpacity={0.22} isAnimationActive={false} />
                 <ChartArea type="monotone" stackId="s" dataKey="Livre" name="Livre para obra" stroke="none" fill={CHART.accent} fillOpacity={0.35} isAnimationActive={false} />
                 <Line type="monotone" dataKey="Saldo" name="Saldo em contas" stroke={CHART.accent} strokeWidth={3} dot={false} isAnimationActive={false} />
                 {short && <Line type="monotone" dataKey="Mínima" name="Reserva mínima (alvo)" stroke={CHART.ink} strokeDasharray="6 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
                 {alt && <Line type="monotone" dataKey="Com o corte" stroke={CHART.accent} strokeDasharray="2 5" strokeLinecap="round" strokeWidth={2.5} dot={false} isAnimationActive={false} />}
-                <ReferenceDot x={end.month} y={end.balanceCents} r={5} fill={CHART.white} stroke={CHART.accent} strokeWidth={3} label={{ value: tickBRL(end.balanceCents), position: 'top', fontSize: 12, fontWeight: 700, fill: CHART.ink }} />
+                <ReferenceDot x={end.month} y={end.balanceCents} r={5} fill={CHART.white} stroke={CHART.accent} strokeWidth={3} />
                 {meta && <Line type="monotone" dataKey="Meta" name="Reserva + obra" stroke={CHART.ink} strokeDasharray="6 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/30" />Reserva mínima em {monthShort(end.month)}: <Money cents={end.reserveCents} /></li>
+            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/30" />Reserva mínima</li>
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-accent/40" />Livre para obra: <strong><Money cents={Math.max(0, end.livreCents)} /></strong></li>
             {meta && <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-2 border-dashed border-ink" />Reserva + custo da obra</li>}
             {alt && <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-[3px] border-dotted border-accent" />Com o corte</li>}
           </ul>
+          <div className="mt-4 border-t border-line pt-4">
+            <label htmlFor={custoId} className="flex items-center gap-2 text-sm"><span className="font-medium">Quanto custa a obra? <span className="font-normal text-muted">(opcional)</span></span>
+              <span className="relative"><span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">R$</span>
+                <input id={custoId} inputMode="decimal" placeholder={budget.metaObra ? formatBRL(budget.metaObra.cents).replace(/^R\$\s*/, '') : '0,00'} aria-invalid={badCusto || undefined} className={`${field} w-36 pl-9 text-right tabular-nums ${badCusto ? 'border-bad' : ''}`} value={custo} onChange={e => setCusto(e.target.value)} /></span>
+            </label>
+            {badCusto && <span role="alert" className="text-xs text-bad">Digite um valor, ex.: 40.000,00</span>}
+          </div>
           <details className="mt-3 text-sm text-muted"><summary className="cursor-pointer font-medium text-ink">Como calculamos</summary>
             <p className="mt-1 max-w-[75ch]">Parte do saldo de {monthLong(today.month)}, o último mês fechado. Cada área segue o valor orçado; fundos entram e saem iguais; a reserva para imprevistos conta como gasto; obras não entram. A reserva mínima é {settings.reserveMonths} meses do gasto do dia a dia (sem eventos, departamentos e doações) e acompanha o gasto projetado.</p>
           </details>
         </Card>
 
-        {cuttable.length > 0 && <Card icon={SlidersHorizontal} title="E se gastarmos menos?" note="Toque em −10% ou −20% numa ou mais áreas; toque de novo para desfazer. Nada é salvo." actions={<button type="button" className={btnGhost} disabled={!Object.values(cut).some(Boolean)} onClick={() => setCut({})}>Limpar</button>}>
+        {cuttable.length > 0 && <Card icon={SlidersHorizontal} title="E se gastarmos menos?" note="Toque para testar um corte; toque de novo para desfazer. Nada é salvo." actions={<button type="button" className={btnGhost} disabled={!Object.values(cut).some(Boolean)} onClick={() => setCut({})}>Limpar</button>}>
           <WhatIfResult base={cap} alt={whatIf} meta={meta} short={short} />
-          <ul className="mt-4 divide-y divide-line">
+          <ul className={`divide-y divide-line ${whatIf ? 'mt-4' : ''}`}>
             {cuttable.map(a => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
                 <span className="min-w-0"><span className="font-medium">{a.name}</span><span className="block text-sm text-muted"><Money cents={avgMonthly(budget.months[a.id] ?? [])} /> por mês no orçamento</span></span>
@@ -139,7 +137,7 @@ export default function Future() {
 }
 
 function WhatIfResult({ base, alt, meta, short }: { base: CapPoint[]; alt: CapPoint[] | null; meta?: { nome: string; cents: number }; short: boolean }) {
-  if (!alt) return <p className="text-sm text-muted">Escolha um corte para ver quanto dinheiro a mais fica no caixa.</p>;
+  if (!alt) return null;
   const end = alt.at(-1)!, gain = end.balanceCents - base.at(-1)!.balanceCents;
   const target = short ? 0 : meta?.cents, label = short ? 'A reserva fica completa' : meta ? (meta.nome ? `A obra "${meta.nome}" fica possível` : 'A obra fica possível') : null;
   const idx = (c: CapPoint[]) => (target === undefined ? -1 : c.findIndex(p => p.livreCents >= target));

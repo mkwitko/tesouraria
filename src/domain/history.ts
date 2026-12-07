@@ -53,5 +53,5 @@ export function monthVsBudget(m: MonthSummary, areas: Area[], months: Record<str
     .sort((a, b) => b.realizado - a.realizado || (b.orcado ?? 0) - (a.orcado ?? 0));
   if (rows.length <= top + 1) return rows;
   const rest = rows.slice(top);
-  return [...rows.slice(0, top), { id: 'outras', name: `Outras ${rest.length} áreas`, orcado: months ? rest.reduce((t, r) => t + (r.orcado ?? 0), 0) : null, realizado: rest.reduce((t, r) => t + r.realizado, 0) }];
+  return [...rows.slice(0, top), { id: 'outras', name: rest.length <= 2 ? rest.map(r => r.name).join(' e ') : `Outras ${rest.length} áreas`, orcado: months ? rest.reduce((t, r) => t + (r.orcado ?? 0), 0) : null, realizado: rest.reduce((t, r) => t + r.realizado, 0) }];
 }

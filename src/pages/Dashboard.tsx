@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, History, Landmark, PieChart, Scale } from 'lucide-react';
-import { monthLong, monthShort, num } from '../components/format';
+import { Landmark, PieChart, Scale } from 'lucide-react';
+import { monthLong, num } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, CardLink, Empty, IconTile, Loading, PageHeader, PreliminaryBadge, StatusBadge } from '../components/ui';
 import { getAreas, getBudget, getHealthSettings, listMonths } from '../data/repo';
@@ -23,14 +23,13 @@ export default function Dashboard() {
 
   if (!data || sel === null) return <><PageHeader title="Hoje" /><Loading loading={loading} error={error} />{data && <Empty />}</>;
   const [months, settings, areas] = data;
-  const m = months[sel], prev = sel > 0 ? months[sel - 1] : null;
+  const m = months[sel];
   const h = monthHealth(m, months, settings);
   const saldo = m.balancete.totalAccountsCents, reserva = Math.round(settings.reserveMonths * h.fixedAvgCents), livre = saldo - reserva;
   const rows = monthVsBudget(m, areas, budget.data?.months ?? null);
   const over = rows.filter(r => r.orcado !== null && r.orcado > 0 && r.realizado > r.orcado);
   const negAccounts = m.balancete.accounts.filter(a => a.cents < 0);
   const mismatch = !m.check.receitasMatch || !m.check.despesasMatch;
-  const prevSurplus = prev ? monthHealth(prev, months, settings).surplusCents : null;
   const sobrou = h.surplusCents >= 0;
 
   return (
@@ -57,13 +56,13 @@ export default function Dashboard() {
               <div><dt className="text-white/85">{livre >= 0 ? 'Livre para obra' : 'Falta para a reserva'}</dt><dd className={`font-semibold ${livre < 0 ? 'w-fit rounded bg-white px-1.5 text-bad' : ''}`}><Money cents={Math.abs(livre)} /></dd></div>
             </dl>
           </div>
-          <CardLink to="/futuro" onAccent>Ver para onde vamos</CardLink>
+          <CardLink to="/futuro" onAccent>Ver o Futuro</CardLink>
         </section>
 
         <section aria-labelledby="hoje-mes" className="flex flex-col rounded-[var(--radius-card)] border border-line bg-white shadow-card">
           <div className="flex-1 p-5 sm:p-6">
-            <div className="flex items-center gap-3"><IconTile icon={Scale} /><div><h2 id="hoje-mes" className="text-[1.0625rem] font-semibold">Como fechou o mês</h2><p className="text-sm text-muted">Sem contar os fundos, que só passam pelo caixa</p></div></div>
-            <dl className="mt-5 space-y-2.5 text-[0.9375rem]">
+            <div className="flex items-center gap-3"><IconTile icon={Scale} /><div><h2 id="hoje-mes" className="text-[1.0625rem] font-semibold">Como fechou o mês</h2><p className="text-sm text-muted">Só o dinheiro do núcleo; repasses à Regional ficam de fora</p></div></div>
+            <dl className="mt-5 space-y-2.5 text-base">
               <div className="flex justify-between gap-3"><dt>Entrou</dt><dd className="font-medium"><Money cents={h.ownReceitaCents} /></dd></div>
               <div className="flex justify-between gap-3"><dt>Saiu</dt><dd className="font-medium"><Money cents={h.ownDespesaCents} /></dd></div>
               <div className="flex justify-between gap-3 border-t border-line pt-2.5 font-semibold"><dt>{sobrou ? 'Sobrou' : 'Faltou'}</dt><dd className={sobrou ? 'text-ok' : 'text-bad'}><Money cents={Math.abs(h.surplusCents)} /></dd></div>
@@ -72,7 +71,6 @@ export default function Dashboard() {
               <StatusBadge status={h.status} />
               <span className="text-muted">{statusText(h.surplusCents > 0, livre >= 0)}</span>
             </div>
-            {prevSurplus !== null && prev && <p className="mt-3 text-sm text-muted">Em {monthShort(prev.month)} {prevSurplus >= 0 ? 'sobrou' : 'faltou'} <Money cents={Math.abs(prevSurplus)} />.</p>}
           </div>
           <CardLink to={`/meses/${m.month}`}>Ver o mês em detalhe</CardLink>
         </section>
@@ -83,10 +81,6 @@ export default function Dashboard() {
         {rows.length ? <ul className="space-y-4">{rows.map(r => <AreaBar key={r.id} r={r} max={Math.max(...rows.map(x => Math.max(x.realizado, x.orcado ?? 0)))} />)}</ul> : <p className="text-sm text-muted">Nenhum gasto do dia a dia neste mês.</p>}
       </Card>
 
-      <Link to="/historico" className="group mt-5 flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-white p-5 shadow-card hover:bg-canvas sm:p-6">
-        <span className="flex items-center gap-3"><IconTile icon={History} /><span><span className="block text-[1.0625rem] font-semibold">Histórico</span><span className="block text-sm text-muted">Todos os meses, e em quais meses a entrada e o gasto sobem ou descem</span></span></span>
-        <ArrowRight aria-hidden className="size-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-      </Link>
     </>
   );
 }

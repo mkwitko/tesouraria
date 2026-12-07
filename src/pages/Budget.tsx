@@ -66,6 +66,12 @@ export default function BudgetPage() {
   const pick = (f: (a: Area) => boolean) => areas.filter(a => budgeted(a) && f(a));
   const hasYtd = Object.values(real).some(r => r.orcado > 0 || r.realizado > 0);
   const row = (a: Area) => <AreaRow key={`${year}-${a.id}`} area={a} areas={areas} value={avgMonthly(draft.months[a.id] ?? suggestion[a.id] ?? [])} avg={avgMonthly(suggestion[a.id] ?? [])} ytd={hasYtd ? real[a.id] : undefined} onChange={v => edited(() => setArea(a.id, v))} onInvalid={on => setInvalid(cur => { const n = new Set(cur); if (on) n.add(a.id); else n.delete(a.id); return n; })} label={FUND_LABEL[a.id]} />;
+  // áreas sem valor e sem histórico ficam recolhidas, para o formulário mostrar só o que importa
+  const list = (as: Area[]) => {
+    const empty = (a: Area) => avgMonthly(draft.months[a.id] ?? suggestion[a.id] ?? []) === 0 && avgMonthly(suggestion[a.id] ?? []) === 0 && !(hasYtd && real[a.id]?.realizado);
+    const hidden = as.filter(empty);
+    return <>{as.filter(a => !empty(a)).map(row)}{hidden.length > 0 && <li className="py-3"><details><summary className="cursor-pointer text-sm font-medium text-muted">Mostrar {hidden.length === 1 ? '1 área sem valor' : `${hidden.length} áreas sem valor`}</summary><ul className="mt-1 divide-y divide-line">{hidden.map(row)}</ul></details></li>}</>;
+  };
   const neg = totals.sobra < 0;
   const canSave = (dirty || !stored) && !busy && invalid.size === 0;
   const save = () => run(() => saveBudget({ year, ...draft }), `Orçamento ${year} salvo.`);
@@ -76,13 +82,13 @@ export default function BudgetPage() {
 
   return (
     <>
-      <PageHeader title="Orçamento" sub="Quanto cada área pode gastar por mês e quanto sobra para obras. Ajuste com a diretoria; nada aqui movimenta dinheiro." actions={<>
+      <PageHeader title="Orçamento" sub="Quanto cada área pode gastar por mês e quanto sobra para obras. Nada aqui movimenta dinheiro." actions={<>
         <label className="flex items-center gap-2 text-sm"><span className="text-muted">Ano</span>
           <select className={`${field} min-h-10 w-auto`} value={year} onChange={e => { if (!dirty || confirm('Descartar as mudanças não salvas?')) { setMsg(null); setInvalid(new Set()); setYear(Number(e.target.value)); } }}>
             {[THIS_YEAR, THIS_YEAR + 1].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
-        <button type="button" className={btnGhost} onClick={() => { if (!dirty || confirm('Trocar todos os valores pela sugestão do histórico?')) edited(() => setDraft(d => ({ ...d, months: suggestion }))); }}><WandSparkles aria-hidden className="size-4" />Usar sugestão</button>
+        <button type="button" className={btnGhost} disabled={JSON.stringify(draft.months) === JSON.stringify(suggestion)} onClick={() => { if (!dirty || confirm('Trocar todos os valores pela sugestão do histórico?')) edited(() => setDraft(d => ({ ...d, months: suggestion }))); }}><WandSparkles aria-hidden className="size-4" />Usar sugestão</button>
         {stored?.previous && <button type="button" className={btnGhost} disabled={busy} onClick={() => { if (!dirty || confirm('Descartar as mudanças e voltar à versão salva anterior?')) run(() => undoBudget(year), 'Versão anterior restaurada.'); }}><Undo2 aria-hidden className="size-4" />Desfazer</button>}
       </>} />
       {(msg || !stored || base.unmapped > 0) && <div className="mb-5 space-y-3">
@@ -113,14 +119,14 @@ export default function BudgetPage() {
         </aside>
         <div className="min-w-0 space-y-5 lg:order-1">
           <Card title="Áreas" note={<>Valor médio por mês de cada área. Meses que costumam ser maiores (festas, por exemplo) mantêm a proporção do histórico.{!hasYtd && <> Ainda não há mês fechado em {year} para comparar orçado e realizado.</>}</>}>
-            <Group title="Entradas" total={totals.entradas - totals.fundosEntrada} note="O que o núcleo recebe.">{pick(a => a.side === 'entrada' && a.group !== 'fundos').map(row)}</Group>
-            <Group title="Fundos e repasses" total={totals.fundosSaida} note="Dinheiro que o núcleo recebe só para repassar à Regional e a outros núcleos. Entra e sai; não é receita nem gasto próprio.">
+            <Group title="Entradas" total={totals.entradas - totals.fundosEntrada} note="O que o núcleo recebe.">{list(pick(a => a.side === 'entrada' && a.group !== 'fundos'))}</Group>
+            <Group title="Fundos e repasses" total={totals.fundosSaida} note="Recebido só para repassar à Regional e a outros núcleos. Entra e sai; não conta na sobra.">
               {pick(a => a.group === 'fundos').map(row)}
               {totals.fundosEntrada !== totals.fundosSaida && <li className="py-3 text-sm text-muted">{totals.fundosEntrada > totals.fundosSaida ? 'Recebido e ainda não repassado' : 'Repassado a mais do que recebido'}: <Money cents={Math.abs(totals.fundosEntrada - totals.fundosSaida)} /> por mês</li>}
             </Group>
-            <Group title="Contas fixas do dia a dia" total={totals.recorrente} note="Se repetem todo mês: alimentação, energia, internet, contador, limpeza, taxas.">{pick(a => a.group === 'dia-a-dia' && !!a.recorrente).map(row)}</Group>
-            <Group title="Despesas que variam" total={sub(a => a.group === 'dia-a-dia' && !a.recorrente)} note="Do dia a dia, mas não todo mês: manutenção e outras.">{pick(a => a.group === 'dia-a-dia' && !a.recorrente).map(row)}</Group>
-            <Group title="Eventos, departamentos e doações" total={totals.extras} note="Fora do dia a dia: eventos servem para arrecadar, departamentos são investimento, doação é beneficência. Não entram nos imprevistos nem na reserva mínima.">{pick(a => a.group === 'extra').map(row)}</Group>
+            <Group title="Contas fixas do dia a dia" total={totals.recorrente} note="Todo mês: alimentação, energia, limpeza, taxas.">{list(pick(a => a.group === 'dia-a-dia' && !!a.recorrente))}</Group>
+            <Group title="Despesas que variam" total={sub(a => a.group === 'dia-a-dia' && !a.recorrente)} note="Do dia a dia, mas nem todo mês.">{list(pick(a => a.group === 'dia-a-dia' && !a.recorrente))}</Group>
+            <Group title="Eventos, departamentos e doações" total={totals.extras} note="Fora do dia a dia: eventos arrecadam, departamentos investem, doação é beneficência. Sem imprevistos e fora da reserva.">{list(pick(a => a.group === 'extra'))}</Group>
           </Card>
         </div>
       </div>
@@ -139,7 +145,7 @@ const FUND_LABEL: Record<string, string> = { 'fundos-entrada': 'Recebido para re
 function Group({ title, total, note, children }: { title: string; total: number; note: string; children: ReactNode }) {
   return (
     <section className="mt-6 first:mt-0">
-      <h3 className="flex flex-wrap items-baseline justify-between gap-x-3 text-[0.9375rem] font-semibold">{title}<span className="text-sm font-medium text-muted"><Money cents={total} /> por mês</span></h3>
+      <h3 className="flex items-baseline justify-between gap-x-3 text-base font-semibold">{title}<span className="shrink-0 text-sm font-medium text-muted"><Money cents={total} />/mês</span></h3>
       <p className="text-sm text-muted">{note}</p>
       <ul className="mt-1 divide-y divide-line">{children}</ul>
     </section>
@@ -159,12 +165,12 @@ function AreaRow({ area, areas, value, avg, ytd: y, onChange, onInvalid, label }
   const over = pct !== null && pct > 100 && area.side === 'saida';
   const id = `orc-${area.id}`;
   const show = !!y && (y.orcado > 0 || y.realizado > 0); // linha sem orçado nem realizado não repete "nada"
-  const hint = [avg > 0 && <>média <Money cents={avg} /></>, vs !== null && Math.abs(vs) >= 10 && <span className="text-warn">{vs > 0 ? `${num(vs, 0)}% acima` : `${num(-vs, 0)}% abaixo`} da média</span>, linked && <>ajuda {linked.name}</>].filter(Boolean);
+  const hint = [avg > 0 && value !== avg && <>média <Money cents={avg} /></>, vs !== null && Math.abs(vs) >= 10 && <span className="text-warn">{vs > 0 ? `${num(vs, 0)}% acima` : `${num(-vs, 0)}% abaixo`} da média</span>, linked && <>ajuda {linked.name}</>].filter(Boolean);
   return (
     <li className={`grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-x-4 gap-y-2 py-3 ${y ? 'sm:grid-cols-[minmax(0,1.3fr)_10rem_minmax(0,1.4fr)]' : 'sm:grid-cols-[minmax(0,1fr)_10rem]'}`}>
       <div className="min-w-0">
         <label htmlFor={id} className={`flex flex-wrap items-center gap-2 ${value === 0 && avg === 0 && !show ? 'text-muted' : 'font-medium'}`}>{label ?? area.name}</label>
-        {hint.length > 0 && <p className="text-[0.8125rem] text-muted">{hint.map((h, k) => <span key={k}>{k > 0 && ' · '}{h}</span>)}</p>}
+        {hint.length > 0 && <p className="text-sm text-muted">{hint.map((h, k) => <span key={k}>{k > 0 && ' · '}{h}</span>)}</p>}
       </div>
       <div>
         <div className="relative">

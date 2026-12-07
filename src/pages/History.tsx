@@ -26,9 +26,7 @@ export default function History() {
     if (!data || !data[0].length) return null;
     const [months, settings, areas] = data;
     const flows = months.map(m => { const h = monthHealth(m, months, settings); return { month: m.month, Entrou: h.ownReceitaCents, Saiu: h.ownDespesaCents, Saldo: m.balancete.totalAccountsCents, preliminary: !!m.balancete.preliminary }; });
-    const entradas = swingSentence('Entradas', swings(monthlyValues(months, settings, 'receita')));
-    const saidas = swingSentence('Saídas', swings(monthlyValues(months, settings, 'despesa')));
-    return { months, settings, areas, flows, years: yearByArea(months, areas), entradas, saidas };
+    return { months, settings, areas, flows, years: yearByArea(months, areas) };
   }, [data]);
 
   const pick = useMemo(() => {
@@ -43,7 +41,7 @@ export default function History() {
   if (!view || !pick) return <><PageHeader title="Histórico" /><Loading loading={loading} error={error} />{data && <Empty />}</>;
   const { flows, areas, years } = view;
   const shown = range ? flows.slice(-range) : flows;
-  const listed = areas.filter(a => budgeted(a) || a.group === 'investimento');
+  const listed = areas.filter(a => (budgeted(a) || a.group === 'investimento') && a.group !== 'fundos');
   const ins = listed.filter(a => a.side === 'entrada'), outs = listed.filter(a => a.side === 'saida');
   const recentYears = years.slice(-4);
 
@@ -51,7 +49,7 @@ export default function History() {
     <>
       <PageHeader title="Histórico" sub="O que entrou e saiu em cada mês, e em quais meses costuma subir ou descer." />
       <div className="space-y-5">
-        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os fundos, que só passam pelo caixa. Toque num mês para ver o detalhe." actions={
+        <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os fundos. Toque num mês para abrir." actions={
           <div className="flex gap-1.5" role="group" aria-label="Período do gráfico">
             {RANGES.map(([n, l]) => <button key={l} type="button" aria-pressed={range === n} onClick={() => setRange(n)} className={pill(range === n)}>{l}</button>)}
           </div>
@@ -91,22 +89,20 @@ export default function History() {
         <Card icon={CalendarRange} title="Meses fortes e fracos" note="Cada mês do ano comparado à média dos meses: acima de zero, o mês costuma ser maior; abaixo, menor." actions={
           <label className="flex items-center gap-2 text-sm"><span className="text-muted">Ver</span>
             <select className={`${field} min-h-10 w-auto`} value={key} onChange={e => setKey(e.target.value)}>
-              <option value="receita">Todas as entradas</option>
-              <option value="despesa">Todas as saídas</option>
-              <optgroup label="Entradas">{ins.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
-              <optgroup label="Saídas">{outs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
+              <option value="receita">Entradas</option>
+              <option value="despesa">Saídas</option>
+              {[...ins, ...outs].map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
         }>
-          <div className="mb-4 space-y-1 text-[0.9375rem]" role="status">
+          <div className="mb-4 space-y-1 text-base" role="status">
             <p className="font-medium">{pick.sentence}</p>
-            {(key === 'receita' || key === 'despesa') && <p className="text-muted">{key === 'receita' ? view.saidas : view.entradas}</p>}
           </div>
           <div role="img" aria-label={pick.sentence} className="h-64 w-full">
             <ResponsiveContainer>
               <BarChart data={pick.s.map(x => ({ mes: MES[x.mm - 1], mm: x.mm, pct: x.pct ?? 0, avg: x.avg, known: x.pct !== null }))} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="20%">
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="mes" tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval={0} />
+                <XAxis dataKey="mes" tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={4} />
                 <YAxis tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${v}%`} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={52} />
                 <ReferenceLine y={0} stroke={CHART.ink} strokeOpacity={0.5} />
                 <Tooltip cursor={{ fill: CHART.cursor }} content={({ active, payload }) => {
@@ -115,25 +111,27 @@ export default function History() {
                   return <div className="rounded-xl bg-night px-3.5 py-2.5 text-xs text-white shadow-pop"><p className="font-semibold">{MES_LONGO[p.mm - 1]}</p>{p.known ? <><p>{p.pct > 0 ? '+' : p.pct < 0 ? '−' : ''}{Math.abs(p.pct)}% em relação à média</p><p className="text-white/80">Média do mês: <Money cents={p.avg ?? 0} /></p></> : <p className="text-white/80">Sem dados deste mês</p>}</div>;
                 }} />
                 <Bar dataKey="pct" name={pick.label} radius={[4, 4, 4, 4]} isAnimationActive={false}>
-                  {pick.s.map(x => <Cell key={x.mm} fill={(x.pct ?? 0) >= 0 ? CHART.accent : CHART.expense} fillOpacity={(x.pct ?? 0) >= 0 ? 0.85 : 0.5} />)}
+                  {pick.s.map(x => <Cell key={x.mm} fill={(x.pct ?? 0) >= 0 ? CHART.ink : CHART.expense} fillOpacity={(x.pct ?? 0) >= 0 ? 0.8 : 0.45} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-accent/85" />Mês acima da média</li>
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/50" />Mês abaixo da média</li>
+            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-ink/80" />Mês maior que a média</li>
+            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/45" />Mês menor que a média</li>
           </ul>
           <p className="mt-2 text-xs text-muted">Média de cada mês do ano nos anos importados; só meses fechados.</p>
         </Card>
 
         {recentYears.length > 0 && <Card icon={TableProperties} title="Por ano e área" note="Total de cada ano por área. Anos incompletos mostram quantos meses têm.">
-          <Table caption="Total por ano e área" head={['Área', ...recentYears.map(y => <span key={y.year} className="block text-right">{y.year}{y.months < 12 && <span className="block font-normal">{y.months} {y.months === 1 ? 'mês' : 'meses'}</span>}</span>)]}>
-            <tr className="bg-canvas/60"><td colSpan={recentYears.length + 1} className="font-semibold">Entradas</td></tr>
-            {ins.map(a => <YearRow key={a.id} name={a.name} vals={recentYears.map(y => y.byArea[a.id] ?? 0)} />)}
-            <tr className="bg-canvas/60"><td colSpan={recentYears.length + 1} className="font-semibold">Saídas</td></tr>
-            {outs.map(a => <YearRow key={a.id} name={a.name} vals={recentYears.map(y => y.byArea[a.id] ?? 0)} />)}
-          </Table>
+          {([['Entradas', ins], ['Saídas', outs]] as const).map(([t, list]) => (
+            <section key={t} className="mt-4 first:mt-0">
+              <h3 className="mb-2 text-base font-semibold">{t}</h3>
+              <Table caption={`${t} por ano e área`} head={['Área', ...recentYears.map(y => <span key={y.year} className="block text-right">{y.year}{y.months < 12 && <span className="block font-normal">{y.months} {y.months === 1 ? 'mês' : 'meses'}</span>}</span>)]}>
+                {list.map(a => <YearRow key={a.id} name={a.name} vals={recentYears.map(y => y.byArea[a.id] ?? 0)} />)}
+              </Table>
+            </section>
+          ))}
         </Card>}
       </div>
     </>
