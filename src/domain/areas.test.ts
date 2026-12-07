@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_AREAS, OUTRAS_ENTRADAS, OUTRAS_SAIDAS, areaOf, budgeted, parseAreas } from './areas';
+import tipos from './realValorTipos.json';
+
+const A = DEFAULT_AREAS;
+
+describe('areaOf', () => {
+  it('classifica contas do dia a dia', () => {
+    expect(areaOf('2.1.1.03.0024', 'despesa', A).id).toBe('alimentacao');
+    const ev = areaOf('2.1.1.02.0011', 'despesa', A);
+    expect(ev.id).toBe('eventos');
+    expect(ev.recorrente).toBe(false);
+  });
+  it('fundos dos dois lados', () => {
+    expect(areaOf('2.1.1.02.0003', 'despesa', A).id).toBe('fundos-saida');
+    expect(areaOf('1.1.1.02.0003', 'receita', A).id).toBe('fundos-entrada');
+  });
+  it('maior prefixo vence', () => {
+    expect(areaOf('2.1.1.03.0039', 'despesa', A).id).toBe('outras-saidas');
+    expect(areaOf('2.1.1.03.0018', 'despesa', A).id).toBe('manutencao');
+  });
+  it('sem código ou sem casamento cai em Outras do lado', () => {
+    expect(areaOf('', 'despesa', A).id).toBe(OUTRAS_SAIDAS);
+    expect(areaOf('9.9', 'receita', A).id).toBe(OUTRAS_ENTRADAS);
+  });
+  it('investimento não é orçado', () => {
+    const inv = areaOf('2.1.1.07.0001', 'despesa', A);
+    expect(inv.group).toBe('investimento');
+    expect(budgeted(inv)).toBe(false);
+  });
+  it('todo código do Real Valor cai numa área do mesmo lado; só as genéricas em Outras', () => {
+    const generic = ['2.1.1.03.0009', '2.1.1.03.0010', '2.1.1.03.0025', '2.1.1.03.0039'];
+    for (const [, tipo, code] of tipos as [string, string, string, string][]) {
+      const kind = tipo === 'entrada' ? 'receita' : 'despesa';
+      const a = areaOf(code, kind, A);
+      expect(a.side, code).toBe(tipo === 'entrada' ? 'entrada' : 'saida');
+      if (kind === 'despesa' && !generic.includes(code)) expect(a.id, code).not.toBe(OUTRAS_SAIDAS);
+    }
+  });
+});
+
+describe('parseAreas', () => {
+  it('rejeita forma inválida e aceita o padrão', () => {
+    expect(parseAreas([{ id: 'x' }])).toBeNull();
+    expect(parseAreas(JSON.parse(JSON.stringify(DEFAULT_AREAS)))).toEqual(DEFAULT_AREAS);
+  });
+});
