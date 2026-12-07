@@ -105,11 +105,15 @@ function expenseCoder(cur: MonthSummary, s: HealthSettings) {
 const memberSlugsOf = (input: SnapshotInput) => new Set([...input.months.flatMap(m => Object.keys(m.memberTotals ?? {})), ...(input.memberSlugs ?? [])]);
 export const memberSlugs = (input: SnapshotInput) => memberSlugsOf(input);
 
-/** Despesas do mês que entram no drill-down, com a conta; `advance`: o nome nunca aparece. */
+/** Doações e repasses próprios (saída): podem identificar quem recebeu; na apresentação, só o total da conta. */
+const AGGREGATE_ONLY = ['2.1.1.02.0008', '2.1.1.02.0009'];
+const nameless = (code: string, s: HealthSettings) => starts(code, s.advancePrefixes) || starts(code, AGGREGATE_ONLY);
+
+/** Despesas do mês que entram no drill-down, com a conta; `advance`: o nome nunca aparece (adiantamentos e doações). */
 export function reviewExpenses(input: SnapshotInput): { e: Expense; code: string; advance: boolean }[] {
   const code = expenseCoder(context(input).cur, input.settings);
   return input.expenses.filter(e => e.month === input.month).map(e => ({ e, code: code(e) })).filter(x => x.code)
-    .map(x => ({ ...x, advance: starts(x.code, input.settings.advancePrefixes) }));
+    .map(x => ({ ...x, advance: nameless(x.code, input.settings) }));
 }
 
 /** Fornecedores com nome visível por padrão: com cara de empresa ou já liberados, nunca adiantamento nem nome de sócio. */
@@ -270,7 +274,7 @@ export function buildSnapshot(input: SnapshotInput, choices: ReviewChoices): Pre
 
   const code = expenseCoder(cur, s), shown = new Set(choices.shown), slugs = memberSlugsOf(input);
   const mapped = input.expenses.filter(e => e.month === month).map(e => ({ e, c: code(e) })).filter(x => x.c);
-  const visible = mapped.filter(({ e, c }) => shown.has(e.number) && !starts(c, s.advancePrefixes) && e.supplier.trim());
+  const visible = mapped.filter(({ e, c }) => shown.has(e.number) && !nameless(c, s) && e.supplier.trim());
   const hiddenBy = new Map<string, Cents>();
   for (const { e, c } of mapped) if (!visible.some(v => v.e === e)) hiddenBy.set(c, (hiddenBy.get(c) ?? 0) + e.cents);
   const expenses: SnapExpense[] = [

@@ -255,3 +255,11 @@ describe('attentionPoints', () => {
     expect(attentionPoints(input({ contributors: 3, prevContributors: 10 })).some(p => p.startsWith('Contribuintes'))).toBe(false);
   });
 });
+
+describe('doações (saída) na apresentação', () => {
+  it('nunca aparecem lançamento a lançamento: só o total da conta, sem nome, data ou valor individual', () => {
+    const ms = [mk('2026-09', lines()), mk('2026-10', lines(1, [L('2.1.1.02.0008', 'Doações', 'despesa', 30000)]))];
+    const s = build({ months: ms, expenses: [ex('D7', 'Doações', 'Padaria Exemplo Ltda', 20000), ex('D8', 'Doações', 'Padaria Exemplo Ltda', 10000)] }, { shown: ['D7', 'D8'] });
+    expect(s.expenses.filter(e => e.code === '2.1.1.02.0008')).toEqual([{ code: '2.1.1.02.0008', date: '', supplier: PESSOA_FISICA, cents: 30000 }]);
+  });
+});
