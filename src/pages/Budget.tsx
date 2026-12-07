@@ -119,9 +119,9 @@ export default function BudgetPage() {
           </section>
         </aside>
         <div className="min-w-0 space-y-5 lg:order-1">
-          <Card title="Áreas" note={<>Valor médio por mês de cada área.{!hasYtd && <> Ainda não há mês fechado em {year} para comparar orçado e realizado.</>}</>}>
+          <Card title="Áreas" note="Valor médio por mês de cada área.">
             <Group title="Entradas" total={totals.entradas - totals.fundosEntrada} note="O que o núcleo recebe.">{list(pick(a => a.side === 'entrada' && a.group !== 'fundos'))}</Group>
-            <Group title="Fundos e repasses" total={totals.fundosSaida} note="Recebido só para repassar à Regional e a outros núcleos. Entra e sai; não conta na sobra.">
+            <Group title="Fundos e repasses" total={totals.fundosSaida} note="Entra e sai igual; não conta na sobra.">
               {pick(a => a.group === 'fundos').map(row)}
               {totals.fundosEntrada !== totals.fundosSaida && <li className="py-3 text-sm text-muted">{totals.fundosEntrada > totals.fundosSaida ? 'Recebido e ainda não repassado' : 'Repassado a mais do que recebido'}: <Money cents={Math.abs(totals.fundosEntrada - totals.fundosSaida)} /> por mês</li>}
             </Group>

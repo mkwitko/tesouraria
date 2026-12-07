@@ -75,7 +75,6 @@ export default function Future() {
       <div className="space-y-5">
         <section aria-label="Resumo" className="rounded-[var(--radius-card)] bg-[radial-gradient(120%_90%_at_100%_0%,var(--color-accent-glow)_0%,transparent_55%),linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] p-5 text-white shadow-card sm:p-6">
           <p className="max-w-[48ch] text-[clamp(1.25rem,2.4vw,1.625rem)] font-semibold leading-snug tracking-tight text-balance" role="status">{sentence}</p>
-          <p className="mt-3 text-sm text-white/85">Hoje: saldo <Money cents={today.balanceCents} className="font-semibold text-white" /> · reserva mínima <Money cents={today.reserveCents} className="font-semibold text-white" /> · {short ? <>faltam <Money cents={-today.livreCents} className="font-semibold text-white" /> para a reserva</> : <>livre <Money cents={today.livreCents} className="font-semibold text-white" /></>}</p>
         </section>
         {(!saved || history < 12) && <div className="space-y-3">
           {!saved && <Alert tone="warn">Orçamento ainda não aprovado: a projeção usa a média dos meses fechados. <Link className="font-medium underline" to="/orcamento">Revisar e salvar o orçamento</Link>.</Alert>}

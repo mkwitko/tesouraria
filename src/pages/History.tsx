@@ -12,7 +12,7 @@ import { monthHealth } from '../domain/health';
 import { areaMonthly, swingSentence, swings, yearByArea } from '../domain/history';
 import { monthlyValues } from '../domain/seasonality';
 
-const RANGES: [number, string][] = [[12, '12 meses'], [24, '24 meses'], [0, 'Tudo']];
+const RANGES: [number, string][] = [[12, '12 meses'], [0, 'Tudo']];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const MES_LONGO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
@@ -56,7 +56,7 @@ export default function History() {
         }>
           <div role="img" aria-label={`Barras do que entrou e saiu em ${shown.length} meses, de ${monthShort(shown[0].month)} a ${monthShort(shown.at(-1)!.month)}`} className="h-80 w-full">
             <ResponsiveContainer>
-              <ComposedChart data={shown} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="22%" onClick={e => { const i = Number(e?.activeTooltipIndex); if (Number.isInteger(i) && shown[i]) nav(`/meses/${shown[i].month}`); }} className="cursor-pointer">
+              <ComposedChart data={shown} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="12%" barGap={1} onClick={e => { const i = Number(e?.activeTooltipIndex); if (Number.isInteger(i) && shown[i]) nav(`/meses/${shown[i].month}`); }} className="cursor-pointer">
                 <CartesianGrid vertical={false} stroke={CHART.grid} />
                 <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
                 <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={84} />
