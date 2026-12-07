@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMonthSummary } from './summary';
+import { buildMonthSummary, expenseGaps } from './summary';
 import type { Balancete, Expense, Receipt } from './types';
 
 const bal = (r: number, d: number): Balancete => ({ month: '2026-10', openingCents: 0, lines: [], totalReceitasCents: r, totalDespesasCents: d, resultCents: r - d, accounts: [], totalAccountsCents: 0 });
@@ -32,4 +32,21 @@ describe('buildMonthSummary', () => {
     expect(s.despesasByMethod).toEqual({ PIX: 90 });
     expect(buildMonthSummary(bal(370, 90), receipts, expenses, {}, 'x').receitasByMethod).toBeUndefined();
   });
+});
+
+describe('expenseGaps', () => {
+  const b = { lines: [
+    { code: '2.1', name: 'Despesas', level: 1, kind: 'despesa', cents: 600 },
+    { code: '2.1.1', name: 'Energia Elétrica', level: 2, kind: 'despesa', cents: 100 },
+    { code: '2.1.2', name: 'Fundo Regional', level: 2, kind: 'despesa', cents: 500 },
+    { code: '1.1', name: 'Energia Elétrica', level: 1, kind: 'receita', cents: 999 },
+  ] } as never;
+  const e = (category: string, cents: number) => ({ category, cents }) as never;
+  it('lista só as contas que diferem, maior diferença primeiro', () => {
+    expect(expenseGaps(b, [e('energia eletrica', 100), e('Fundo Regional', 200), e('Lanche', 50)])).toEqual([
+      { name: 'Fundo Regional', balanceteCents: 500, planilhaCents: 200 },
+      { name: 'Lanche', balanceteCents: 0, planilhaCents: 50 },
+    ]);
+  });
+  it('vazio quando bate', () => expect(expenseGaps(b, [e('Energia Elétrica', 100), e('Fundo Regional', 500)])).toEqual([]));
 });

@@ -25,3 +25,23 @@ export function buildMonthSummary(b: Balancete, receipts: Receipt[], expenses: E
     importedAt: now, sourceHashes: hashes,
   };
 }
+
+export interface AccountGap { name: string; balanceteCents: Cents; planilhaCents: Cents }
+
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+
+/** Onde a planilha de despesas difere do balancete: compara cada conta-folha pelo nome com a soma das despesas daquela categoria. */
+export function expenseGaps(b: Balancete, expenses: Expense[]): AccountGap[] {
+  const lines = b.lines.filter(l => l.kind === 'despesa');
+  const leaves = lines.filter(l => !lines.some(o => o.code.startsWith(l.code + '.')));
+  const rows = new Map<string, AccountGap>();
+  for (const l of leaves) rows.set(norm(l.name), { name: l.name, balanceteCents: l.cents, planilhaCents: 0 });
+  for (const e of expenses) {
+    const k = norm(e.category);
+    const r = rows.get(k) ?? { name: e.category, balanceteCents: 0, planilhaCents: 0 };
+    r.planilhaCents += e.cents;
+    rows.set(k, r);
+  }
+  return [...rows.values()].filter(r => r.balanceteCents !== r.planilhaCents)
+    .sort((a, b) => Math.abs(b.balanceteCents - b.planilhaCents) - Math.abs(a.balanceteCents - a.planilhaCents));
+}

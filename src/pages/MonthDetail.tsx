@@ -3,8 +3,9 @@ import { ArrowDownToLine, ArrowUpFromLine, Landmark, Scale } from 'lucide-react'
 import { deltaTone, monthLong, monthShort, addMonths } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, Kpis, Loading, MethodBreakdown, PageHeader, PreliminaryBadge, Table } from '../components/ui';
-import { listMonths } from '../data/repo';
+import { listExpenses, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
+import { expenseGaps } from '../domain/summary';
 import type { BalanceteLine, MonthSummary } from '../domain/types';
 
 const byCode = (m?: MonthSummary) => new Map((m?.balancete.lines ?? []).map(l => [l.code, l.cents]));
@@ -82,7 +83,7 @@ export default function MonthDetail() {
   return (
     <>
       <PageHeader title={monthLong(m.month)} sub={<>{m.balancete.preliminary ? 'Balancete prévio (emitido antes do fim do mês)' : 'Balancete oficial importado'} {m.balancete.preliminary && <PreliminaryBadge />}</>} />
-      {(!check.receitasMatch || !check.despesasMatch) && <div className="mb-4"><Alert tone="warn">Conferência: a planilha de {!check.receitasMatch && 'receitas'}{!check.receitasMatch && !check.despesasMatch && ' e '}{!check.despesasMatch && 'despesas'} não bate com o balancete.</Alert></div>}
+      {(!check.receitasMatch || !check.despesasMatch) && <div className="mb-4"><Mismatch m={m} /></div>}
       <Kpis items={[
         { label: 'Resultado do mês', icon: Scale, cents: m.balancete.resultCents, hint: 'Receitas − despesas do balancete' },
         { label: 'Receitas', icon: ArrowDownToLine, cents: m.balancete.totalReceitasCents },
@@ -97,5 +98,31 @@ export default function MonthDetail() {
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm"><Link className="font-medium text-accent underline" to={`/receitas?month=${m.month}`}>Ver recibos do mês</Link><Link className="font-medium text-accent underline" to={`/despesas?month=${m.month}`}>Ver despesas do mês</Link></p>
       </div>
     </>
+  );
+}
+
+/** Conferência: quanto a planilha soma, quanto o balancete diz e, nas despesas, em quais contas está a diferença. */
+function Mismatch({ m }: { m: MonthSummary }) {
+  const { check: c, balancete: b } = m;
+  const { data: expenses } = useAsync(() => c.despesasMatch ? Promise.resolve([]) : listExpenses(m.month), [m.month]);
+  const gaps = expenses && !c.despesasMatch ? expenseGaps(b, expenses) : [];
+  const row = (label: string, xlsx: number, bal: number) => (
+    <li>A planilha de {label} soma <Money cents={xlsx} />; o balancete diz <Money cents={bal} />. {bal > xlsx ? 'Faltam' : 'Sobram'} <strong><Money cents={Math.abs(bal - xlsx)} /></strong> na planilha.</li>
+  );
+  return (
+    <Alert tone="warn">
+      <p className="font-semibold">Conferência: a planilha não bate com o balancete</p>
+      <ul className="mt-1 space-y-0.5">
+        {!c.receitasMatch && row('receitas', c.xlsxReceitasCents, b.totalReceitasCents)}
+        {!c.despesasMatch && row('despesas', c.xlsxDespesasCents, b.totalDespesasCents)}
+      </ul>
+      {gaps.length > 0 && <details className="mt-2">
+        <summary className="cursor-pointer font-medium">Ver as contas que não batem</summary>
+        <Table className="mt-2" caption="Contas de despesa em que a planilha difere do balancete" head={['Conta', <span key="b" className="block text-right">Balancete</span>, <span key="p" className="block text-right">Planilha</span>, <span key="d" className="block text-right">Diferença</span>]}>
+          {gaps.map(g => <tr key={g.name}><td>{g.name}</td><td className="text-right"><Money cents={g.balanceteCents} /></td><td className="text-right"><Money cents={g.planilhaCents} /></td><td className="text-right font-medium"><Money cents={g.balanceteCents - g.planilhaCents} /></td></tr>)}
+        </Table>
+      </details>}
+      <p className="mt-2">Os números da tela vêm do balancete, que é o oficial. Normalmente a diferença é uma despesa lançada no Real Valor depois que a planilha foi exportada: exporte a planilha de despesas de novo e importe.</p>
+    </Alert>
   );
 }
