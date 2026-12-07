@@ -53,7 +53,21 @@ export interface PresentationSnapshotV2 extends SnapshotBase {
   compare: { cur: SnapCompare; prev?: SnapCompare; yoy?: SnapCompare };
   attention: string[];
 }
-export type PresentationSnapshot = PresentationSnapshotV1 | PresentationSnapshotV2;
+/** Valor por área no slide; null = suprimido (menos de 5 contribuintes). */
+export interface SnapArea { name: string; cents: Cents | null }
+/**
+ * v3: um slide por pergunta (onde estamos, de onde vem e para onde vai, como foi o ano, orçamento × realizado, para onde
+ * vamos, pontos de atenção). Carrega tudo da v2 para o drill-down; os campos novos são só agregados.
+ */
+export interface PresentationSnapshotV3 extends Omit<PresentationSnapshotV2, 'version'> {
+  version: 3;
+  onde: { saldoCents: Cents; reservaCents: Cents; livreCents: Cents };
+  fluxo: { entradas: SnapArea[]; saidas: SnapArea[]; fundosEntradaCents: Cents | null; fundosSaidaCents: Cents | null };
+  sazonal: string[]; // frases de meses fortes e fracos (entradas e saídas)
+  orcamento: { name: string; orcadoCents: Cents | null; realizadoCents: Cents }[];
+  futuro: { points: { month: Month; saldoCents: Cents; reservaCents: Cents }[]; sentence: string } | null;
+}
+export type PresentationSnapshot = PresentationSnapshotV1 | PresentationSnapshotV2 | PresentationSnapshotV3;
 
 export interface DuesItem { month: Month; charge: string; origin: string; installment: string; cents: Cents; paidCents: Cents; openCents: Cents; status: string }
 export interface DuesDoc { name: string; items: DuesItem[]; updatedAt: string }

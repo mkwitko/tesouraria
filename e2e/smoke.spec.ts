@@ -19,11 +19,14 @@ test('login, importa mês, painel mostra total e apresentação chega ao último
   await page.goto('/apresentacoes');
   await page.getByRole('button', { name: 'Gerar apresentação' }).click();
   await page.waitForURL('**/apresentacao/*');
-  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Próximo slide' }).click();
-  await expect(page.getByText('10 / 10')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Temos R\$/ })).toBeVisible(); // v3: abre em "Onde estamos"
+  const next = page.getByRole('button', { name: 'Próximo slide' });
+  while (await next.isEnabled()) await next.click();
+  await expect(page.getByText(/^(\d+) \/ \1/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saídas', exact: true })).toBeVisible(); // último: detalhe das saídas
 });
 
-test('apresentação v2: observação na revisão, drill-down de uma saída com fornecedor e volta pelo teclado', async ({ page }) => {
+test('apresentação v3: observação na revisão, drill-down de uma saída com fornecedor e volta pelo teclado', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('E-mail').fill(EMAIL);
   await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
@@ -37,9 +40,9 @@ test('apresentação v2: observação na revisão, drill-down de uma saída com 
   await show.check();
   await page.getByRole('button', { name: 'Gerar apresentação' }).click();
   await page.waitForURL('**/apresentacao/*');
-  await expect(page.getByText('1 / 10')).toBeVisible();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText(/^1 \/ /)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Como foi o ano' }).or(page.getByRole('heading', { name: /^Temos R\$/ }))).toBeVisible();
+  await page.keyboard.press('End');
   await expect(page.getByRole('heading', { name: 'Saídas', exact: true })).toBeVisible();
   await expect(page.getByText('Aluguel da sede')).toBeVisible();
   await page.getByRole('button', { name: 'Detalhar Despesas Fixas' }).click();

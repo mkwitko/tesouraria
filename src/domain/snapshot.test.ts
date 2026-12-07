@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { monthHealth } from './health';
-import { AGRUPADAS, REPASSES_AGRUPADOS, attentionPoints, buildSnapshot, defaultShown, looksLikeCompany, mentionsMember, PESSOA_FISICA, type SnapshotInput } from './snapshot';
+import { DEFAULT_AREAS } from './areas';
+import { AGRUPADAS, CONTRIB_AGRUPADAS, REPASSES_AGRUPADOS, attentionPoints, buildSnapshot, buildSnapshotV3, defaultShown, looksLikeCompany, mentionsMember, PESSOA_FISICA, type SnapshotInput } from './snapshot';
 import { DEFAULT_HEALTH, type BalanceteLine, type Expense, type MonthSummary, type ProjectionPoint, type Receipt } from './types';
 
 const L = (code: string, name: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name, level: code.split('.').length, kind, cents });
@@ -163,6 +164,34 @@ describe('contribuições e repasses com menos de 5 contribuintes (C1, C2, M6)',
   const snap = (byMonth: Record<string, Receipt[]>, aliases = {}) => buildSnapshot(input({ months: ms, receiptsByMonth: byMonth, aliases, expenses: [] }), choices);
   const line = (s: ReturnType<typeof snap>, c: string) => s.receitas.find(l => l.code === c);
 
+  const v3 = (byMonth: Record<string, Receipt[]>, o: Partial<SnapshotInput> = {}) => buildSnapshotV3(input({ months: ms, receiptsByMonth: byMonth, expenses: [], areas: DEFAULT_AREAS, ...o }), choices);
+  it('v3: entradas e saídas por área, fundos dos dois lados, onde estamos', () => {
+    const s = v3({ '2026-10': recs('2026-10') });
+    expect(s.version).toBe(3);
+    expect(s.fluxo.entradas).toEqual([{ name: 'Mensalidades', cents: 80000 }, { name: 'Doações e dízimos', cents: 40000 }, { name: 'Eventos e vendas', cents: 6000 }, { name: 'Outras de associados', cents: 3000 }]);
+    expect(s.fluxo.saidas).toEqual([{ name: 'Contas da casa', cents: 1000 }]);
+    expect(s.fluxo).toMatchObject({ fundosEntradaCents: 13000, fundosSaidaCents: 12000 });
+    expect(s.onde.saldoCents).toBe(500000);
+    expect(s.onde.livreCents).toBe(s.onde.saldoCents - s.onde.reservaCents);
+  });
+  it('v3: área de contribuição com < 5 contribuintes vai para a agrupada com o menor visível (contra subtração)', () => {
+    const s = v3({ '2026-10': recs('2026-10', { doa: ['x1'] }) });
+    expect(s.fluxo.entradas).toEqual([{ name: 'Mensalidades', cents: 80000 }, { name: 'Eventos e vendas', cents: 6000 }, { name: CONTRIB_AGRUPADAS, cents: 43000 }]);
+  });
+  it('v3: mês sem recibos: contribuições e fundos suprimidos; vendas e saídas aparecem', () => {
+    const s = v3({});
+    expect(s.fluxo.entradas).toEqual([{ name: 'Eventos e vendas', cents: 6000 }, { name: CONTRIB_AGRUPADAS, cents: null }]);
+    expect(s.fluxo).toMatchObject({ fundosEntradaCents: null, fundosSaidaCents: null });
+    expect(s.fluxo.saidas).toEqual([{ name: 'Contas da casa', cents: 1000 }]);
+  });
+  it('v3: orçamento × realizado do mês, meses fortes e fracos e futuro', () => {
+    const fut = { points: [{ month: '2026-11', saldoCents: 1, reservaCents: 1 }], sentence: 'Frase.' };
+    const s = v3({ '2026-10': recs('2026-10') }, { budgetMonths: { 'contas-casa': Array(12).fill(800) }, future: fut });
+    expect(s.orcamento).toEqual([{ name: 'Contas da casa', orcadoCents: 800, realizadoCents: 1000 }]);
+    expect(s.sazonal).toHaveLength(2);
+    expect(s.futuro).toEqual(fut);
+    expect(v3({}).orcamento).toEqual([{ name: 'Contas da casa', orcadoCents: null, realizadoCents: 1000 }]);
+  });
   it('conta de contribuição com 1 contribuinte sai da tabela e entra na agrupada; vendas aparecem normalmente', () => {
     const s = snap({ '2026-10': recs('2026-10', { doa: ['x1'], out: people(4, 'o') }), '2026-09': recs('2026-09') });
     expect(line(s, '1.1.1.01.0002')).toBeUndefined();

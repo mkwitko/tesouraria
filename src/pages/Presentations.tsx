@@ -4,27 +4,35 @@ import { AlertTriangle, Archive, ArchiveRestore, ChevronRight, Eye, EyeOff, Mess
 import { addMonths, dateBR, monthLong } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Empty, EmptyState, Loading, MonthSelect, PageHeader, Tag, btnGhost, btnPrimary, field } from '../components/ui';
-import { createSnapshot, getHealthSettings, getPublicSuppliers, listAliases, listDuesMonthly, listExpenses, listForecastItems, listMembers, listMonths, listSnapshotMeta, listSnapshots, loadMonthEntries, savePublicSuppliers, setSnapshotArchived } from '../data/repo';
+import { createSnapshot, getAreas, getBudget, getHealthSettings, listDues, getPublicSuppliers, listAliases, listDuesMonthly, listExpenses, listForecastItems, listMembers, listMonths, listSnapshotMeta, listSnapshots, loadMonthEntries, savePublicSuppliers, setSnapshotArchived } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { Deck } from './Presentation';
 import { memberSlug } from '../domain/members';
 import { contributorsCount } from '../domain/memberStats';
+import { capacitySentence } from '../domain/capacity';
+import { planFuture } from '../domain/future';
 import { DEFAULT_SCENARIOS, project } from '../domain/projection';
-import { attentionPoints, buildSnapshot, defaultShown, looksLikeCompany, reviewExpenses, type SnapshotInput } from '../domain/snapshot';
+import { attentionPoints, buildSnapshot, buildSnapshotV3, defaultShown, looksLikeCompany, reviewExpenses, type SnapshotInput } from '../domain/snapshot';
 import type { MonthSummary, PresentationSnapshot } from '../domain/types';
 
 /** Lê o que o gerador precisa e monta a entrada (só no navegador do tesoureiro; o snapshot leva só o que buildSnapshot copia). */
 async function loadInput(month: string, months: MonthSummary[]): Promise<SnapshotInput> {
   // recibos só dos meses mostrados (mês, 12 meses, ano anterior), pelo mês do pacote: contam contribuintes por conta, nunca copiados
   const shownMonths = [...Array.from({ length: 12 }, (_, i) => addMonths(month, -i)), addMonths(month, -12)].filter(m => months.some(x => x.month === m));
-  const [settings, items, aliases, dues, expenses, members, publicSuppliers, receiptsByMonth] = await Promise.all([
+  const year = Number(month.slice(0, 4));
+  const [settings, items, aliases, dues, expenses, members, publicSuppliers, receiptsByMonth, areas, duesDocs, b0, b1, b2] = await Promise.all([
     getHealthSettings(), listForecastItems(), listAliases(), listDuesMonthly(), listExpenses(month), listMembers(), getPublicSuppliers(),
     Promise.all(shownMonths.map(m => loadMonthEntries(m).then(e => [m, e.receipts] as const))).then(Object.fromEntries),
+    getAreas(), listDues(), getBudget(year - 1), getBudget(year), getBudget(year + 1),
   ]);
   const upTo = months.filter(m => m.month <= month);
   const prev = months.find(m => m.month === addMonths(month, -1));
   const projection = Object.fromEntries(DEFAULT_SCENARIOS.map(p => [p.name, project(upTo, items, p, 12)])) as SnapshotInput['projection'];
+  // futuro a partir do mês da apresentação (meses fechados até ele), pela mesma conta da tela Futuro
+  const plan = planFuture({ months: upTo, settings, areas, dues: duesDocs, aliases, budgets: { [year - 1]: b0, [year]: b1, [year + 1]: b2 }, now: addMonths(month, 1), horizon: 24 });
+  const future = plan && { points: plan.cap.map(c => ({ month: c.month, saldoCents: c.balanceCents, reservaCents: c.reserveCents })), sentence: capacitySentence({ livreHoje: plan.today.livreCents, cap: plan.cap, meta: plan.budget.metaObra, sobraMensal: plan.sobra }) };
   return {
+    areas, budgetMonths: b1?.months ?? null, future,
     month, months, settings, projection, expenses, dues: dues.find(d => d.month === month), receiptsByMonth, aliases, publicSuppliers,
     contributors: contributorsCount(upTo[upTo.length - 1].memberTotals, aliases), prevContributors: prev ? contributorsCount(prev.memberTotals, aliases) : null,
     memberSlugs: [...members.map(m => m.slug), ...members.map(m => memberSlug(m.name)), ...Object.keys(aliases)],
@@ -49,7 +57,7 @@ function Review({ month, months }: { month: string; months: MonthSummary[] }) {
   const exps = reviewExpenses(input).sort((a, b) => a.code.localeCompare(b.code) || a.e.date.localeCompare(b.e.date));
   const names = new Map([...preview.receitas, ...preview.despesas].map(l => [l.code, l.name]));
 
-  const draft = () => buildSnapshot(input!, { notes, lineNotes, shown: [...shown], attention: att.split('\n') });
+  const draft = () => buildSnapshotV3(input!, { notes, lineNotes, shown: [...shown], attention: att.split('\n') });
   /** Prévia: os slides a partir do rascunho em memória, por cima da página (o que foi digitado continua aqui); nada é gravado. */
   function previewSlides() {
     setErr('');
@@ -141,7 +149,7 @@ function SnapRow({ s, latest, archived, toggle }: { s: PresentationSnapshot; lat
       </span>
       <span className="flex flex-wrap gap-2">
         {toggle && <button className={btnGhost} onClick={toggle}>{archived ? <><ArchiveRestore aria-hidden className="size-4" />Restaurar</> : <><Archive aria-hidden className="size-4" />Arquivar</>}</button>}
-        {s.version === 2 && <Link className={btnGhost} to={`/apresentacao/${s.id}/pdf`}>PDF</Link>}
+        {s.version && <Link className={btnGhost} to={`/apresentacao/${s.id}/pdf`}>PDF</Link>}
         <Link className={btnGhost} to={`/apresentacao/${s.id}`}><MonitorPlay aria-hidden className="size-4" />Apresentar</Link>
       </span>
     </li>

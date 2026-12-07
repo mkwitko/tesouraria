@@ -1,9 +1,12 @@
+import { areaOf, type Area } from './areas';
 import { duesRate } from './dues';
 import { leafLines, monthHealth } from './health';
+import { monthVsBudget, swingSentence, swings } from './history';
 import { canonicalSlug } from './memberStats';
 import { formatBRL } from './money';
+import { monthlyValues } from './seasonality';
 import type {
-  BalanceteLine, Cents, DuesMonthly, Expense, HealthSettings, Month, MonthSummary, PresentationSnapshotV2, Receipt, SnapCompare, SnapExpense, SnapLine, SnapResumo, SnapshotBase,
+  BalanceteLine, Cents, DuesMonthly, Expense, HealthSettings, Month, MonthSummary, PresentationSnapshotV2, PresentationSnapshotV3, Receipt, SnapCompare, SnapExpense, SnapLine, SnapResumo, SnapshotBase,
 } from './types';
 
 const MIN_GROUP = 5; // privacidade: contagens de pessoas só a partir de 5
@@ -17,6 +20,7 @@ export const MEMBER_REVENUE = '1.1.1.01';
 export const AGRUPADAS = `${MEMBER_REVENUE}.*`;
 export const AGRUPADAS_NOME = 'Outras receitas de associados (agrupadas)';
 export const REPASSES_AGRUPADOS = 'Outros repasses (agrupados)';
+export const CONTRIB_AGRUPADAS = 'Outras contribuições (agrupadas)';
 
 /** Dados lidos pelo gerador; nada daqui é copiado inteiro para o snapshot. */
 export interface SnapshotInput {
@@ -26,6 +30,8 @@ export interface SnapshotInput {
   receiptsByMonth?: Record<Month, Receipt[]>; aliases?: Record<string, string>;
   memberSlugs?: Iterable<string>; // além dos sócios que aparecem em memberTotals
   publicSuppliers?: string[]; // fornecedores que o tesoureiro já liberou (settings/fornecedoresPublicos)
+  /** v3: áreas, orçamento do ano do mês (área → 12 meses; null sem orçamento salvo) e futuro já calculado. */
+  areas?: Area[]; budgetMonths?: Record<string, Cents[]> | null; future?: PresentationSnapshotV3['futuro'];
 }
 /** Escolhas da revisão: observações por linha (código → texto), fornecedores com nome visível (número da despesa), pontos de atenção e próximos passos. */
 export interface ReviewChoices { notes: string; lineNotes: Record<string, string>; shown: string[]; attention: string[] }
@@ -318,5 +324,43 @@ export function buildSnapshot(input: SnapshotInput, choices: ReviewChoices): Pre
     notes: choices.notes.trim(), attention,
     // mensalidades: só taxa e total em aberto; some se houver 1–4 devedores (reidentificável)
     ...(dues && dues.expectedCents > 0 && (dues.membersWithOpen === 0 || dues.membersWithOpen >= MIN_GROUP) && { dues: { month: dues.month, rate: duesRate(dues), openCents: dues.openCents } }),
+  };
+}
+
+/**
+ * Entradas e saídas do mês por área. Áreas com contribuição de sócio (1.1.1.01) seguem a supressão de grupos < 5 (suppress)
+ * e vão para "Outras contribuições (agrupadas)"; os fundos só aparecem em total, e somem se algum repasse foi suprimido.
+ */
+function fluxoOf(cur: MonthSummary, input: SnapshotInput, areas: Area[], repasses: { receitaCents: Cents | null; despesaCents: Cents | null }[]): PresentationSnapshotV3['fluxo'] {
+  const by = new Map<string, { area: Area; cents: Cents; member: Set<string> }>();
+  for (const l of leafLines(cur.balancete.lines)) {
+    const a = areaOf(l.code, l.kind, areas), x = by.get(a.id) ?? by.set(a.id, { area: a, cents: 0, member: new Set() }).get(a.id)!;
+    x.cents += l.cents;
+    if (l.code.startsWith(MEMBER_REVENUE + '.')) x.member.add(l.code);
+  }
+  const all = [...by.values()], desc = (a: { cents: Cents | null }, b: { cents: Cents | null }) => (b.cents ?? 0) - (a.cents ?? 0);
+  const ent = all.filter(x => x.area.side === 'entrada' && x.area.group !== 'fundos' && x.cents !== 0), payers = payersOf(cur, input);
+  const members = ent.filter(x => x.member.size), areaPayers: Payers = payers && new Map(members.map(x => [x.area.id, new Set([...x.member].flatMap(c => [...(payers.get(c) ?? [])]))]));
+  const { vis, hidden, shown } = suppress(members.map(x => ({ code: x.area.id, cents: x.cents, row: true })), areaPayers);
+  const entradas = [...ent.filter(x => !x.member.size || vis.has(x.area.id)).map(x => ({ name: x.area.name, cents: x.cents as Cents | null })).sort(desc),
+    ...(hidden.length ? [{ name: CONTRIB_AGRUPADAS, cents: shown ? hidden.reduce((t, h) => t + h.cents, 0) : null }] : [])];
+  const saidas = all.filter(x => x.area.side === 'saida' && x.area.group !== 'fundos' && x.cents !== 0).map(x => ({ name: x.area.name, cents: x.cents as Cents | null })).sort(desc);
+  const fundos = (side: 'entrada' | 'saida') => all.filter(x => x.area.side === side && x.area.group === 'fundos').reduce((t, x) => t + x.cents, 0);
+  const ok = repasses.every(r => r.receitaCents !== null && r.despesaCents !== null);
+  return { entradas, saidas, fundosEntradaCents: ok ? fundos('entrada') : null, fundosSaidaCents: ok ? fundos('saida') : null };
+}
+
+/** Snapshot v3: tudo da v2 (drill-down) e um slide por pergunta, só com agregados. */
+export function buildSnapshotV3(input: SnapshotInput, choices: ReviewChoices): PresentationSnapshotV3 {
+  const v2 = buildSnapshot(input, choices), { cur, hist, h } = context(input), s = input.settings, areas = input.areas ?? [];
+  const reserva = Math.round(s.reserveMonths * h.fixedAvgCents), saldo = cur.balancete.totalAccountsCents;
+  const now = addMonths(input.month, 1); // meses fechados até o mês da apresentação
+  return {
+    ...v2, version: 3,
+    onde: { saldoCents: saldo, reservaCents: reserva, livreCents: saldo - reserva },
+    fluxo: fluxoOf(cur, input, areas, v2.repasses),
+    sazonal: [swingSentence('Entradas', swings(monthlyValues(hist, s, 'receita', now))), swingSentence('Saídas', swings(monthlyValues(hist, s, 'despesa', now)))],
+    orcamento: monthVsBudget(cur, areas, input.budgetMonths ?? null).map(r => ({ name: r.name, orcadoCents: r.orcado, realizadoCents: r.realizado })),
+    futuro: input.future ?? null,
   };
 }

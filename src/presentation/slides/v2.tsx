@@ -2,7 +2,9 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, XCircle } from 'l
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { deltaTone, monthLong, monthShort, num as fmtNum } from '../../components/format';
 import { AGRUPADAS } from '../../domain/snapshot';
-import type { Cents, PresentationSnapshotV2 as S } from '../../domain/types';
+import type { Cents, PresentationSnapshotV2, PresentationSnapshotV3 } from '../../domain/types';
+
+type S = PresentationSnapshotV2 | PresentationSnapshotV3;
 import { brl, C, Slide, tooltipStyle, useReducedMotion, xAxis, yAxis } from './shared';
 
 type Kind = 'receita' | 'despesa';

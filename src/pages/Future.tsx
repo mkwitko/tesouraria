@@ -7,13 +7,11 @@ import { Money } from '../components/Money';
 import { Alert, BRLTooltip, CHART, Card, EmptyState, Loading, PageHeader, btnGhost, field, pill } from '../components/ui';
 import { getAreas, getBudget, getHealthSettings, listAliases, listDues, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
-import { budgeted } from '../domain/areas';
-import { DEFAULT_IMPREVISTOS_PCT, avgMonthly, budgetTotals, duesSuggestion, suggestBudget, type BudgetData } from '../domain/budget';
-import { capacitySentence, capacitySeries, monthReaching, type CapPoint } from '../domain/capacity';
-import { monthHealth } from '../domain/health';
+import { avgMonthly } from '../domain/budget';
+import { capacitySentence, monthReaching, type CapPoint } from '../domain/capacity';
+import { planFuture } from '../domain/future';
 import { currentMonth } from '../domain/memberAnalytics';
 import { formatBRL, parseBRL } from '../domain/money';
-import { baseline, budgetFor, simulate, type BudgetInput } from '../domain/simulator';
 
 const NOW = currentMonth();
 const THIS_YEAR = Number(NOW.slice(0, 4));
@@ -29,25 +27,8 @@ export default function Future() {
   const view = useMemo(() => {
     if (!data) return null;
     const [months, settings, areas, dues, aliases, prev, cur, next] = data;
-    const b = baseline(months, settings, NOW);
-    if (!b) return { empty: true as const };
-    const dues_ = duesSuggestion(months, dues, aliases);
-    const withSuggestion = (y: number, saved: BudgetData | null): BudgetData => {
-      const s = suggestBudget(months, settings, areas, y, NOW, dues_);
-      return saved ? { ...saved, months: { ...s, ...saved.months } } : { months: s, imprevistosPct: DEFAULT_IMPREVISTOS_PCT };
-    };
-    const byYear: Record<number, BudgetData> = {};
-    if (prev) byYear[THIS_YEAR - 1] = withSuggestion(THIS_YEAR - 1, prev);
-    if (cur) byYear[THIS_YEAR] = withSuggestion(THIS_YEAR, cur);
-    if (next) byYear[THIS_YEAR + 1] = withSuggestion(THIS_YEAR + 1, next);
-    const input: BudgetInput = { areas, byYear, fallback: withSuggestion(THIS_YEAR, null) };
-    const budget = budgetFor(byYear, input.fallback, THIS_YEAR);
-    const h = monthHealth(b.start, b.closed, settings);
-    const reserveHoje = Math.round(settings.reserveMonths * h.fixedAvgCents);
-    const today: CapPoint = { month: b.start.month, balanceCents: b.startCents, reserveCents: reserveHoje, livreCents: b.startCents - reserveHoje };
-    const run = (scale?: Record<string, number>) => capacitySeries(simulate(b, settings, { adjustments: [], items: [], budget: { ...input, scale } }, HORIZON), settings.reserveMonths);
-    const cuttable = areas.filter(a => budgeted(a) && a.side === 'saida' && (a.group === 'dia-a-dia' || a.group === 'extra') && avgMonthly(budget.months[a.id] ?? []) > 0);
-    return { empty: false as const, settings, budget, today, cap: run(), run, cuttable, saved: !!(cur || next), sobra: budgetTotals(budget, areas).sobra, history: b.used.length };
+    const f = planFuture({ months, settings, areas, dues, aliases, budgets: { [THIS_YEAR - 1]: prev, [THIS_YEAR]: cur, [THIS_YEAR + 1]: next }, now: NOW, horizon: HORIZON });
+    return f ? { empty: false as const, settings, ...f } : { empty: true as const };
   }, [data]);
 
   const whatIf = useMemo(() => {

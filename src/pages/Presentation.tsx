@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, FileDown, Maximize2 } from 'lucide-react';
 import { getSnapshot } from '../data/repo';
 import { useAsync } from '../data/useAsync';
-import type { PresentationSnapshot, PresentationSnapshotV1, PresentationSnapshotV2 } from '../domain/types';
+import type { PresentationSnapshot, PresentationSnapshotV1, PresentationSnapshotV2, PresentationSnapshotV3 } from '../domain/types';
 import Categorias from '../presentation/slides/Categorias';
 import Evolucao from '../presentation/slides/Evolucao';
 import PorCaixa from '../presentation/slides/PorCaixa';
@@ -13,6 +13,7 @@ import ReceitasDespesas from '../presentation/slides/ReceitasDespesas';
 import Resumo from '../presentation/slides/Resumo';
 import Saude from '../presentation/slides/Saude';
 import { Atencao, Comparacoes, Drill, Repasses, ResumoV2, Tabela, type Open } from '../presentation/slides/v2';
+import { Ano, Fluxo, Futuro, Onde, Orcamento } from '../presentation/slides/v3';
 
 type SlideDef = [name: string, C: ComponentType<{ open: Open }>];
 /** v1 (snapshots antigos, sem `version`): os oito slides de antes, intactos. */
@@ -27,7 +28,15 @@ const v2 = (s: PresentationSnapshotV2): SlideDef[] => [
   ['Repasses', () => <Repasses s={s} />], ['Comparações', () => <Comparacoes s={s} />], ['Evolução', () => <Evolucao s={s} />], ['Saúde financeira', () => <Saude s={s} />],
   ['Projeção', () => <Projecao s={s} />], ['Pontos de atenção', () => <Atencao s={s} />], ['Próximos passos', () => <Proximos s={s} />],
 ];
-const slidesOf = (s: PresentationSnapshot) => (s.version === 2 ? v2(s) : v1(s));
+/** v3: um slide por pergunta; as tabelas com drill-down ficam no fim, para quem quiser o detalhe. */
+const v3 = (s: PresentationSnapshotV3): SlideDef[] => [
+  ['Onde estamos', () => <Onde s={s} />], ['De onde vem e para onde vai', () => <Fluxo s={s} />], ['Como foi o ano', () => <Ano s={s} />],
+  ['Orçamento × realizado', () => <Orcamento s={s} />], ['Para onde vamos', () => <Futuro s={s} />],
+  ...(s.attention.length ? [['Pontos de atenção', () => <Atencao s={s} />] as SlideDef] : []),
+  ...(s.notes.trim() ? [['Próximos passos', () => <Proximos s={s} />] as SlideDef] : []),
+  ['Detalhe das entradas', ({ open }) => <Tabela s={s} kind="receita" open={open} />], ['Detalhe das saídas', ({ open }) => <Tabela s={s} kind="despesa" open={open} />],
+];
+const slidesOf = (s: PresentationSnapshot) => (s.version === 3 ? v3(s) : s.version === 2 ? v2(s) : v1(s));
 const nav = 'grid size-12 place-items-center rounded-full border-2 border-line-strong bg-white text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-35 sm:size-14';
 type Step = { kind: 'receita' | 'despesa'; code: string };
 
@@ -98,13 +107,13 @@ export function Deck({ s, id, onExit, preview = false }: { s: PresentationSnapsh
         <div className="h-full bg-accent transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${((i + 1) / count) * 100}%` }} />
       </div>
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite" aria-label={top ? `Detalhe de ${name}` : name}>
-        {top && s.version === 2 ? <Drill key={top.code} s={s} kind={top.kind} code={top.code} open={open} back={back} /> : <Cur key={i} open={open} />}
+        {top && s.version ? <Drill key={top.code} s={s} kind={top.kind} code={top.code} open={open} back={back} /> : <Cur key={i} open={open} />}
       </main>
       <footer className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-10">
         <span className="flex items-center gap-5">
           <button type="button" onClick={onExit} className="rounded text-base font-medium text-ink underline">{preview ? 'Fechar prévia' : 'Sair'}</button>
           {preview && <span className="rounded-full bg-warn-soft px-3 py-1 text-sm font-semibold text-warn">Prévia: não gravada</span>}
-          {s.version === 2 && id && <Link to={`/apresentacao/${id}/pdf`} className="hidden items-center gap-2 rounded text-base font-medium text-ink underline sm:inline-flex"><FileDown aria-hidden className="size-4" />PDF</Link>}
+          {s.version && id && <Link to={`/apresentacao/${id}/pdf`} className="hidden items-center gap-2 rounded text-base font-medium text-ink underline sm:inline-flex"><FileDown aria-hidden className="size-4" />PDF</Link>}
         </span>
         <div className="flex items-center gap-3 sm:gap-5">
           <button className={nav} onClick={() => step(-1)} disabled={i === 0 || !!top} aria-label="Slide anterior"><ChevronLeft aria-hidden className="size-7" /></button>

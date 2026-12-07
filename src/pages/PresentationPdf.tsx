@@ -6,7 +6,9 @@ import { btnGhost, btnPrimary } from '../components/ui';
 import { getSnapshot } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { formatBRL } from '../domain/money';
-import type { Cents, PresentationSnapshotV2 as S } from '../domain/types';
+import type { Cents, PresentationSnapshotV2, PresentationSnapshotV3 } from '../domain/types';
+
+type S = PresentationSnapshotV2 | PresentationSnapshotV3;
 import { colLabel, tableTotal } from '../presentation/slides/v2';
 
 const brl = (c: Cents) => formatBRL(c).replace('-', '−').replace('R$ ', 'R$\u00a0');
@@ -14,13 +16,12 @@ const STATUS = { saudavel: 'Saudável', atencao: 'Atenção', critico: 'Crítico
 const td = 'border-b border-line py-1.5 align-top';
 const n = `${td} whitespace-nowrap pl-3 text-right tabular-nums`;
 
-const PAGES = 4;
 /** Folha A4 (print CSS em index.css: .pdf-page quebra a página); seções curtas dividem a folha. Rodapé na tela; na impressão, o @page. */
 function Page({ s, n: k, children }: { s: S; n: number; children: ReactNode }) {
   return (
     <div className="pdf-page mx-auto my-6 flex min-h-[297mm] w-[210mm] max-w-full flex-col bg-white px-[16mm] py-[14mm] text-[10.5pt] leading-snug text-ink shadow-card print:min-h-0">
       <div className="flex-1 space-y-8">{children}</div>
-      <p className="mt-8 border-t border-line pt-2 text-[8.5pt] text-ink-soft print:hidden">{footer(s)} · página {k} de {PAGES}</p>
+      <p className="mt-8 border-t border-line pt-2 text-[8.5pt] text-ink-soft print:hidden">{footer(s)} · página {k + (s.version === 3 ? 1 : 0)} de {s.version === 3 ? 5 : 4}</p>
     </div>
   );
 }
@@ -60,7 +61,7 @@ function Lines({ s, kind }: { s: S; kind: 'receita' | 'despesa' }) {
 export default function PresentationPdf() {
   const { id = '' } = useParams();
   const { data: s, error, loading } = useAsync(() => getSnapshot(id), [id]);
-  if (!s || s.version !== 2) {
+  if (!s || !s.version) {
     return <div className="grid min-h-screen place-items-center p-6 text-center text-lg">
       {loading ? <p role="status">Carregando…</p> : <p role="alert">{error ? `Erro: ${error}` : s ? 'PDF disponível só para apresentações geradas a partir de dezembro de 2026.' : 'Apresentação não encontrada.'} <Link to="/apresentacoes" className="underline">Voltar</Link></p>}
     </div>;
@@ -79,6 +80,7 @@ export default function PresentationPdf() {
       </div>
       <main aria-label="Demonstrativo para a ata">
         <style>{`@page { @bottom-center { content: "${footer(s).replace(/"/g, '')} · página " counter(page) " de " counter(pages); font: 8.5pt Inter, sans-serif; color: #374151; } }`}</style>
+        {s.version === 3 && <Resumo3 s={s} />}
         <Page s={s} n={1}>
           <Section title="Demonstrativo financeiro">
             <table className="w-full">
@@ -148,5 +150,40 @@ export default function PresentationPdf() {
         </Page>
       </main>
     </div>
+  );
+}
+
+/** v3: a primeira folha responde às perguntas dos slides (onde estamos, de onde vem e para onde vai, ano, orçamento, futuro). */
+function Resumo3({ s }: { s: PresentationSnapshotV3 }) {
+  const area = (title: string, rows: { name: string; cents: Cents | null }[], fundos: Cents | null) => (
+    <table className="w-full">
+      <thead><tr className="text-[9pt] text-ink-soft"><th className="pb-1 text-left font-semibold">{title}</th><th className="pb-1 text-right font-semibold">{monthShort(s.month)}</th></tr></thead>
+      <tbody>
+        {rows.map(r => <tr key={r.name}><td className={td}>{r.name}</td><td className={n}>{val(r.cents)}</td></tr>)}
+        {fundos !== 0 && <tr className="text-ink-soft"><td className={td}>Fundos e repasses (entram e saem)</td><td className={n}>{val(fundos)}</td></tr>}
+      </tbody>
+    </table>
+  );
+  return (
+    <Page s={s} n={0}>
+      <Section title="Onde estamos">
+        <p>Temos <strong className="tabular-nums">{brl(s.onde.saldoCents)}</strong>; a reserva mínima é <strong className="tabular-nums">{brl(s.onde.reservaCents)}</strong> ({num(s.health.goalMonths)} meses do gasto do dia a dia). {s.onde.livreCents >= 0 ? <>Livre para obra: <strong className="tabular-nums">{brl(s.onde.livreCents)}</strong>.</> : <>Faltam <strong className="tabular-nums">{brl(-s.onde.livreCents)}</strong> para a reserva.</>}</p>
+      </Section>
+      <Section title="De onde vem e para onde vai">
+        <div className="grid grid-cols-2 gap-6">{area('De onde veio', s.fluxo.entradas, s.fluxo.fundosEntradaCents)}{area('Para onde foi', s.fluxo.saidas, s.fluxo.fundosSaidaCents)}</div>
+      </Section>
+      <Section title="Como foi o ano">
+        <ul className="list-disc space-y-1 pl-5">{s.sazonal.map(t => <li key={t}>{t}</li>)}</ul>
+      </Section>
+      <Section title="Orçamento × realizado">
+        {s.orcamento.length === 0 ? <p className="text-ink-soft">Nenhum gasto do dia a dia no mês.</p> : (
+          <table className="w-full">
+            <thead><tr className="text-[9pt] text-ink-soft"><th className="pb-1 text-left font-semibold">Área</th><th className="pb-1 text-right font-semibold">Orçado</th><th className="pb-1 text-right font-semibold">Realizado</th><th className="pb-1 text-right font-semibold">Situação</th></tr></thead>
+            <tbody>{s.orcamento.map(r => { const bad = r.orcadoCents !== null && r.orcadoCents > 0 && r.realizadoCents > r.orcadoCents; return <tr key={r.name}><td className={td}>{r.name}</td><td className={n}>{r.orcadoCents === null ? '—' : brl(r.orcadoCents)}</td><td className={n}>{brl(r.realizadoCents)}</td><td className={`${n} ${bad ? 'font-semibold text-bad' : ''}`}>{r.orcadoCents === null || r.orcadoCents === 0 ? '—' : bad ? 'acima' : 'dentro'}</td></tr>; })}</tbody>
+          </table>
+        )}
+      </Section>
+      <Section title="Para onde vamos"><p>{s.futuro?.sentence ?? 'Ainda não há meses fechados suficientes para projetar.'}</p></Section>
+    </Page>
   );
 }
