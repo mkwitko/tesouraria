@@ -68,6 +68,7 @@ dialog.drawer[open] { animation: drawer-in 0.28s cubic-bezier(0.16, 1, 0.3, 1); 
   .rtable td::before { content: attr(data-label); flex-shrink: 0; text-align: left; font-size: 0.75rem; color: var(--color-muted); }
   .rtable td:not([data-label])::before, .rtable td[data-label=""]::before { content: none; }
   .rtable td:first-child { font-weight: 600; }
+  .rtable td:first-child::before { content: none; } /* a primeira coluna é o nome da linha: o rótulo só repete */
   .rtable td.m-hide { display: none; }
   .rtable td.m-stack { display: block; text-align: left; }
   .rtable td.m-stack::before { display: block; margin-bottom: 0.25rem; }
