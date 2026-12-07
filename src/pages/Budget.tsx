@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Undo2, WandSparkles } from 'lucide-react';
 import { num } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, Card, Loading, PageHeader, Tag, btnGhost, btnPrimary, field } from '../components/ui';
+import { Alert, Card, Loading, PageHeader, btnGhost, btnPrimary, field } from '../components/ui';
 import { getAreas, getBudget, getHealthSettings, listAliases, listDues, listMonths, saveBudget, undoBudget } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { budgeted, type Area } from '../domain/areas';
@@ -22,6 +22,7 @@ export default function BudgetPage() {
   const [edit, setEdit] = useState<{ year: number; data: BudgetData } | null>(null);
   const [savedNow, setSavedNow] = useState<{ year: number; b: Budget | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invalid, setInvalid] = useState<Set<string>>(new Set()); // campos com valor ilegível: bloqueiam salvar
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const base = useMemo(() => {
@@ -65,22 +66,31 @@ export default function BudgetPage() {
   const edited = (f: () => void) => { setMsg(null); f(); };
   const pick = (f: (a: Area) => boolean) => areas.filter(a => budgeted(a) && f(a));
   const hasYtd = Object.values(real).some(r => r.orcado > 0 || r.realizado > 0);
-  const row = (a: Area) => <AreaRow key={a.id} area={a} areas={areas} value={avgMonthly(draft.months[a.id] ?? suggestion[a.id] ?? [])} avg={avgMonthly(suggestion[a.id] ?? [])} ytd={hasYtd ? real[a.id] : undefined} onChange={v => edited(() => setArea(a.id, v))} />;
+  const row = (a: Area) => <AreaRow key={`${year}-${a.id}`} area={a} areas={areas} value={avgMonthly(draft.months[a.id] ?? suggestion[a.id] ?? [])} avg={avgMonthly(suggestion[a.id] ?? [])} ytd={hasYtd ? real[a.id] : undefined} onChange={v => edited(() => setArea(a.id, v))} onInvalid={on => setInvalid(cur => { const n = new Set(cur); if (on) n.add(a.id); else n.delete(a.id); return n; })} label={FUND_LABEL[a.id]} />;
   const neg = totals.sobra < 0;
+  const canSave = (dirty || !stored) && !busy && invalid.size === 0;
+  const save = () => run(() => saveBudget({ year, ...draft }), `Orçamento ${year} salvo.`);
+  const status = invalid.size ? `Corrija ${invalid.size === 1 ? '1 valor' : `${invalid.size} valores`} para salvar` : dirty ? 'Há mudanças não salvas' : stored ? `Salvo em ${new Date(stored.updatedAt).toLocaleDateString('pt-BR')}` : 'Ainda não salvo';
+  const sub = (f: (a: Area) => boolean) => pick(f).reduce((t, a) => t + avgMonthly(draft.months[a.id] ?? []), 0);
   const steps: [string, number][] = [['Fundos repassados', totals.fundosSaida], ['Contas fixas do dia a dia', totals.recorrente], ['Despesas que variam', totals.naoRecorrente], ['Reserva para imprevistos', totals.imprevistos]];
 
   return (
     <>
       <PageHeader title="Orçamento" sub="Quanto cada área pode gastar por mês e quanto sobra para obras. Ajuste com a diretoria; nada aqui movimenta dinheiro." actions={<>
         <label className="flex items-center gap-2 text-sm"><span className="text-muted">Ano</span>
-          <select className={`${field} min-h-10 w-auto`} value={year} onChange={e => { if (!dirty || confirm('Descartar as mudanças não salvas?')) { setMsg(null); setYear(Number(e.target.value)); } }}>
+          <select className={`${field} min-h-10 w-auto`} value={year} onChange={e => { if (!dirty || confirm('Descartar as mudanças não salvas?')) { setMsg(null); setInvalid(new Set()); setYear(Number(e.target.value)); } }}>
             {[THIS_YEAR, THIS_YEAR + 1].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
         <button type="button" className={btnGhost} onClick={() => { if (!dirty || confirm('Trocar todos os valores pela sugestão do histórico?')) edited(() => setDraft(d => ({ ...d, months: suggestion }))); }}><WandSparkles aria-hidden className="size-4" />Usar sugestão</button>
         {stored?.previous && <button type="button" className={btnGhost} disabled={busy} onClick={() => { if (!dirty || confirm('Descartar as mudanças e voltar à versão salva anterior?')) run(() => undoBudget(year), 'Versão anterior restaurada.'); }}><Undo2 aria-hidden className="size-4" />Desfazer</button>}
       </>} />
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      {(msg || !stored || base.unmapped > 0) && <div className="mb-5 space-y-3">
+        {msg && <Alert tone={msg.ok ? 'info' : 'bad'}>{msg.text}</Alert>}
+        {!stored && <Alert tone="warn">Ainda não aprovado: os valores abaixo são a média dos últimos 12 meses fechados. Ajuste e salve.</Alert>}
+        {base.unmapped > 0 && <Alert tone="warn">{base.unmapped} {base.unmapped === 1 ? 'lançamento antigo sem conta atual entra' : 'lançamentos antigos sem conta atual entram'} em Outras. <Link className="font-medium underline" to="/configuracoes#contas-legado">Escolher a conta em Configurações</Link> e reimportar o mês.</Alert>}
+      </div>}
+      <div className="grid items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-0">
         <aside aria-label="Resumo do orçamento" className="lg:sticky lg:top-24 lg:order-2">
           <section className={`overflow-hidden rounded-[var(--radius-card)] shadow-card ${neg ? 'border border-bad/25 bg-bad-soft text-ink' : 'bg-[radial-gradient(120%_90%_at_100%_0%,var(--color-accent-glow)_0%,transparent_55%),linear-gradient(160deg,var(--color-accent)_0%,var(--color-accent-strong)_100%)] text-white'}`}>
             <div className="p-5 sm:p-6">
@@ -95,25 +105,26 @@ export default function BudgetPage() {
                 <label htmlFor="imprev">Reserva para imprevistos<span className={`block text-xs ${neg ? 'text-muted' : 'text-white/85'}`}>% sobre as despesas do dia a dia</span></label>
                 <span className="flex items-center gap-1"><input id="imprev" type="number" min={0} max={50} className="w-16 rounded-xl border border-line-strong bg-white px-2 py-1.5 text-right text-sm text-ink tabular-nums" value={draft.imprevistosPct} onChange={e => edited(() => setDraft(d => ({ ...d, imprevistosPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })))} />%</span>
               </div>
-              <button type="button" className={`mt-5 w-full ${neg ? btnPrimary : 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-accent shadow-card transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60'}`} disabled={(!dirty && !!stored) || busy} onClick={() => run(() => saveBudget({ year, ...draft }), `Orçamento ${year} salvo.`)}>{busy ? 'Salvando…' : `Salvar orçamento ${year}`}</button>
-              <p className={`mt-2 text-center text-xs ${neg ? 'text-muted' : 'text-white/85'}`}>{dirty ? 'Há mudanças não salvas' : stored ? `Salvo em ${new Date(stored.updatedAt).toLocaleDateString('pt-BR')}` : 'Ainda não salvo'}</p>
+              <button type="button" className={`mt-5 w-full ${neg ? btnPrimary : 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-accent shadow-card transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60'}`} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : `Salvar orçamento ${year}`}</button>
+              <p className={`mt-2 text-center text-sm ${neg ? 'text-ink' : 'text-white'}`}>{status}</p>
             </div>
           </section>
         </aside>
         <div className="min-w-0 space-y-5 lg:order-1">
-          {msg && <Alert tone={msg.ok ? 'info' : 'bad'}>{msg.text}</Alert>}
-          {!stored && <Alert tone="warn">Ainda não aprovado: os valores abaixo são a média dos últimos 12 meses fechados. Ajuste e salve.</Alert>}
-          {base.unmapped > 0 && <Alert tone="warn">{base.unmapped} {base.unmapped === 1 ? 'lançamento antigo sem conta atual entra' : 'lançamentos antigos sem conta atual entram'} em Outras. <Link className="font-medium underline" to="/configuracoes#contas-legado">Escolher a conta em Configurações</Link> e reimportar o mês.</Alert>}
           <Card title="Áreas" note={<>Valor médio por mês de cada área. Meses que costumam ser maiores (festas, por exemplo) mantêm a proporção do histórico.{!hasYtd && <> Ainda não há mês fechado em {year} para comparar orçado e realizado.</>}</>}>
-            <Group title="Entradas" note="O que o núcleo recebe.">{pick(a => a.side === 'entrada' && a.group !== 'fundos').map(row)}</Group>
-            <Group title="Fundos e repasses" note="Dinheiro que o núcleo recebe só para repassar à Regional e a outros núcleos. Entra e sai; não é receita nem gasto próprio.">
+            <Group title="Entradas" total={totals.entradas - totals.fundosEntrada} note="O que o núcleo recebe.">{pick(a => a.side === 'entrada' && a.group !== 'fundos').map(row)}</Group>
+            <Group title="Fundos e repasses" total={totals.fundosSaida} note="Dinheiro que o núcleo recebe só para repassar à Regional e a outros núcleos. Entra e sai; não é receita nem gasto próprio.">
               {pick(a => a.group === 'fundos').map(row)}
-              <li className="py-3 text-sm text-muted">Diferença por mês: <Money cents={totals.fundosEntrada - totals.fundosSaida} /></li>
+              {totals.fundosEntrada !== totals.fundosSaida && <li className="py-3 text-sm text-muted">{totals.fundosEntrada > totals.fundosSaida ? 'Recebido e ainda não repassado' : 'Repassado a mais do que recebido'}: <Money cents={Math.abs(totals.fundosEntrada - totals.fundosSaida)} /> por mês</li>}
             </Group>
-            <Group title="Contas fixas do dia a dia" note="Se repetem todo mês: alimentação, energia, internet, contador, limpeza, taxas.">{pick(a => a.group === 'dia-a-dia' && !!a.recorrente).map(row)}</Group>
-            <Group title="Despesas que variam" note="Não recorrentes: eventos, departamentos, doações, manutenção e outras.">{pick(a => a.group === 'dia-a-dia' && !a.recorrente).map(row)}</Group>
+            <Group title="Contas fixas do dia a dia" total={totals.recorrente} note="Se repetem todo mês: alimentação, energia, internet, contador, limpeza, taxas.">{pick(a => a.group === 'dia-a-dia' && !!a.recorrente).map(row)}</Group>
+            <Group title="Despesas que variam" total={sub(a => a.group === 'dia-a-dia' && !a.recorrente)} note="Não recorrentes: eventos, departamentos, doações, manutenção e outras.">{pick(a => a.group === 'dia-a-dia' && !a.recorrente).map(row)}</Group>
           </Card>
         </div>
+      </div>
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-line bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+        <p className="min-w-0 text-sm"><span className="block text-muted">{neg ? 'Falta por mês' : 'Sobra para obras'}</span><span className={`text-lg font-semibold ${neg ? 'text-bad' : 'text-ok'}`}><Money cents={totals.sobra} /></span>{invalid.size > 0 && <span className="block text-xs text-bad">{status}</span>}</p>
+        <button type="button" className={btnPrimary} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : 'Salvar'}</button>
       </div>
     </>
   );
@@ -121,17 +132,19 @@ export default function BudgetPage() {
 
 const dataOf = (b: Budget): BudgetData => ({ months: b.months, imprevistosPct: b.imprevistosPct, ...(b.metaObra && { metaObra: b.metaObra }) });
 
-function Group({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+const FUND_LABEL: Record<string, string> = { 'fundos-entrada': 'Recebido para repasse', 'fundos-saida': 'Repassado' };
+
+function Group({ title, total, note, children }: { title: string; total: number; note: string; children: ReactNode }) {
   return (
     <section className="mt-6 first:mt-0">
-      <h3 className="text-[0.9375rem] font-semibold">{title}</h3>
+      <h3 className="flex flex-wrap items-baseline justify-between gap-x-3 text-[0.9375rem] font-semibold">{title}<span className="text-sm font-medium text-muted"><Money cents={total} /> por mês</span></h3>
       <p className="text-sm text-muted">{note}</p>
       <ul className="mt-1 divide-y divide-line">{children}</ul>
     </section>
   );
 }
 
-function AreaRow({ area, areas, value, avg, ytd: y, onChange }: { area: Area; areas: Area[]; value: number; avg: number; ytd?: { orcado: number; realizado: number }; onChange: (v: number) => void }) {
+function AreaRow({ area, areas, value, avg, ytd: y, onChange, onInvalid, label }: { area: Area; areas: Area[]; value: number; avg: number; ytd?: { orcado: number; realizado: number }; onChange: (v: number) => void; onInvalid: (on: boolean) => void; label?: string }) {
   const [text, setText] = useState<string | null>(null); // null: mostra o valor atual formatado
   const [bad, setBad] = useState(false);
   const linked = area.linkedTo && areas.find(a => a.id === area.linkedTo);
@@ -139,7 +152,7 @@ function AreaRow({ area, areas, value, avg, ytd: y, onChange }: { area: Area; ar
   const vs = avg > 0 ? Math.round(((value - avg) / avg) * 100) : null;
   const commit = () => {
     if (text === null) return;
-    try { const v = parseBRL(text.replace(/^R\$\s*/, '')); if (v !== value) onChange(v); setText(null); setBad(false); } catch { setBad(true); }
+    try { const v = parseBRL(text.replace(/^R\$\s*/, '')); if (v !== value) onChange(v); setText(null); setBad(false); onInvalid(false); } catch { setBad(true); onInvalid(true); }
   };
   const over = pct !== null && pct > 100 && area.side === 'saida';
   const id = `orc-${area.id}`;
@@ -148,7 +161,7 @@ function AreaRow({ area, areas, value, avg, ytd: y, onChange }: { area: Area; ar
   return (
     <li className={`grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-x-4 gap-y-2 py-3 ${y ? 'sm:grid-cols-[minmax(0,1.3fr)_10rem_minmax(0,1.4fr)]' : 'sm:grid-cols-[minmax(0,1fr)_10rem]'}`}>
       <div className="min-w-0">
-        <label htmlFor={id} className="flex flex-wrap items-center gap-2 font-medium">{area.name}{area.group === 'fundos' && <Tag>{area.side === 'entrada' ? 'Entrada' : 'Saída'}</Tag>}</label>
+        <label htmlFor={id} className="flex flex-wrap items-center gap-2 font-medium">{label ?? area.name}</label>
         {hint.length > 0 && <p className="text-[0.8125rem] text-muted">{hint.map((h, k) => <span key={k}>{k > 0 && ' · '}{h}</span>)}</p>}
       </div>
       <div>
