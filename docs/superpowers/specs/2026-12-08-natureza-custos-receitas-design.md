@@ -1,6 +1,6 @@
 # Custos e receitas por natureza: fixo, recorrente e extraordinário
 
-Status: proposto em 2026-12-08, aguardando aprovação do usuário.
+Status: proposto em 2026-12-08, aguardando aprovação do usuário (inclui natureza planejado × imprevisto e configuração pela IA).
 Estende: `2026-12-07-orcamento-e-simplificacao-design.md` (áreas, Orçamento, Futuro, Histórico, slides v3).
 
 ## Intenção
@@ -11,7 +11,7 @@ Análise feita fora do sistema (planilha `Projecao-Tesouraria-2026-2027.xlsx`, 3
 
 ## Objetivos
 
-1. Cada área tem uma **natureza**: `fixo`, `recorrente` ou `extraordinario`, nos dois lados (entradas e saídas), editável em Configurações.
+1. Cada área tem uma **natureza**: `fixo`, `recorrente`, `planejado` (extraordinário previsto, como uma obra) ou `imprevisto` (extraordinário que não se previu), nos dois lados (entradas e saídas), editável em Configurações.
 2. **Histórico** ganha gráficos mensais empilhados por natureza (saídas e entradas), com botões para marcar quais naturezas aparecem, total e média mensal do que está marcado, e a **sobra do que está marcado**.
 3. **Meta de sobra limpa** (padrão R$ 5.000/mês, editável) aparece como linha nos gráficos e como "falta X por mês" no Futuro.
 4. **Futuro** projeta os próximos 12 meses por natureza (realizado + projetado), com o extraordinário vindo do orçamento do ano.
@@ -44,7 +44,8 @@ Análise feita fora do sistema (planilha `Projecao-Tesouraria-2026-2027.xlsx`, 3
 |---|---|---|
 | Fixo | contas da casa (energia, internet, contador, sistema do Real Valor), tarifa bancária | mensalidade (líquida) |
 | Recorrente | alimentação (com Adiantamento Organ), limpeza e consumo, combustível, preparo e plantio, departamentos, eventos e festividades | dízimos, bazar, cantina, encontros, festividades, preparo e plantio, outras de associados |
-| Extraordinário | obras e bens, manutenção predial, taxas municipais, cartão de crédito (sorteio/obra), promoções, doações e beneficência, outras despesas | doações, contribuição de obra, promoções (cotas) |
+| Planejado (extraordinário) | obras e bens, cartão de crédito (sorteio/obra), promoções | contribuição de obra, promoções (cotas) |
+| Imprevisto (extraordinário) | manutenção predial, taxas municipais, doações e beneficência, outras despesas | doações |
 
 Chamada minha, a ajustar: eventos e festividades como **recorrente** (como na planilha); o usuário pode mudar em Configurações.
 
@@ -53,7 +54,7 @@ Chamada minha, a ajustar: eventos e festividades como **recorrente** (como na pl
 - Entradas: `1.1.1.01.0002` (doações) separa de dízimos; `1.1.1.03.0004` (promoções) separa de Eventos e vendas.
 
 **Gráficos (no Histórico, recharts).**
-- Dois gráficos de barras empilhadas por mês: Saídas e Entradas, uma cor por natureza, botões "Fixo / Recorrente / Extraordinário" ligam e desligam; "Repasses" desligado por padrão.
+- Dois gráficos de barras empilhadas por mês: Saídas e Entradas, uma cor por natureza (quatro), botões "Fixo / Recorrente / Planejado / Imprevisto" ligam e desligam (atalho "Extraordinário" marca os dois últimos); "Repasses" desligado por padrão.
 - Texto de apoio: total e média mensal do que está marcado; sobra do que está marcado (entradas − saídas marcadas); linha da meta de sobra limpa sobre o gráfico de sobra.
 - Estado dos botões e do período na URL (`?n=fixo,recorrente&p=12`), para a tesouraria mandar a mesma visão a outras pessoas. Chamada minha.
 - Mês prévio entra, marcado como prévio no tooltip (mesmo critério de "Entrou e saiu por mês"). Chamada minha.
@@ -61,15 +62,15 @@ Chamada minha, a ajustar: eventos e festividades como **recorrente** (como na pl
 
 **Meta e projeção.**
 - `metaSobraCents` fica no documento `budgets/{ano}` (padrão R$ 5.000), ao lado de `metaObra`.
-- Futuro: barras empilhadas (realizado dos últimos meses + projetado de 12 meses) por natureza; fixo e recorrente vêm do orçamento; extraordinário vem do que foi orçado nas áreas extraordinárias (parcelas do cartão entram aí). Frase-resumo: "Sobra normal projetada R$ X por mês; falta R$ Y para a meta de R$ 5 mil."
-- A sobra normal = entradas fixas e recorrentes − saídas fixas e recorrentes, sem repasses e sem extraordinário. Antes dos imprevistos do orçamento, que ficam como estão.
+- Futuro: barras empilhadas (realizado dos últimos meses + projetado de 12 meses) por natureza; fixo e recorrente vêm do orçamento; planejado vem do que foi orçado nas áreas planejadas (parcelas do cartão entram aí); imprevisto projetado usa o percentual de imprevistos que o orçamento já tem. Frase-resumo: "Sobra normal projetada R$ X por mês; falta R$ Y para a meta de R$ 5 mil."
+- A sobra normal = entradas fixas e recorrentes − saídas fixas e recorrentes, sem repasses, sem planejado e sem imprevisto. A tela mostra também a sobra depois do imprevisto (percentual do orçamento), para não prometer o que um conserto pode levar.
 
 **Slide v3.** Um slide novo "Como se divide o que entra e o que sai": barras empilhadas dos últimos 12 meses por natureza e a frase da sobra normal. Só agregados; áreas com menos de 5 contribuintes seguem a regra de agrupamento da v3.
 
 ## Dados conhecidos
 
 - O Real Valor lançou a tarifa bancária de set/26 (R$ 77,70) como Taxas Diversas; aparece em "Cartão". Efeito pequeno; fica como observação, não corrigimos o dado.
-- Meses antigos sem código usam `resolveLegacyBundle`; a natureza segue a área resolvida; linhas sem código caem em "Outras" do lado (extraordinária, nas saídas; recorrente, nas entradas). Chamada minha.
+- Meses antigos sem código usam `resolveLegacyBundle`; a natureza segue a área resolvida; linhas sem código caem em "Outras" do lado (imprevisto, nas saídas; recorrente, nas entradas). Chamada minha.
 
 ## O que fica para quem constrói
 
@@ -81,3 +82,20 @@ Nomes de arquivos e funções (`natureOf`, `byNature`), formato exato das cores 
 2. Histórico: gráficos empilhados + botões + URL; Configurações: seletor de natureza por área.
 3. Futuro e meta: `metaSobraCents`, projeção por natureza, frase "falta X para a meta".
 4. Slide v3.
+5. Sugestão pelo histórico (sem custo).
+6. Assistente de configuração com o Claude.
+
+## Configuração pela IA
+
+Decisão do usuário (2026-12-08): **a IA pode propor e executar** mudanças de configuração sem confirmação prévia, porque o painel é só de visualização (não movimenta dinheiro nem escreve no Real Valor). O invariante "IA nunca aprova, paga ou transfere" segue valendo e não é tocado: só configuração do painel muda. Custo do Claude por uso aceito pelo usuário ("pode fazer tudo").
+
+O que a IA pode mudar (e nada além): natureza de uma área; mover uma conta de área; criar/renomear área; orçamento de uma área num mês ou numa faixa de meses (ex.: parcela de R$ 630 do cartão de nov/26 a jul/27); percentual de imprevistos; meta de sobra limpa; meta de obra.
+
+**Parte 5 — Sugestão pelo histórico.** Botão "Sugerir naturezas" em Configurações. Regras sobre os meses fechados de cada área (12 últimos): valor presente em ≥ 10 meses e variação baixa → fixo; presente em ≥ 8 meses → recorrente; poucos meses com valores altos → imprevisto; áreas de obra/bens e contribuição de obra → planejado. Cada sugestão traz o motivo em uma frase. Aplica de uma vez; mostra o que mudou e "Desfazer".
+
+**Parte 6 — Assistente.** Caixa de texto em Configurações (e atalho no Orçamento): "o que você quer ajustar?".
+- O app manda ao Worker existente (`tesouraria-files`, já autenticado por token Firebase e lista de e-mails) o pedido e um **resumo agregado**: áreas, natureza, contas por área com nome e média mensal, orçamento do ano, metas. **Nunca** nomes, recibos ou valores de sócio.
+- Rota nova `POST /ai/config` chama a API do Claude com ferramentas que espelham a lista acima; devolve as operações e uma frase explicando.
+- O app valida cada operação (mesmos validadores de `parseAreas`/`parseBudget`), **aplica direto** no Firestore, guarda a versão anterior (desfazer um passo, como o Orçamento já faz) e grava registro de auditoria (quem pediu, o texto, as operações, a hora).
+- Chave da API como segredo do Worker (`ANTHROPIC_API_KEY`), configurada pelo usuário; sem chave, a caixa avisa e a Parte 5 continua funcionando.
+- Modelo e parâmetros: decididos no plano, consultando a documentação atual da API.
