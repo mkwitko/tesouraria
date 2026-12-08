@@ -47,7 +47,7 @@ export default function Assistant({ months, onAreas }: { months: MonthSummary[];
       const { ops, message } = await askAssistant(text, aiContext(areas, months, budgets, now));
       const r = applyOps({ areas, budgets, codes: knownCodes(months, now) }, ops, y => suggestBudget(months, settings, areas, y, now, duesSuggestion(months, dues, aliases)), now);
       const note = r.ok ? message : `${message} Não apliquei nada: ${r.error}.`.trim();
-      await logAi({ prompt: text.slice(0, 2000), ops: ops, message: note.slice(0, 5000) });
+      await logAi({ prompt: text.slice(0, 2000), ops: ops.slice(0, 50), message: note.slice(0, 5000) });
       if (!r.ok) { setMsg({ ok: false, t: note }); return; }
       if (!ops.length) { setMsg({ ok: true, t: message || 'Nada a mudar.' }); return; }
       const lines = ops.map(o => describe(o, r.state.areas));
