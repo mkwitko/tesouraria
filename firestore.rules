@@ -23,7 +23,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['prompt', 'ops', 'message', 'at', 'byEmail'])
         && request.resource.data.keys().hasAll(['prompt', 'ops', 'message', 'at', 'byEmail'])
         && request.resource.data.prompt is string && request.resource.data.prompt.size() <= 2000
-        && request.resource.data.ops is list && request.resource.data.message is string
+        && request.resource.data.ops is list && request.resource.data.ops.size() <= 50
+        && request.resource.data.message is string && request.resource.data.message.size() <= 5000
         && request.resource.data.byEmail == request.auth.token.email && request.resource.data.at == request.time;
       allow update, delete: if false;
     }

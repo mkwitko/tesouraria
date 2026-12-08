@@ -139,6 +139,13 @@ describe('splitSavedBudget e metaSobra', () => {
     const b = base({ 'doacoes-dizimos': twelve(1000), doacoes: twelve(5) });
     expect(splitSavedBudget(b, A, hist, '2027-01')).toEqual(b);
   });
+  it('duas áreas novas da mesma origem: 60/30/10', () => {
+    const h = Array.from({ length: 12 }, (_, i) => month(`2026-${String(i + 1).padStart(2, '0')}`, { extra: [L('2.1.1.04.0002', 'despesa', 6000), L('2.1.1.04.0001', 'despesa', 3000), L('2.1.1.04.0003', 'despesa', 1000)] }));
+    const r = splitSavedBudget(base({ taxas: twelve(10000) }), A, h, '2027-01');
+    expect(r.months.taxas).toEqual(twelve(6000));
+    expect(r.months.cartao).toEqual(twelve(3000));
+    expect(r.months['taxas-municipais']).toEqual(twelve(1000));
+  });
   it('parseBudget aceita metaSobraCents válida e rejeita negativa', () => {
     const b = { year: 2026, months: { x: twelve(1) }, imprevistosPct: 10, updatedAt: 'a', updatedBy: 'b' };
     expect(parseBudget({ ...b, metaSobraCents: 500000 })!.metaSobraCents).toBe(500000);

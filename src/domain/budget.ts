@@ -146,13 +146,14 @@ export function splitSavedBudget(saved: BudgetData, areas: Area[], months: Month
   const tot: Record<string, Cents> = {};
   for (const m of closed) for (const [id, c] of Object.entries(actualByArea(m, areas).byArea)) tot[id] = (tot[id] ?? 0) + c;
   const out = { ...saved, months: { ...saved.months } };
-  for (const [from, to] of SPLITS) {
-    const orig = out.months[from];
-    if (!orig || out.months[to]) continue;
-    const den = (tot[from] ?? 0) + (tot[to] ?? 0), share = den > 0 ? Math.max(0, tot[to] ?? 0) / den : 0;
-    const dest = orig.map(x => Math.round(x * share));
-    out.months[to] = dest;
-    out.months[from] = orig.map((x, i) => x - dest[i]);
+  for (const from of new Set(SPLITS.map(([f]) => f))) {
+    const orig = saved.months[from];
+    const tos = SPLITS.filter(([f, t]) => f === from && !saved.months[t]).map(([, t]) => t);
+    if (!orig || !tos.length) continue;
+    const den = (tot[from] ?? 0) + tos.reduce((t, id) => t + Math.max(0, tot[id] ?? 0), 0);
+    const dests = tos.map(id => orig.map(x => (den > 0 ? Math.round(x * Math.max(0, tot[id] ?? 0) / den) : 0)));
+    tos.forEach((id, k) => { out.months[id] = dests[k]; });
+    out.months[from] = orig.map((x, i) => x - dests.reduce((t, d) => t + d[i], 0));
   }
   return out;
 }

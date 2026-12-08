@@ -119,6 +119,8 @@ describe('firestore.rules', () => {
     await assertFails(deleteDoc(doc(ok, 'aiLog/a1')));
     await assertFails(setDoc(doc(ok, 'aiLog/a3'), log(ADMIN, { extra: 1 })));
     await assertFails(setDoc(doc(ok, 'aiLog/a4'), log(ADMIN, { prompt: 'x'.repeat(2001) })));
+    await assertFails(setDoc(doc(ok, 'aiLog/a6'), log(ADMIN, { message: 'x'.repeat(5001) })));
+    await assertFails(setDoc(doc(ok, 'aiLog/a7'), log(ADMIN, { ops: Array(51).fill({}) })));
     await assertFails(setDoc(doc(ok, 'aiLog/a5'), { ...log(), at: '2020-01-01T00:00:00Z' }));
   });
 });

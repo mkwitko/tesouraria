@@ -1,5 +1,5 @@
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where, writeBatch,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
   type DocumentData, type Query, type WriteBatch,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
@@ -234,7 +234,7 @@ export async function getAreas(): Promise<Area[]> {
   const list = snap.exists() ? parseAreas(snap.data().list) : null;
   if (!list) return DEFAULT_AREAS;
   const r = migrateAreas(list, Number(snap.data()?.version) || 1);
-  if (r.changed) await setDoc(doc(db, 'settings', 'areas'), { ...snap.data(), list: JSON.parse(JSON.stringify(r.list)) as Area[], version: AREAS_VERSION }).catch(() => undefined);
+  if (r.changed) await updateDoc(doc(db, 'settings', 'areas'), { list: JSON.parse(JSON.stringify(r.list)) as Area[], version: AREAS_VERSION }).catch(() => undefined);
   return r.list;
 }
 const plain = (list: Area[]) => JSON.parse(JSON.stringify(list)) as Area[];
@@ -376,5 +376,5 @@ export async function logExport(kind: string, rowCount: number): Promise<void> {
 export async function logAi(entry: { prompt: string; ops: unknown[]; message: string }): Promise<void> {
   const byEmail = auth.currentUser?.email;
   if (!byEmail) throw new Error('Sessão sem e-mail: entre novamente');
-  await addDoc(col('aiLog'), { ...entry, at: serverTimestamp(), byEmail });
+  await addDoc(col('aiLog'), { ...entry, ops: JSON.parse(JSON.stringify(entry.ops)) as unknown[], at: serverTimestamp(), byEmail });
 }

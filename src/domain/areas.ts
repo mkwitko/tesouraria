@@ -119,11 +119,12 @@ export function migrateAreas(list: Area[], version: number): { list: Area[]; cha
   for (const [id, from] of Object.entries(SPLIT_FROM)) {
     if (get(id)) continue;
     const d = DEFAULT_AREAS.find(a => a.id === id)!;
-    d.prefixes.forEach(p => take(from, p));
-    out.push({ ...d, prefixes: [...d.prefixes] });
+    const mine = d.prefixes.filter(p => !out.some(a => a.id !== from && a.prefixes.includes(p))); // o que o usuário já moveu para outra área fica lá
+    mine.forEach(p => take(from, p));
+    out.push({ ...d, prefixes: mine });
   }
   const man = get('manutencao'), casa = get('contas-casa'); // 0019 (gás/luz...) é conta da casa
-  if (man?.prefixes.includes('2.1.1.03.0019')) { take('manutencao', '2.1.1.03.0019'); if (casa && !casa.prefixes.includes('2.1.1.03.0019')) casa.prefixes.push('2.1.1.03.0019'); }
+  if (casa && man?.prefixes.includes('2.1.1.03.0019')) { take('manutencao', '2.1.1.03.0019'); if (!casa.prefixes.includes('2.1.1.03.0019')) casa.prefixes.push('2.1.1.03.0019'); }
   const diz = get('doacoes-dizimos');
   if (diz && diz.name === 'Doações e dízimos') diz.name = 'Dízimos';
   return { list: out, changed: true };
