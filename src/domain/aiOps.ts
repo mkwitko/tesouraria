@@ -15,7 +15,8 @@ export type AiOp =
   | { op: 'set_meta_sobra'; year: number; cents: Cents }
   | { op: 'set_meta_obra'; year: number; nome: string; cents: Cents };
 
-export interface AiState { areas: Area[]; budgets: Record<number, BudgetData> }
+/** `codes`: contas conhecidas (as do contexto enviado); quando dado, move_account só aceita essas. */
+export interface AiState { areas: Area[]; budgets: Record<number, BudgetData>; codes?: string[] }
 type Applied = { ok: true; state: AiState; touchedYears: number[]; areasChanged: boolean } | { ok: false; error: string };
 
 const isCents = (x: unknown): x is Cents => Number.isInteger(x) && (x as number) >= 0;
@@ -51,6 +52,7 @@ export function applyOps(state: AiState, ops: AiOp[], suggest: (year: number) =>
           const a = area(o.areaId);
           if (o.kind !== 'receita' && o.kind !== 'despesa') bad('tipo de conta inválido');
           if (!/^\d+(\.\d+)*$/.test(o.code)) bad(`código inválido: ${String(o.code)}`);
+          if (state.codes && !state.codes.includes(o.code)) bad(`conta desconhecida: ${o.code}`);
           if (a.side !== (o.kind === 'receita' ? 'entrada' : 'saida')) bad(`a área ${a.name} é do outro lado`);
           areas = moveCode(areas, o.code, o.kind, a.id); areasChanged = true; break;
         }
@@ -98,12 +100,16 @@ export function applyOps(state: AiState, ops: AiOp[], suggest: (year: number) =>
       }
     }
   } catch (e) { return { ok: false, error: (e as Error).message }; }
-  return { ok: true, state: { areas, budgets }, touchedYears: [...touched].sort(), areasChanged };
+  return { ok: true, state: { areas, budgets, ...(state.codes && { codes: state.codes }) }, touchedYears: [...touched].sort(), areasChanged };
 }
+
+const windowOf = (months: MonthSummary[], now: Month) => months.filter(m => !m.balancete.preliminary && m.month < now).sort((a, b) => a.month.localeCompare(b.month)).slice(-12);
+/** Códigos de conta que aparecem no contexto enviado ao assistente. */
+export const knownCodes = (months: MonthSummary[], now: Month): string[] => [...new Set(windowOf(months, now).flatMap(m => leafLines(m.balancete.lines)).filter(l => l.code).map(l => l.code))];
 
 /** Contexto enviado ao Worker: só agregados por área e conta do plano; nunca recibos, sócios ou nomes de pessoas. */
 export function aiContext(areas: Area[], months: MonthSummary[], budgets: Record<number, BudgetData>, now: Month): object {
-  const win = months.filter(m => !m.balancete.preliminary && m.month < now).sort((a, b) => a.month.localeCompare(b.month)).slice(-12);
+  const win = windowOf(months, now);
   const acc = new Map<string, { code: string; nome: string; kind: 'receita' | 'despesa'; total: Cents }>();
   for (const m of win) for (const l of leafLines(m.balancete.lines)) {
     if (!l.code) continue;

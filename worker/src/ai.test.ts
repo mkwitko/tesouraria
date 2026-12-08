@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import { aiConfig, TOOLS } from './ai';
+import { AiIncomplete, aiConfig, TOOLS } from './ai';
 import { handle, type Env } from './index';
 
 const fake = (content: unknown[], stop_reason = 'end_turn') => {
@@ -26,6 +26,13 @@ describe('aiConfig', () => {
     expect(p.tools.every(t => t.strict === true && t.input_schema.additionalProperties === false)).toBe(true);
     expect(p).not.toHaveProperty('thinking');
     expect(p).not.toHaveProperty('temperature');
+  });
+  it('input não sobrescreve op', async () => {
+    const r = await aiConfig(body, 'k', fake([{ type: 'tool_use', id: '1', name: 'set_nature', input: { op: 'evil', areaId: 'a', nature: 'fixo' } }]).client);
+    expect(r.ops[0].op).toBe('set_nature');
+  });
+  it.each(['max_tokens', 'pause_turn'])('%s -> erro, sem ops', async sr => {
+    await expect(aiConfig(body, 'k', fake([{ type: 'tool_use', id: '1', name: 'set_nature', input: {} }], sr).client)).rejects.toBeInstanceOf(AiIncomplete);
   });
   it('recusa devolve ops vazio', async () => {
     const r = await aiConfig(body, 'k', fake([{ type: 'tool_use', id: '1', name: 'set_nature', input: {} }], 'refusal').client);

@@ -1,5 +1,5 @@
 import { AuthError, verifyFirebaseToken } from './auth';
-import { aiConfig, isApiError } from './ai';
+import { AiIncomplete, aiConfig, isApiError } from './ai';
 
 // tipo mínimo do R2 (evita dependência de @cloudflare/workers-types)
 export interface R2Like {
@@ -51,7 +51,7 @@ export async function handle(req: Request, env: Env, verify: Verify = verifyFire
     try {
       return res(JSON.stringify(await ai({ prompt: b.prompt, context: b.context }, env.ANTHROPIC_API_KEY)), 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     } catch (e) {
-      if (isApiError(e)) return err(502, 'falha no assistente');
+      if (isApiError(e) || e instanceof AiIncomplete) return err(502, 'falha no assistente');
       throw e;
     }
   }

@@ -46,6 +46,11 @@ describe('applyOps', () => {
   ] as const)('rejeita %j', o => {
     expect(applyOps(state(), [o as never], undefined, NOW).ok).toBe(false);
   });
+  it('move_account rejeita código fora das contas conhecidas', () => {
+    const op = { op: 'move_account', code: '2.1.1.03.0777', kind: 'despesa', areaId: 'cartao' } as const;
+    expect(applyOps({ ...state(), codes: ['2.1.1.03.0024'] }, [op], undefined, NOW).ok).toBe(false);
+    expect(applyOps({ ...state(), codes: ['2.1.1.03.0777'] }, [op], undefined, NOW).ok).toBe(true);
+  });
   it('cria área, move conta e renomeia em sequência', () => {
     const r = applyOps(state(), [
       { op: 'create_area', id: 'seguro', name: 'Seguro', side: 'saida', nature: 'fixo' },

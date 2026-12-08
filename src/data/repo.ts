@@ -265,6 +265,8 @@ export async function saveBudget(next: BudgetData & { year: number }): Promise<B
   await setDoc(doc(db, 'budgets', String(next.year)), JSON.parse(JSON.stringify(b)) as Budget);
   return b;
 }
+/** Apaga o orçamento do ano (desfaz a primeira gravação de um ano). */
+export const deleteBudget = (year: number) => deleteDoc(doc(db, 'budgets', String(year)));
 /** Volta para a versão anterior; sem anterior → null. */
 export async function undoBudget(year: number): Promise<Budget | null> {
   const cur = await getBudget(year);

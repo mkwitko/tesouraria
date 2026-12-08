@@ -109,6 +109,11 @@ describe('firestore.rules', () => {
     await assertFails(setDoc(doc(fs(ADMIN, false), 'exportLog/e7'), log()));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as unknown as Firestore, 'exportLog/e1')));
   });
+  it('budgets: admin verificado grava e apaga; outro não apaga', async () => {
+    await assertSucceeds(as(ADMIN, true).doc('budgets/2027').set({ year: 2027 }));
+    await assertFails(as('outro@udv.org.br', true).doc('budgets/2027').delete());
+    await assertSucceeds(as(ADMIN, true).doc('budgets/2027').delete());
+  });
   it('aiLog: admin só cria (chaves exatas, próprio e-mail, hora do servidor); nada altera, apaga ou escreve pelo curinga', async () => {
     const ok = as(ADMIN, true) as unknown as Firestore;
     const log = (byEmail = ADMIN, extra = {}) => ({ prompt: 'mover cartão', ops: [{ op: 'rename' }], message: 'ok', at: serverTimestamp(), byEmail, ...extra });

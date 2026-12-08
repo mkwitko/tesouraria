@@ -27,6 +27,9 @@ const SYSTEM = 'Você configura o painel da tesouraria de uma associação. Só 
   + 'Responda em pt-BR em uma frase. Use as ferramentas para cada mudança pedida. '
   + 'Nunca invente área ou conta fora do contexto, exceto ao criar uma área quando pedido. Valores em centavos inteiros: R$ 630,00 = 63000.';
 
+/** Resposta cortada ou pausada: nenhuma operação é devolvida. */
+export class AiIncomplete extends Error {}
+
 export async function aiConfig(body: { prompt: string; context: object }, apiKey: string, client?: AnthropicLike): Promise<{ ops: AiOp[]; message: string }> {
   const c = client ?? (new Anthropic({ apiKey }) as unknown as AnthropicLike);
   // fallbacks/betas podem não estar nos tipos do SDK: o objeto é tipado frouxo de propósito
@@ -37,10 +40,11 @@ export async function aiConfig(body: { prompt: string; context: object }, apiKey
   };
   const r = await c.beta.messages.create(params);
   if (r.stop_reason === 'refusal') return { ops: [], message: 'Não consegui atender esse pedido.' };
+  if (r.stop_reason === 'max_tokens' || r.stop_reason === 'pause_turn') throw new AiIncomplete();
   const ops: AiOp[] = [];
   let message = '';
   for (const b of r.content as { type: string; name?: string; input?: unknown; text?: string }[]) {
-    if (b.type === 'tool_use' && b.input && typeof b.input === 'object') ops.push({ op: b.name as string, ...(b.input as object) });
+    if (b.type === 'tool_use' && b.input && typeof b.input === 'object') ops.push({ ...(b.input as object), op: b.name as string });
     else if (b.type === 'text') message += b.text ?? '';
   }
   return { ops, message: message.trim() };
