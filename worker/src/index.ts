@@ -1,5 +1,5 @@
 import { AuthError, verifyFirebaseToken } from './auth';
-import { AiIncomplete, aiConfig, isApiError } from './ai';
+import { aiConfig } from './ai';
 
 // tipo mínimo do R2 (evita dependência de @cloudflare/workers-types)
 export interface R2Like {
@@ -50,9 +50,8 @@ export async function handle(req: Request, env: Env, verify: Verify = verifyFire
     if (!b || typeof b.prompt !== 'string' || !b.prompt.trim() || b.prompt.length > 2000 || !b.context || typeof b.context !== 'object') return err(400, 'pedido inválido');
     try {
       return res(JSON.stringify(await ai({ prompt: b.prompt, context: b.context }, env.ANTHROPIC_API_KEY)), 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    } catch (e) {
-      if (isApiError(e) || e instanceof AiIncomplete) return err(502, 'falha no assistente');
-      throw e;
+    } catch {
+      return err(502, 'falha no assistente'); // qualquer erro aqui sai com CORS, senão o navegador o mostra como erro de rede
     }
   }
   if (!m) return err(404, 'não encontrado');

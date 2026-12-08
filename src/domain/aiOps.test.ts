@@ -51,6 +51,16 @@ describe('applyOps', () => {
     expect(applyOps({ ...state(), codes: ['2.1.1.03.0024'] }, [op], undefined, NOW).ok).toBe(false);
     expect(applyOps({ ...state(), codes: ['2.1.1.03.0777'] }, [op], undefined, NOW).ok).toBe(true);
   });
+  it('ano salvo sem a chave da área parte da sugestão, não de zeros', () => {
+    const r = applyOps(state(), [{ op: 'set_budget', year: 2026, areaId: 'taxas', fromMonth: 11, toMonth: 12, cents: 63000 }], () => ({ taxas: Array(12).fill(700) }), NOW);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.budgets[2026].months.taxas).toEqual([...Array(10).fill(700), 63000, 63000]);
+  });
+  it('mais de 50 operações -> rejeita', () => {
+    const op = { op: 'set_imprevistos_pct', year: 2026, pct: 5 } as const;
+    expect(applyOps(state(), Array(51).fill(op), undefined, NOW).ok).toBe(false);
+    expect(applyOps(state(), Array(50).fill(op), undefined, NOW).ok).toBe(true);
+  });
   it('cria área, move conta e renomeia em sequência', () => {
     const r = applyOps(state(), [
       { op: 'create_area', id: 'seguro', name: 'Seguro', side: 'saida', nature: 'fixo' },
@@ -72,5 +82,6 @@ describe('aiContext', () => {
     expect(json).not.toContain('9900');
     expect(json).toContain('2.1.1.03.0024');
     expect(json).toContain('"mediaMensalCents":');
+    expect(JSON.stringify(aiContext(DEFAULT_AREAS, months.slice(0, 4), state().budgets, NOW))).toContain('"mediaMensalCents":12000');
   });
 });

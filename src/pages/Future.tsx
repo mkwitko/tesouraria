@@ -137,6 +137,7 @@ function NaturezaCard({ n }: { n: Natureza }) {
     <Card icon={Scale} title="Sobra normal e meta" note="Só fixo e recorrente entram na sobra normal. Planejado e imprevisto ficam de fora.">
       <p className="text-lg font-semibold leading-snug text-balance" role="status">{n.sentence}</p>
       <p className="mt-1 text-sm text-muted">Depois da reserva de imprevistos: <strong className="text-ink"><Money cents={depois} /> por mês</strong></p>
+      <p className="text-xs text-muted">Aqui o imprevisto é o maior entre as áreas imprevistas orçadas e o % de imprevistos sobre fixo e recorrente; por isso pode diferir do Orçamento.</p>
       <div role="img" aria-label={`Saídas por natureza nos últimos ${n.realized.length} meses e nos próximos ${n.projected.length}, com a sobra normal e a meta de ${formatBRL(n.meta)}. ${n.sentence}`} className="mt-4 h-80 w-full">
         <ResponsiveContainer>
           <ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }} barCategoryGap="12%">

@@ -151,4 +151,16 @@ describe('splitSavedBudget e metaSobra', () => {
     expect(parseBudget({ ...b, metaSobraCents: 500000 })!.metaSobraCents).toBe(500000);
     expect(parseBudget({ ...b, metaSobraCents: -1 })).toBeNull();
   });
+  it('divisão nunca gera centavos negativos e conserva o total, mesmo com origem líquida negativa', () => {
+    const hist = Array.from({ length: 12 }, (_, i) => month(`2026-${String(i + 1).padStart(2, '0')}`, { extra: [L('2.1.1.04.0002', 'despesa', -500), L('2.1.1.04.0001', 'despesa', 100), L('2.1.1.04.0003', 'despesa', 100)] }));
+    const saved = base({ taxas: twelve(1) });
+    const r = splitSavedBudget(saved, A, hist, '2027-01');
+    for (const id of ['taxas', 'cartao', 'taxas-municipais']) expect(r.months[id].every(x => x >= 0 && Number.isInteger(x))).toBe(true);
+    expect(['taxas', 'cartao', 'taxas-municipais'].reduce((t, id) => t + r.months[id][0], 0)).toBe(1);
+  });
+  it('cartão em orçamento pré-divisão: sem dupla contagem', () => {
+    const hist = Array.from({ length: 12 }, (_, i) => month(`2026-${String(i + 1).padStart(2, '0')}`, { extra: [L('2.1.1.04.0001', 'despesa', 3000), L('2.1.1.04.0002', 'despesa', 1000)] }));
+    const r = splitSavedBudget(base({ taxas: twelve(4000) }), A, hist, '2027-01');
+    expect(r.months.cartao[0] + r.months.taxas[0] + r.months['taxas-municipais'][0]).toBe(4000);
+  });
 });

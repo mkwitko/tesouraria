@@ -240,15 +240,16 @@ export async function getAreas(): Promise<Area[]> {
 const plain = (list: Area[]) => JSON.parse(JSON.stringify(list)) as Area[];
 /** Grava a lista guardando a atual em `previous` (desfazer um passo). */
 export async function saveAreas(list: Area[]): Promise<void> {
-  const previous = await getDoc(doc(db, 'settings', 'areas')).then(s => (s.exists() ? parseAreas(s.data().list) : null));
-  await setDoc(doc(db, 'settings', 'areas'), { list: plain(list), version: AREAS_VERSION, ...(previous && { previous: plain(previous) }), updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.email ?? '' });
+  const snap = await getDoc(doc(db, 'settings', 'areas'));
+  const previous = snap.exists() ? parseAreas(snap.data().list) : null;
+  await setDoc(doc(db, 'settings', 'areas'), { list: plain(list), version: AREAS_VERSION, ...(previous && { previous: plain(previous), previousVersion: Number(snap.data()?.version) || 1 }), updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.email ?? '' });
 }
 /** Volta para a lista anterior; sem anterior → null. */
 export async function undoAreas(): Promise<Area[] | null> {
   const snap = await getDoc(doc(db, 'settings', 'areas'));
   const old = snap.exists() ? parseAreas(snap.data().previous) : null;
   if (!old) return null;
-  const previous = migrateAreas(old, 1).list; // a anterior pode ser de antes da natureza; a migração é idempotente
+  const previous = migrateAreas(old, Number(snap.data()?.previousVersion) || 1).list; // só migra a anterior se ela for de antes da natureza
   await setDoc(doc(db, 'settings', 'areas'), { list: plain(previous), version: AREAS_VERSION, updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.email ?? '' });
   return previous;
 }

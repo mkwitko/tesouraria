@@ -61,6 +61,11 @@ describe('POST /ai/config', () => {
     expect(boom.status).toBe(502);
     expect(await boom.json()).toEqual({ error: 'falha no assistente' });
   });
+  it('qualquer erro -> 502 com CORS', async () => {
+    const r = await handle(new Request('https://w.example/ai/config', { method: 'POST', body: JSON.stringify(body), headers: { Origin: 'https://app.example', Authorization: 'Bearer t' } }), env(), ok, async () => { throw new TypeError('x'); });
+    expect(r.status).toBe(502);
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBe('https://app.example');
+  });
   it('preflight permite POST', async () => {
     const r = await handle(new Request('https://w.example/ai/config', { method: 'OPTIONS', headers: { Origin: 'https://app.example' } }), env(), ok);
     expect(r.headers.get('Access-Control-Allow-Methods')).toMatch(/POST/);

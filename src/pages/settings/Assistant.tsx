@@ -4,7 +4,7 @@ import { AssistantUnavailable, aiEnabled, askAssistant } from '../../data/ai';
 import { deleteBudget, getAreas, getBudget, getHealthSettings, listAliases, listDues, logAi, saveAreas, saveBudget, undoAreas, undoBudget } from '../../data/repo';
 import { aiContext, applyOps, knownCodes, type AiOp } from '../../domain/aiOps';
 import { NATURE_LABEL, type Area } from '../../domain/areas';
-import { duesSuggestion, suggestBudget, type BudgetData } from '../../domain/budget';
+import { duesSuggestion, splitSavedBudget, suggestBudget, type BudgetData } from '../../domain/budget';
 import { currentMonth } from '../../domain/memberAnalytics';
 import { formatBRL } from '../../domain/money';
 import type { MonthSummary } from '../../domain/types';
@@ -43,11 +43,11 @@ export default function Assistant({ months, onAreas }: { months: MonthSummary[];
       const now = currentMonth(), year = Number(now.slice(0, 4)), years = [year - 1, year, year + 1];
       const [areas, settings, dues, aliases, ...saved] = await Promise.all([getAreas(), getHealthSettings(), listDues(), listAliases(), ...years.map(getBudget)]);
       const budgets: Record<number, BudgetData> = {};
-      years.forEach((y, i) => { const b = saved[i]; if (b) budgets[y] = { months: b.months, imprevistosPct: b.imprevistosPct, metaObra: b.metaObra, metaSobraCents: b.metaSobraCents }; });
+      years.forEach((y, i) => { const b = saved[i]; if (b) budgets[y] = splitSavedBudget({ months: b.months, imprevistosPct: b.imprevistosPct, metaObra: b.metaObra, metaSobraCents: b.metaSobraCents }, areas, months, now); });
       const { ops, message } = await askAssistant(text, aiContext(areas, months, budgets, now));
       const r = applyOps({ areas, budgets, codes: knownCodes(months, now) }, ops, y => suggestBudget(months, settings, areas, y, now, duesSuggestion(months, dues, aliases)), now);
       const note = r.ok ? message : `${message} Não apliquei nada: ${r.error}.`.trim();
-      await logAi({ prompt: text.slice(0, 2000), ops: ops.slice(0, 50), message: note.slice(0, 5000) });
+      await logAi({ prompt: text.slice(0, 2000), ops: ops, message: note.slice(0, 5000) });
       if (!r.ok) { setMsg({ ok: false, t: note }); return; }
       if (!ops.length) { setMsg({ ok: true, t: message || 'Nada a mudar.' }); return; }
       const lines = ops.map(o => describe(o, r.state.areas));

@@ -19,6 +19,8 @@ export type AiOp =
 export interface AiState { areas: Area[]; budgets: Record<number, BudgetData>; codes?: string[] }
 type Applied = { ok: true; state: AiState; touchedYears: number[]; areasChanged: boolean } | { ok: false; error: string };
 
+/** Limite por pedido: o registro de auditoria guarda até 50 operações. */
+export const MAX_OPS = 50;
 const isCents = (x: unknown): x is Cents => Number.isInteger(x) && (x as number) >= 0;
 const bad = (error: string): never => { throw new Error(error); };
 
@@ -40,6 +42,7 @@ export function applyOps(state: AiState, ops: AiOp[], suggest: (year: number) =>
     return (budgets[n] ??= { months: Object.fromEntries(Object.entries(suggest(n)).map(([k, v]) => [k, [...v]])), imprevistosPct: DEFAULT_IMPREVISTOS_PCT });
   };
   try {
+    if (ops.length > MAX_OPS) bad(`operações demais (${ops.length}); o limite é ${MAX_OPS}`);
     for (const o of ops) {
       switch (o.op) {
         case 'set_nature': {
@@ -78,7 +81,7 @@ export function applyOps(state: AiState, ops: AiOp[], suggest: (year: number) =>
           if (!budgeted(a)) bad(`a área ${a.name} não é orçada`);
           if (!Number.isInteger(o.fromMonth) || !Number.isInteger(o.toMonth) || o.fromMonth < 1 || o.fromMonth > o.toMonth || o.toMonth > 12) bad('meses inválidos');
           if (!isCents(o.cents)) bad('valor inválido');
-          const b = year(o.year), arr = b.months[a.id] ?? Array<Cents>(12).fill(0);
+          const b = year(o.year), arr = b.months[a.id] ?? [...(suggest(o.year)[a.id] ?? Array<Cents>(12).fill(0))];
           for (let i = o.fromMonth - 1; i < o.toMonth; i++) arr[i] = o.cents;
           b.months[a.id] = arr; break;
         }
@@ -117,7 +120,7 @@ export function aiContext(areas: Area[], months: MonthSummary[], budgets: Record
     cur.total += l.cents; acc.set(k, cur);
   }
   const contas: Record<string, { codigo: string; nome: string; mediaMensalCents: Cents }[]> = {};
-  for (const c of acc.values()) (contas[areaOf(c.code, c.kind, areas).id] ??= []).push({ codigo: c.code, nome: c.nome, mediaMensalCents: Math.round(c.total / 12) });
+  for (const c of acc.values()) (contas[areaOf(c.code, c.kind, areas).id] ??= []).push({ codigo: c.code, nome: c.nome, mediaMensalCents: Math.round(c.total / (win.length || 1)) });
   return {
     anoAtual: Number(now.slice(0, 4)),
     areas: areas.map(a => ({ id: a.id, nome: a.name, lado: a.side, natureza: natureOf(a), contas: contas[a.id] ?? [] })),
