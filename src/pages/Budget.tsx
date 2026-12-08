@@ -7,7 +7,7 @@ import { Alert, Card, Loading, PageHeader, btnGhost, btnPrimary, field } from '.
 import { getAreas, getBudget, getHealthSettings, listAliases, listDues, listMonths, saveBudget, undoBudget } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { budgeted, type Area } from '../domain/areas';
-import { DEFAULT_IMPREVISTOS_PCT, actualByArea, avgMonthly, budgetTotals, duesSuggestion, scaleMonths, suggestBudget, ytd, type Budget, type BudgetData } from '../domain/budget';
+import { DEFAULT_IMPREVISTOS_PCT, DEFAULT_META_SOBRA, actualByArea, avgMonthly, budgetTotals, duesSuggestion, scaleMonths, splitSavedBudget, suggestBudget, ytd, type Budget, type BudgetData } from '../domain/budget';
 import { currentMonth } from '../domain/memberAnalytics';
 import { formatBRL, parseBRL } from '../domain/money';
 
@@ -36,7 +36,8 @@ export default function BudgetPage() {
 
   const stored: Budget | null = savedNow?.year === year ? savedNow.b : saved.loading ? null : saved.data ?? null;
   // área nova (sem valor salvo) entra com a sugestão, para a tela e os totais mostrarem o mesmo número
-  const storedData = stored && base ? { ...dataOf(stored), months: { ...base.suggestion, ...stored.months } } : null;
+  // orçado antigo de uma área que se dividiu (cartão, manutenção predial, doações, promoções) é repartido pelo histórico
+  const storedData = stored && base ? (() => { const sp = splitSavedBudget(dataOf(stored), base.areas, base.months, NOW); return { ...sp, months: { ...base.suggestion, ...sp.months } }; })() : null;
   const initial: BudgetData | null = !base || saved.loading ? null : storedData ?? { months: base.suggestion, imprevistosPct: DEFAULT_IMPREVISTOS_PCT };
   const draft = edit?.year === year ? edit.data : initial;
   const setDraft = (f: (d: BudgetData) => BudgetData) => draft && setEdit({ year, data: f(draft) });
@@ -108,6 +109,7 @@ export default function BudgetPage() {
                 {steps.map(([label, cents]) => <div key={label} className="flex justify-between gap-3"><dt><span aria-hidden>− </span>{label}</dt><dd><Money cents={cents} /></dd></div>)}
                 <div className="flex items-center justify-between gap-3"><dt className="flex flex-wrap items-center gap-x-2 gap-y-1"><span><span aria-hidden>− </span>Reserva para imprevistos</span><span className="flex items-center gap-1 text-xs"><input id="imprev" type="number" min={0} max={50} aria-label="Percentual para imprevistos" className="w-14 rounded-lg border border-line-strong bg-white px-1.5 py-1 text-right text-sm text-ink tabular-nums" value={draft.imprevistosPct} onChange={e => edited(() => setDraft(d => ({ ...d, imprevistosPct: Math.min(50, Math.max(0, Math.round(Number(e.target.value) || 0))) })))} />% do dia a dia</span></dt><dd><Money cents={totals.imprevistos} /></dd></div>
               </dl>
+              <MetaSobra cents={draft.metaSobraCents ?? DEFAULT_META_SOBRA} neg={neg} onChange={v => edited(() => setDraft(d => ({ ...d, metaSobraCents: v })))} onInvalid={on => setInvalid(cur => { const n = new Set(cur); if (on) n.add('meta'); else n.delete('meta'); return n; })} />
 <div className="hidden lg:block">
               <button type="button" className={`mt-5 w-full ${neg ? btnPrimary : 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-accent shadow-card transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60'}`} disabled={!canSave} onClick={save}>{busy ? 'Salvando…' : `Salvar orçamento ${year}`}</button>
               <p role="status" className={`mt-2 text-center text-sm ${neg ? 'text-ink' : 'text-white'}`}>{invalid.size ? <button type="button" className="underline" onClick={focusInvalid}>{status}</button> : status}</p>
@@ -136,7 +138,7 @@ export default function BudgetPage() {
   );
 }
 
-const dataOf = (b: Budget): BudgetData => ({ months: b.months, imprevistosPct: b.imprevistosPct, ...(b.metaObra && { metaObra: b.metaObra }) });
+const dataOf = (b: Budget): BudgetData => ({ months: b.months, imprevistosPct: b.imprevistosPct, ...(b.metaObra && { metaObra: b.metaObra }), ...(b.metaSobraCents !== undefined && { metaSobraCents: b.metaSobraCents }) });
 
 const FUND_LABEL: Record<string, string> = { 'fundos-entrada': 'Recebido para repasse', 'fundos-saida': 'Repassado' };
 
@@ -185,5 +187,26 @@ function AreaRow({ area, areas, value, avg, ytd: y, onChange, onInvalid, label }
         </> : <p className="text-muted">Realizado no ano <Money cents={y.realizado} />, sem valor orçado</p>}
       </div>}
     </li>
+  );
+}
+
+/** Meta de sobra limpa por mês (fixo e recorrente); o Futuro compara a sobra projetada com ela. */
+function MetaSobra({ cents, neg, onChange, onInvalid }: { cents: number; neg: boolean; onChange: (v: number) => void; onInvalid: (on: boolean) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const commit = () => {
+    if (text === null) return;
+    try { const v = parseBRL(text.replace(/^R\$\s*/, '')); if (v !== cents) onChange(v); setText(null); setBad(false); onInvalid(false); } catch { setBad(true); onInvalid(true); }
+  };
+  return (
+    <div className={`mt-4 border-t pt-4 text-sm ${neg ? 'border-bad/25' : 'border-white/20'}`}>
+      <label htmlFor="orc-meta" className="font-medium">Meta de sobra limpa por mês</label>
+      <p className={neg ? 'text-muted' : 'text-white/85'}>Quanto sobra só de fixo e recorrente, sem planejado e imprevisto.</p>
+      <div className="relative mt-2">
+        <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">R$</span>
+        <input id="orc-meta" inputMode="decimal" aria-invalid={bad || undefined} aria-describedby={bad ? 'orc-meta-err' : undefined} className={`${field} w-full pl-9 text-right tabular-nums text-ink ${bad ? 'border-bad' : ''}`} value={text ?? formatBRL(cents).replace(/^R\$\s*/, '')} onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} />
+      </div>
+      {bad && <p id="orc-meta-err" role="alert" className="mt-1 text-xs text-bad">Digite um valor, ex.: 5.000,00</p>}
+    </div>
   );
 }

@@ -258,3 +258,21 @@ test('natureza: filtros do histórico vão para a URL e o seletor aparece em Con
   await page.goto('/configuracoes');
   await expect(page.getByLabel('Natureza de Manutenção predial')).toBeVisible({ timeout: 15000 });
 });
+
+test('futuro meta: card de sobra normal mostra a frase da meta', async ({ page }) => {
+  const M = '2026-08', L = (code: string, name: string, kind: string, cents: number) => ({ code, name, level: code.split('.').length, kind, cents });
+  await put(`months/${M}`, {
+    month: M, balancete: { month: M, openingCents: 500000, lines: [L('1.1.1.01', 'Receitas de Associados', 'receita', 900000), L('1.1.1.01.0001', 'Mensalidades', 'receita', 900000), L('2.1.1.03', 'Despesas Administrativas', 'despesa', 700000), L('2.1.1.03.0001', 'Energia Elétrica', 'despesa', 100000), L('2.1.1.03.0024', 'Alimentação', 'despesa', 600000)], totalReceitasCents: 900000, totalDespesasCents: 700000, resultCents: 200000, accounts: [{ name: 'Conta Teste', cents: 700000 }], totalAccountsCents: 700000 },
+    receitasByCashbox: {}, despesasByCashbox: {}, receiptCount: 0, memberTotals: {},
+    check: { xlsxReceitasCents: 900000, xlsxDespesasCents: 700000, receitasMatch: true, despesasMatch: true }, importedAt: '2026-09-01T12:00:00Z', sourceHashes: {},
+  });
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+  await page.goto('/futuro');
+  await expect(page.getByRole('heading', { name: 'Sobra normal e meta' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/para a meta de R\$\s5\.000,00|acima da meta/).first()).toBeVisible();
+  await expect(page.getByText(/Depois dos imprevistos/)).toBeVisible();
+});

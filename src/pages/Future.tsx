@@ -1,17 +1,19 @@
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Area as ChartArea, CartesianGrid, ComposedChart, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { SlidersHorizontal, TrendingUp } from 'lucide-react';
+import { Area as ChartArea, Bar, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Scale, SlidersHorizontal, TrendingUp } from 'lucide-react';
 import { monthLong, monthShort, niceTicks, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
-import { Alert, BRLTooltip, CHART, Card, EmptyState, Loading, PageHeader, btnGhost, field, pill } from '../components/ui';
+import { Alert, BRLTooltip, CHART, Card, EmptyState, Loading, NATURE_COLOR, PageHeader, Table, btnGhost, field, pill } from '../components/ui';
 import { getAreas, getBudget, getHealthSettings, listAliases, listDues, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
+import { NATURES, NATURE_LABEL } from '../domain/areas';
 import { avgMonthly } from '../domain/budget';
 import { capacitySentence, monthReaching, type CapPoint } from '../domain/capacity';
 import { planFuture } from '../domain/future';
 import { currentMonth } from '../domain/memberAnalytics';
 import { formatBRL, parseBRL } from '../domain/money';
+import { sobraNormal } from '../domain/nature';
 
 const NOW = currentMonth();
 const THIS_YEAR = Number(NOW.slice(0, 4));
@@ -39,7 +41,7 @@ export default function Future() {
   if (!data || !view) return <><PageHeader title="Futuro" /><Loading loading={loading} error={error} /></>;
   if (view.empty) return <><PageHeader title="Futuro" /><EmptyState icon={TrendingUp} title="Ainda não dá para projetar" action={<Link className={btnGhost} to="/importar">Importar balancete</Link>}>Importe ao menos um mês fechado para ver para onde o caixa vai.</EmptyState></>;
 
-  const { settings, budget, today, cap, cuttable, saved, sobra, history } = view;
+  const { settings, budget, today, cap, cuttable, saved, sobra, history, natureza } = view;
   const typed = readCents(custo);
   const badCusto = !!custo.trim() && typed === null;
   const meta = typed ? { nome: budget.metaObra?.nome ?? '', cents: typed } : budget.metaObra;
@@ -98,6 +100,8 @@ export default function Future() {
           </details>
         </Card>
 
+        <NaturezaCard n={natureza} />
+
         {cuttable.length > 0 && <Card icon={SlidersHorizontal} title="E se gastarmos menos?" note="Toque para testar um corte; toque de novo para desfazer. Nada é salvo." actions={Object.values(cut).some(Boolean) && <button type="button" className={btnGhost} onClick={() => setCut({})}>Limpar</button>}>
           <ul className="divide-y divide-line">
             {cuttable.map(a => (
@@ -113,6 +117,57 @@ export default function Future() {
         </Card>}
       </div>
     </>
+  );
+}
+
+type Natureza = NonNullable<ReturnType<typeof planFuture>>['natureza'];
+
+/** Saídas por natureza (realizado + projetado), sobra normal e a meta de sobra limpa. */
+function NaturezaCard({ n }: { n: Natureza }) {
+  const rows = [
+    ...n.realized.map(r => ({ month: r.month, proj: false, ...r.saida, sobra: sobraNormal(r) })),
+    ...n.projected.map(r => ({ month: r.month, proj: true, ...r.saida, sobra: sobraNormal(r) })),
+  ];
+  const split = (r: (typeof rows)[number]) => Object.fromEntries(NATURES.map(k => [r.proj ? `${k}P` : k, r[k]]));
+  const data = rows.map(r => ({ month: r.month, Sobra: r.sobra, ...split(r) }));
+  const depois = n.sobraMedia - Math.round(n.projected.reduce((t, p) => t + p.saida.imprevisto, 0) / n.projected.length);
+  const ticks = niceTicks(Math.max(n.meta, ...rows.map(r => Math.max(r.sobra, NATURES.reduce((t, k) => t + r[k], 0)))));
+  return (
+    <Card icon={Scale} title="Sobra normal e meta" note="Só fixo e recorrente entram na sobra normal. Planejado e imprevisto ficam de fora.">
+      <p className="text-lg font-semibold leading-snug text-balance" role="status">{n.sentence}</p>
+      <p className="mt-1 text-sm text-muted">Depois dos imprevistos: <strong className="text-ink"><Money cents={depois} /> por mês</strong></p>
+      <div role="img" aria-label={`Saídas por natureza nos últimos ${n.realized.length} meses e nos próximos ${n.projected.length}, com a sobra normal e a meta de ${formatBRL(n.meta)}. ${n.sentence}`} className="mt-4 h-80 w-full">
+        <ResponsiveContainer>
+          <ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }} barCategoryGap="12%">
+            <CartesianGrid vertical={false} stroke={CHART.grid} />
+            <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
+            <YAxis tickFormatter={(c: number) => tickBRL(c).replace(/^R\$\s*/, '')} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={60} ticks={ticks} />
+            <Tooltip content={<BRLTooltip labelFmt={m => monthLong(m) + (m >= n.projected[0].month ? ' (projetado)' : '')} />} cursor={{ fill: CHART.cursor }} />
+            {NATURES.map(k => <Bar key={k} dataKey={k} name={NATURE_LABEL[k]} stackId="s" fill={NATURE_COLOR[k]} isAnimationActive={false} />)}
+            {NATURES.map(k => <Bar key={`${k}P`} dataKey={`${k}P`} name={`${NATURE_LABEL[k]} (projetado)`} stackId="s" fill={NATURE_COLOR[k]} fillOpacity={0.45} isAnimationActive={false} />)}
+            <Line type="monotone" dataKey="Sobra" name="Sobra normal" stroke={CHART.accent} strokeWidth={3} dot={false} isAnimationActive={false} />
+            <ReferenceLine y={n.meta} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: `Meta ${tickBRL(n.meta)}`, position: 'insideTopLeft', fontSize: 12, fill: CHART.tick }} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {NATURES.map(k => <li key={k} className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm" style={{ background: NATURE_COLOR[k] }} />{NATURE_LABEL[k]}</li>)}
+        <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/45" />Barras claras: projetado</li>
+        <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-[3px] border-accent" />Sobra normal</li>
+      </ul>
+      <details className="mt-4">
+        <summary className="cursor-pointer text-sm font-medium">Ver os meses em lista</summary>
+        <Table className="mt-3" caption="Saídas por natureza e sobra normal, por mês" head={['Mês', ...NATURES.map(k => <span key={k} className="block text-right">{NATURE_LABEL[k]}</span>), <span key="s" className="block text-right">Sobra normal</span>]}>
+          {rows.map(r => (
+            <tr key={r.month}>
+              <td className="font-medium">{monthLong(r.month)}{r.proj && <span className="font-normal text-muted"> (projetado)</span>}</td>
+              {NATURES.map(k => <td key={k} className="text-right"><Money cents={r[k]} /></td>)}
+              <td className={`text-right font-medium ${r.sobra < 0 ? 'text-bad' : ''}`}><Money cents={r.sobra} /></td>
+            </tr>
+          ))}
+        </Table>
+      </details>
+    </Card>
   );
 }
 
