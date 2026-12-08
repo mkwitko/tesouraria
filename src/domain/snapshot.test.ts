@@ -168,7 +168,7 @@ describe('contribuições e repasses com menos de 5 contribuintes (C1, C2, M6)',
   it('v3: entradas e saídas por área, fundos dos dois lados, onde estamos', () => {
     const s = v3({ '2026-10': recs('2026-10') });
     expect(s.version).toBe(3);
-    expect(s.fluxo.entradas).toEqual([{ name: 'Mensalidades', cents: 80000 }, { name: 'Doações e dízimos', cents: 40000 }, { name: 'Eventos e vendas', cents: 6000 }, { name: 'Outras de associados', cents: 3000 }]);
+    expect(s.fluxo.entradas).toEqual([{ name: 'Mensalidades', cents: 80000 }, { name: 'Doações', cents: 40000 }, { name: 'Eventos e vendas', cents: 6000 }, { name: 'Outras de associados', cents: 3000 }]);
     expect(s.fluxo.saidas).toEqual([{ name: 'Contas da casa', cents: 1000 }]);
     expect(s.fluxo).toMatchObject({ fundosEntradaCents: 13000, fundosSaidaCents: 12000 });
     expect(s.onde.saldoCents).toBe(500000);
