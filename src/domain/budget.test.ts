@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AREAS } from './areas';
-import { actualByArea, avgMonthly, budgetTotals, parseBudget, scaleMonths, suggestBudget, withPrevious, ytd, type Budget, type BudgetData } from './budget';
+import { actualByArea, avgMonthly, budgetTotals, parseBudget, scaleMonths, splitSavedBudget, suggestBudget, withPrevious, ytd, type Budget, type BudgetData } from './budget';
 import { DEFAULT_HEALTH, type BalanceteLine, type MonthSummary } from './types';
 
 const L = (code: string, kind: 'receita' | 'despesa', cents: number): BalanceteLine => ({ code, name: `Conta ${code}`, level: code ? code.split('.').length : 0, kind, cents });
@@ -122,5 +122,26 @@ describe('revisão final', () => {
     const r = scaleMonths([-100, 300, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 100);
     expect(r.every(x => x >= 0)).toBe(true);
     expect(r.reduce((t, x) => t + x, 0)).toBe(1200);
+  });
+});
+
+describe('splitSavedBudget e metaSobra', () => {
+  // 25% das doações no histórico: 1.1.1.01.0002 = 250, 1.1.1.01.0003 = 750 por mês
+  const hist = Array.from({ length: 12 }, (_, i) => month(`2026-${String(i + 1).padStart(2, '0')}`, { extra: [L('1.1.1.01.0002', 'receita', 250), L('1.1.1.01.0003', 'receita', 750)] }));
+  const base = (months: Record<string, number[]>): BudgetData => ({ months, imprevistosPct: 10 });
+  it('divide a origem pela participação realizada', () => {
+    const r = splitSavedBudget(base({ 'doacoes-dizimos': twelve(1000) }), A, hist, '2027-01');
+    expect(r.months.doacoes).toEqual(twelve(250));
+    expect(r.months['doacoes-dizimos']).toEqual(twelve(750));
+  });
+  it('sem histórico a origem fica inteira; destino já orçado não muda', () => {
+    expect(splitSavedBudget(base({ 'doacoes-dizimos': twelve(1000) }), A, [], '2027-01').months.doacoes).toEqual(twelve(0));
+    const b = base({ 'doacoes-dizimos': twelve(1000), doacoes: twelve(5) });
+    expect(splitSavedBudget(b, A, hist, '2027-01')).toEqual(b);
+  });
+  it('parseBudget aceita metaSobraCents válida e rejeita negativa', () => {
+    const b = { year: 2026, months: { x: twelve(1) }, imprevistosPct: 10, updatedAt: 'a', updatedBy: 'b' };
+    expect(parseBudget({ ...b, metaSobraCents: 500000 })!.metaSobraCents).toBe(500000);
+    expect(parseBudget({ ...b, metaSobraCents: -1 })).toBeNull();
   });
 });

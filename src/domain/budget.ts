@@ -5,10 +5,11 @@ import { baseline } from './simulator';
 import type { Cents, HealthSettings, Month, MonthSummary } from './types';
 
 /** Valores por área, 12 por ano (jan..dez), em centavos. */
-export interface BudgetData { months: Record<string, Cents[]>; imprevistosPct: number; metaObra?: { nome: string; cents: Cents } }
+export interface BudgetData { months: Record<string, Cents[]>; imprevistosPct: number; metaObra?: { nome: string; cents: Cents }; metaSobraCents?: Cents }
 /** Documento budgets/{ano}; `previous` guarda só a versão anterior (desfazer um passo). */
 export interface Budget extends BudgetData { year: number; updatedAt: string; updatedBy: string; previous?: BudgetData & { updatedAt: string; updatedBy: string } }
 export const DEFAULT_IMPREVISTOS_PCT = 10;
+export const DEFAULT_META_SOBRA = 500000;
 
 const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0);
 const monthsOf = (year: number): Month[] => Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
@@ -109,7 +110,8 @@ function parseData(r: Record<string, unknown>): BudgetData | null {
   }
   const meta = r.metaObra as { nome?: unknown; cents?: unknown } | undefined;
   if (meta !== undefined && (typeof meta?.nome !== 'string' || !isCents(meta.cents))) return null;
-  return { months, imprevistosPct: r.imprevistosPct as number, ...(meta && { metaObra: { nome: meta.nome as string, cents: meta.cents as Cents } }) };
+  if (r.metaSobraCents !== undefined && !isCents(r.metaSobraCents)) return null;
+  return { months, imprevistosPct: r.imprevistosPct as number, ...(r.metaSobraCents !== undefined && { metaSobraCents: r.metaSobraCents as Cents }), ...(meta && { metaObra: { nome: meta.nome as string, cents: meta.cents as Cents } }) };
 }
 
 /** Valida budgets/{ano}; inválido → null. */
@@ -133,4 +135,24 @@ export function withPrevious(old: Budget | null, next: Omit<Budget, 'previous'>)
   const { previous: _drop, year: _y, ...prev } = old;
   void _drop; void _y;
   return { ...next, previous: prev };
+}
+
+/** Áreas que nasceram da divisão de outra: orçamento salvo antes da divisão repassa a parte do destino pela proporção realizada. */
+const SPLITS = [['doacoes-dizimos', 'doacoes'], ['eventos-vendas', 'promocoes-entrada'], ['taxas', 'cartao'], ['taxas', 'taxas-municipais'], ['manutencao', 'manutencao-predial'], ['eventos', 'promocoes-saida']] as const;
+
+/** Divide o orçamento salvo: destino = origem × participação do destino nos últimos 12 meses fechados (sem histórico, 0); a origem fica com o resto. */
+export function splitSavedBudget(saved: BudgetData, areas: Area[], months: MonthSummary[], now: Month): BudgetData {
+  const closed = months.filter(m => m.month < now && !m.balancete.preliminary).sort((a, b) => a.month.localeCompare(b.month)).slice(-12);
+  const tot: Record<string, Cents> = {};
+  for (const m of closed) for (const [id, c] of Object.entries(actualByArea(m, areas).byArea)) tot[id] = (tot[id] ?? 0) + c;
+  const out = { ...saved, months: { ...saved.months } };
+  for (const [from, to] of SPLITS) {
+    const orig = out.months[from];
+    if (!orig || out.months[to]) continue;
+    const den = (tot[from] ?? 0) + (tot[to] ?? 0), share = den > 0 ? Math.max(0, tot[to] ?? 0) / den : 0;
+    const dest = orig.map(x => Math.round(x * share));
+    out.months[to] = dest;
+    out.months[from] = orig.map((x, i) => x - dest[i]);
+  }
+  return out;
 }
