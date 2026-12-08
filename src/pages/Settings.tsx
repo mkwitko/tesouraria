@@ -10,6 +10,7 @@ import { autoMatch, chartOf, leafAccounts, type AccountMap } from '../domain/acc
 import { DEFAULT_AREAS, NATURES, NATURE_LABEL, areaOf, moveCode, natureOf, type Area, type Nature } from '../domain/areas';
 import { suggestNatures, type NatureSuggestion } from '../domain/suggestNature';
 import { currentMonth } from '../domain/memberAnalytics';
+import Assistant from './settings/Assistant';
 import { mergeTipos, parseTipos, tiposCount, type Tipo } from '../domain/tipos';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
@@ -353,12 +354,13 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
 export default function Settings() {
   const { data, error, loading } = useAsync(() => Promise.all([getHealthSettings(), listMonths().catch(() => [] as MonthSummary[]), listAccountMap(), getRealValorTipos(), getAreas()]));
   const [fresh, setFresh] = useState<Tipo[] | null>(null);
+  const [areasNow, setAreasNow] = useState<{ v: number; list: Area[] } | null>(null); // áreas mudadas pelo assistente: remonta o editor
   const { hash } = useLocation();
   useEffect(() => { if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [data, hash]);
   return (
     <>
       <PageHeader title="Configurações" sub="Regras que classificam o balancete do Real Valor para o painel. Os valores do Real Valor não mudam." />
-      {data ? <><Form initial={data[0]} month={data[1].at(-1)} /><LegacyAccounts initial={data[2]} months={data[1]} tipos={fresh ?? data[3]} /><PlanoRealValor tipos={fresh ?? data[3]} onSaved={setFresh} /><BudgetAreas initial={data[4]} months={data[1]} tipos={fresh ?? data[3]} /></> : <Loading loading={loading} error={error} />}
+      {data ? <><Form initial={data[0]} month={data[1].at(-1)} /><LegacyAccounts initial={data[2]} months={data[1]} tipos={fresh ?? data[3]} /><PlanoRealValor tipos={fresh ?? data[3]} onSaved={setFresh} /><Assistant months={data[1]} onAreas={list => setAreasNow(a => ({ v: (a?.v ?? 0) + 1, list }))} /><BudgetAreas key={areasNow?.v ?? 0} initial={areasNow?.list ?? data[4]} months={data[1]} tipos={fresh ?? data[3]} /></> : <Loading loading={loading} error={error} />}
     </>
   );
 }

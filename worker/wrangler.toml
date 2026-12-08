@@ -10,3 +10,5 @@ ALLOWED_ORIGINS = "https://central-tesouraria-mjc.web.app,https://central-tesour
 [[r2_buckets]]
 binding = "FILES"
 bucket_name = "tesouraria-docs"
+
+# Segredo do assistente (não vai aqui): wrangler secret put ANTHROPIC_API_KEY
