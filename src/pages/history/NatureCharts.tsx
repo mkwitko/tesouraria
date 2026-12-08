@@ -28,6 +28,7 @@ export function natureParams(v: NatureParams): URLSearchParams {
 }
 
 const GREY = CHART.expense;
+const tickShort = (c: number) => tickBRL(c).replace(/^R\$\s*/, ''); // eixo sem R$ para sobrar largura no celular (valores em reais)
 const EXTRA: Nature[] = ['planejado', 'imprevisto'];
 
 export function NatureCharts({ months, areas, metaCents }: { months: MonthSummary[]; areas: Area[]; metaCents?: number }) {
@@ -62,9 +63,9 @@ export function NatureCharts({ months, areas, metaCents }: { months: MonthSummar
           <BarChart data={flat(k)} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="12%">
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
-            <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={84} />
+            <YAxis tickFormatter={tickShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={64} />
             <Tooltip content={<BRLTooltip labelFmt={labelFmt} />} cursor={{ fill: CHART.cursor }} />
-            {v.sel.map(n => <Bar key={n} dataKey={n} name={NATURE_LABEL[n]} stackId="s" fill={NATURE_COLOR[n]} isAnimationActive={false} />)}
+            {v.sel.map(n => <Bar key={n} dataKey={n} name={NATURE_LABEL[n]} stackId="s" fill={NATURE_COLOR[n]} stroke={CHART.white} strokeWidth={1} isAnimationActive={false} />)}
             {v.repasses && <Bar dataKey="Repasses" name="Repasses" stackId="s" fill={GREY} fillOpacity={0.45} isAnimationActive={false} />}
           </BarChart>
         </ResponsiveContainer>
@@ -74,12 +75,15 @@ export function NatureCharts({ months, areas, metaCents }: { months: MonthSummar
 
   return (
     <Card icon={Layers} title="Fixo, recorrente e extraordinário" note="Marque o que quer ver. A sobra considera só o que está marcado." actions={
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="O que mostrar">
-        {NATURES.map(n => <button key={n} type="button" aria-pressed={v.sel.includes(n)} onClick={() => toggle([n])} className={pill(v.sel.includes(n))}><span aria-hidden className="size-2.5 rounded-full" style={{ background: NATURE_COLOR[n] }} />{NATURE_LABEL[n]}</button>)}
+        {NATURES.map(n => <button key={n} type="button" aria-pressed={v.sel.includes(n)} onClick={() => toggle([n])} className={pill(v.sel.includes(n))}><span aria-hidden className="size-2.5 rounded-full ring-1 ring-white" style={{ background: NATURE_COLOR[n] }} />{NATURE_LABEL[n]}</button>)}
         <button type="button" aria-pressed={extra} onClick={() => toggle(EXTRA)} className={pill(extra)}>Extraordinário</button>
         <button type="button" aria-pressed={v.repasses} onClick={() => set({ repasses: !v.repasses })} className={pill(v.repasses)}>Repasses</button>
-        <span className="mx-1 w-px self-stretch bg-line" aria-hidden />
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Período">
         {([[12, '12 meses'], [0, 'Tudo']] as const).map(([n, l]) => <button key={l} type="button" aria-pressed={v.range === n} onClick={() => set({ range: n })} className={pill(v.range === n)}>{l}</button>)}
+      </div>
       </div>
     }>
       {none ? <p role="status" className="py-8 text-center text-muted">Marque ao menos uma natureza.</p> : <>
@@ -91,7 +95,7 @@ export function NatureCharts({ months, areas, metaCents }: { months: MonthSummar
             <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap="12%">
               <CartesianGrid vertical={false} stroke={CHART.grid} />
               <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
-              <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={84} />
+              <YAxis tickFormatter={tickShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={64} />
               <Tooltip content={<BRLTooltip labelFmt={labelFmt} />} cursor={{ fill: CHART.cursor }} />
               <ReferenceLine y={0} stroke={CHART.ink} strokeOpacity={0.5} />
               <ReferenceLine y={meta} stroke={CHART.ink} strokeDasharray="6 4" ifOverflow="extendDomain" label={{ value: `Meta ${tickBRL(meta)}`, position: 'insideTopLeft', fontSize: 12, fill: CHART.tick }} />
@@ -104,6 +108,7 @@ export function NatureCharts({ months, areas, metaCents }: { months: MonthSummar
         <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {v.sel.map(n => <li key={n} className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm" style={{ background: NATURE_COLOR[n] }} />{NATURE_LABEL[n]}</li>)}
           {v.repasses && <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/45" />Repasses</li>}
+          {prelim.size > 0 && <li className="flex items-center gap-2 text-muted"><span aria-hidden className="size-3 rounded-sm bg-accent/45" />Barra clara na sobra: mês prévio</li>}
         </ul>
         <details className="mt-4">
           <summary className="cursor-pointer text-sm font-medium">Ver os meses em lista</summary>

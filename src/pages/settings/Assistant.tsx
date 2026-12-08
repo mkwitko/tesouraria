@@ -99,7 +99,8 @@ export default function Assistant({ months, onAreas }: { months: MonthSummary[];
         {msg && <div className="mt-4"><Alert tone={msg.ok ? 'info' : 'bad'}>{msg.t}</Alert></div>}
         {done && (
           <div className="mt-3">
-            <ul className="space-y-0.5 text-sm">{done.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            <p className="text-sm font-medium">O que mudou (já salvo)</p>
+            <ul className="mt-1 space-y-0.5 text-sm">{done.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
             <button type="button" className={`${btnGhost} mt-3`} disabled={busy} onClick={() => void desfazer()}>Desfazer</button>
           </div>
         )}

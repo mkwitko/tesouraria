@@ -147,7 +147,8 @@ function NaturezaCard({ n }: { n: Natureza }) {
             <Tooltip content={<BRLTooltip labelFmt={m => monthLong(m) + (m >= n.projected[0].month ? ' (projetado)' : '')} />} cursor={{ fill: CHART.cursor }} />
             {NATURES.map(k => <Bar key={k} dataKey={k} name={NATURE_LABEL[k]} stackId="s" fill={NATURE_COLOR[k]} isAnimationActive={false} />)}
             {NATURES.map(k => <Bar key={`${k}P`} dataKey={`${k}P`} name={`${NATURE_LABEL[k]} (projetado)`} stackId="s" fill={NATURE_COLOR[k]} fillOpacity={0.45} isAnimationActive={false} />)}
-            <Line type="monotone" dataKey="Sobra" name="Sobra normal" stroke={CHART.accent} strokeWidth={3} dot={false} isAnimationActive={false} />
+            <Line type="monotone" dataKey="Sobra" legendType="none" stroke={CHART.white} strokeWidth={7} dot={false} activeDot={false} isAnimationActive={false} tooltipType="none" />
+            <Line type="monotone" dataKey="Sobra" name="Sobra normal" stroke={CHART.ink} strokeWidth={2.5} dot={{ r: 3.5, fill: CHART.white, stroke: CHART.ink, strokeWidth: 2 }} isAnimationActive={false} />
             <ReferenceLine y={n.meta} stroke={CHART.ink} strokeDasharray="6 4" ifOverflow="extendDomain" label={{ value: `Meta ${tickBRL(n.meta)}`, position: 'insideTopLeft', fontSize: 12, fill: CHART.tick }} />
           </ComposedChart>
         </ResponsiveContainer>
@@ -155,7 +156,7 @@ function NaturezaCard({ n }: { n: Natureza }) {
       <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         {NATURES.map(k => <li key={k} className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm" style={{ background: NATURE_COLOR[k] }} />{NATURE_LABEL[k]}</li>)}
         <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded-sm bg-muted/45" />Barras claras: projetado</li>
-        <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-[3px] border-accent" />Sobra normal</li>
+        <li className="flex items-center gap-2"><span aria-hidden className="h-0 w-4 border-t-[3px] border-ink" />Sobra normal (linha)</li>
       </ul>
       <details className="mt-4">
         <summary className="cursor-pointer text-sm font-medium">Ver os meses em lista</summary>

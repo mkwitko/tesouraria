@@ -88,7 +88,7 @@ export function Natureza({ s }: { s: S }) {
             <YAxis {...yAxis(max)} />
             <Tooltip {...tooltipStyle} labelFormatter={l => monthLong(String(l))} />
             <Legend {...legend} />
-            {NATURES.map(k => <Bar key={k} dataKey={k} name={NATURE_LABEL[k]} stackId="s" fill={NATURE_FILL[k]} isAnimationActive={anim} animationDuration={900} />)}
+            {NATURES.map(k => <Bar key={k} dataKey={k} name={NATURE_LABEL[k]} stackId="s" fill={NATURE_FILL[k]} stroke={C.white} strokeWidth={2} isAnimationActive={anim} animationDuration={900} />)}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

@@ -261,9 +261,11 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
   const extras = areas.filter(a => a.group === 'extra');
   const entradas = areas.filter(a => a.side === 'entrada' && a.group === 'receita');
   const natureSel = (a: Area) => (
-    <select aria-label={`Natureza de ${a.name}`} className={`${field} w-auto shrink-0`} value={natureOf(a) ?? ''} onChange={e => set(a.id, { nature: e.target.value as Nature })}>
-      {NATURES.map(n => <option key={n} value={n}>{NATURE_LABEL[n]}</option>)}
-    </select>
+    <label className="flex shrink-0 items-center gap-1.5 text-sm"><span className="text-ink-soft">Natureza<span className="sr-only"> de {a.name}</span></span>
+      <select className={`${field} w-auto`} value={natureOf(a) ?? ''} onChange={e => set(a.id, { nature: e.target.value as Nature })}>
+        {NATURES.map(n => <option key={n} value={n}>{NATURE_LABEL[n]}</option>)}
+      </select>
+    </label>
   );
   const set = (id: string, patch: Partial<Area>) => setAreas(as => as.map(a => (a.id === id ? { ...a, ...patch } : a)));
   async function save() {
@@ -282,8 +284,8 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
   }
   return (
     <div id="areas" className="mt-5">
-      <Card icon={Wallet} title="Áreas do orçamento" note="Cada conta do Real Valor pertence a uma área. Fundos aparecem nos dois lados; investimento e adiantamentos não são orçados." actions={<>
-        <button type="button" className={btnGhost} onClick={() => void suggest()}>Sugerir naturezas</button>
+      <Card icon={Wallet} title="Áreas do orçamento" note="Cada conta do Real Valor pertence a uma área. A natureza diz se o gasto é fixo, recorrente, planejado ou imprevisto. Fundos aparecem nos dois lados; investimento e adiantamentos não são orçados." actions={<>
+        <button type="button" className={btnGhost} title="Escolhe fixo, recorrente, planejado ou imprevisto pelo histórico e salva; dá para desfazer" onClick={() => void suggest()}>Sugerir naturezas</button>
         <button type="button" className={btnGhost} onClick={() => { if (confirm('Voltar às áreas padrão?')) setAreas(DEFAULT_AREAS); }}>Restaurar padrão</button>
         <button type="button" className={btnPrimary} onClick={save}>Salvar áreas</button>
       </>}>
@@ -304,7 +306,7 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
         <h3 className="text-sm font-semibold">Dia a dia</h3>
         <ul className="mt-2 grid gap-2 sm:grid-cols-2">
           {dia.map(a => (
-            <li key={a.id} className="flex items-center gap-3">
+            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <label className="sr-only" htmlFor={`area-${a.id}`}>Nome da área {a.name}</label>
               <input id={`area-${a.id}`} className={`${field} min-w-0 flex-1`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
               <label className="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" checked={!!a.recorrente} onChange={e => set(a.id, { recorrente: e.target.checked })} />Recorrente</label>
@@ -315,7 +317,7 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
         <h3 className="mt-5 text-sm font-semibold">Fora do dia a dia (eventos, departamentos e doações)</h3>
         <ul className="mt-2 grid gap-2 sm:grid-cols-2">
           {extras.map(a => (
-            <li key={a.id} className="flex items-center gap-3">
+            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <label className="sr-only" htmlFor={`area-${a.id}`}>Nome da área {a.name}</label>
               <input id={`area-${a.id}`} className={`${field} min-w-0 flex-1`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
               {natureSel(a)}
@@ -325,7 +327,7 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
         <h3 className="mt-5 text-sm font-semibold">Entradas</h3>
         <ul className="mt-2 grid gap-2 sm:grid-cols-2">
           {entradas.map(a => (
-            <li key={a.id} className="flex items-center gap-3">
+            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <label className="sr-only" htmlFor={`area-${a.id}`}>Nome da área {a.name}</label>
               <input id={`area-${a.id}`} className={`${field} min-w-0 flex-1`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
               {natureSel(a)}
