@@ -9,7 +9,7 @@ import { applyRules, DEFAULT_CASHBOXES, DEFAULT_RULES } from '../domain/cashboxe
 import { duesMonthly, mergeDues, type DuesImport } from '../domain/dues';
 import { buildMonthSummary } from '../domain/summary';
 import { migrateHealth } from '../domain/health';
-import { DEFAULT_AREAS, parseAreas, type Area } from '../domain/areas';
+import { AREAS_VERSION, DEFAULT_AREAS, migrateAreas, parseAreas, type Area } from '../domain/areas';
 import { parseBudget, withPrevious, type Budget, type BudgetData } from '../domain/budget';
 import { DEFAULT_HEALTH } from '../domain/types';
 import type {
@@ -228,9 +228,30 @@ export async function getHealthSettings(): Promise<HealthSettings> {
 }
 export const saveHealthSettings = (s: HealthSettings) => setDoc(doc(db, 'settings', 'health'), s);
 
-/** Áreas do orçamento (settings/areas.list); ausente ou inválido → padrão. */
-export const getAreas = () => getDoc(doc(db, 'settings', 'areas')).then(s => (s.exists() && parseAreas(s.data().list)) || DEFAULT_AREAS);
-export const saveAreas = (list: Area[]) => setDoc(doc(db, 'settings', 'areas'), { list: JSON.parse(JSON.stringify(list)) as Area[] });
+/** Áreas do orçamento (settings/areas); ausente ou inválido → padrão. Versão antiga é migrada e regravada (falha na gravação não impede a leitura). */
+export async function getAreas(): Promise<Area[]> {
+  const snap = await getDoc(doc(db, 'settings', 'areas'));
+  const list = snap.exists() ? parseAreas(snap.data().list) : null;
+  if (!list) return DEFAULT_AREAS;
+  const r = migrateAreas(list, Number(snap.data()?.version) || 1);
+  if (r.changed) await setDoc(doc(db, 'settings', 'areas'), { ...snap.data(), list: JSON.parse(JSON.stringify(r.list)) as Area[], version: AREAS_VERSION }).catch(() => undefined);
+  return r.list;
+}
+const plain = (list: Area[]) => JSON.parse(JSON.stringify(list)) as Area[];
+/** Grava a lista guardando a atual em `previous` (desfazer um passo). */
+export async function saveAreas(list: Area[]): Promise<void> {
+  const previous = await getDoc(doc(db, 'settings', 'areas')).then(s => (s.exists() ? parseAreas(s.data().list) : null));
+  await setDoc(doc(db, 'settings', 'areas'), { list: plain(list), version: AREAS_VERSION, ...(previous && { previous: plain(previous) }), updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.email ?? '' });
+}
+/** Volta para a lista anterior; sem anterior → null. */
+export async function undoAreas(): Promise<Area[] | null> {
+  const snap = await getDoc(doc(db, 'settings', 'areas'));
+  const old = snap.exists() ? parseAreas(snap.data().previous) : null;
+  if (!old) return null;
+  const previous = migrateAreas(old, 1).list; // a anterior pode ser de antes da natureza; a migração é idempotente
+  await setDoc(doc(db, 'settings', 'areas'), { list: plain(previous), version: AREAS_VERSION, updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.email ?? '' });
+  return previous;
+}
 /** Orçamento do ano (budgets/{ano}). */
 export const getBudget = (year: number) => getDoc(doc(db, 'budgets', String(year))).then(s => (s.exists() ? parseBudget(s.data()) : null));
 /** Grava a nova versão guardando a atual como anterior (desfazer um passo). */
@@ -349,4 +370,11 @@ export async function logExport(kind: string, rowCount: number): Promise<void> {
   const byEmail = auth.currentUser?.email;
   if (!byEmail) throw new Error('Sessão sem e-mail: entre novamente para exportar');
   await addDoc(col('exportLog'), { kind, at: serverTimestamp(), rowCount, byEmail });
+}
+
+/** Auditoria da IA: pedido, operações propostas e resposta; as regras exigem o próprio e-mail e a hora do servidor. */
+export async function logAi(entry: { prompt: string; ops: unknown[]; message: string }): Promise<void> {
+  const byEmail = auth.currentUser?.email;
+  if (!byEmail) throw new Error('Sessão sem e-mail: entre novamente');
+  await addDoc(col('aiLog'), { ...entry, at: serverTimestamp(), byEmail });
 }

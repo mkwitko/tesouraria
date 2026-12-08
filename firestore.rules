@@ -16,6 +16,17 @@ service cloud.firestore {
         && request.resource.data.byEmail == request.auth.token.email && request.resource.data.at == request.time;
       allow update, delete: if false;
     }
+    // registro de auditoria da IA (pedido, operações propostas, resposta): só cria, com o próprio e-mail e a hora do servidor
+    match /aiLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['prompt', 'ops', 'message', 'at', 'byEmail'])
+        && request.resource.data.keys().hasAll(['prompt', 'ops', 'message', 'at', 'byEmail'])
+        && request.resource.data.prompt is string && request.resource.data.prompt.size() <= 2000
+        && request.resource.data.ops is list && request.resource.data.message is string
+        && request.resource.data.byEmail == request.auth.token.email && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
     // arquivamento de apresentação: o snapshot continua imutável; a marca fica ao lado, com quem e quando
     match /snapshotMeta/{id} {
       allow read: if isAdmin();
@@ -25,7 +36,7 @@ service cloud.firestore {
         && exists(/databases/$(db)/documents/snapshots/$(id));
       allow delete: if false;
     }
-    // regras são aditivas: o curinga não pode liberar escrita em snapshots, no registro de exportação nem no arquivamento
-    match /{col}/{document=**} { allow read: if isAdmin(); allow write: if isAdmin() && col != 'snapshots' && col != 'exportLog' && col != 'snapshotMeta'; }
+    // regras são aditivas: o curinga não pode liberar escrita em snapshots, no registro de exportação, no da IA nem no arquivamento
+    match /{col}/{document=**} { allow read: if isAdmin(); allow write: if isAdmin() && col != 'snapshots' && col != 'exportLog' && col != 'aiLog' && col != 'snapshotMeta'; }
   }
 }

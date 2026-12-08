@@ -109,4 +109,16 @@ describe('firestore.rules', () => {
     await assertFails(setDoc(doc(fs(ADMIN, false), 'exportLog/e7'), log()));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as unknown as Firestore, 'exportLog/e1')));
   });
+  it('aiLog: admin só cria (chaves exatas, próprio e-mail, hora do servidor); nada altera, apaga ou escreve pelo curinga', async () => {
+    const ok = as(ADMIN, true) as unknown as Firestore;
+    const log = (byEmail = ADMIN, extra = {}) => ({ prompt: 'mover cartão', ops: [{ op: 'rename' }], message: 'ok', at: serverTimestamp(), byEmail, ...extra });
+    await assertSucceeds(setDoc(doc(ok, 'aiLog/a1'), log()));
+    await assertSucceeds(getDoc(doc(ok, 'aiLog/a1')));
+    await assertFails(setDoc(doc(ok, 'aiLog/a2'), log('outro@udv.org.br')));
+    await assertFails(updateDoc(doc(ok, 'aiLog/a1'), { message: 'x' }));
+    await assertFails(deleteDoc(doc(ok, 'aiLog/a1')));
+    await assertFails(setDoc(doc(ok, 'aiLog/a3'), log(ADMIN, { extra: 1 })));
+    await assertFails(setDoc(doc(ok, 'aiLog/a4'), log(ADMIN, { prompt: 'x'.repeat(2001) })));
+    await assertFails(setDoc(doc(ok, 'aiLog/a5'), { ...log(), at: '2020-01-01T00:00:00Z' }));
+  });
 });
