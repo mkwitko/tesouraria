@@ -1,6 +1,6 @@
 # Custos e receitas por natureza: fixo, recorrente e extraordinário
 
-Status: proposto em 2026-12-08, aguardando aprovação do usuário (inclui natureza planejado × imprevisto e configuração pela IA).
+Status: implementado em 2026-12-08 (branch feat/natureza).
 Estende: `2026-12-07-orcamento-e-simplificacao-design.md` (áreas, Orçamento, Futuro, Histórico, slides v3).
 
 ## Intenção
