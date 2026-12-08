@@ -5,9 +5,11 @@ import { monthShort } from '../components/format';
 import { Money } from '../components/Money';
 import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
 import { Alert, Card, EmptyState, Loading, PageHeader, Summary, Tag, btnGhost, btnPrimary, field, pill } from '../components/ui';
-import { getAreas, getHealthSettings, getRealValorTipos, saveAreas, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos, undoRealValorTipos } from '../data/repo';
+import { getAreas, getHealthSettings, getRealValorTipos, saveAreas, undoAreas, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos, undoRealValorTipos } from '../data/repo';
 import { autoMatch, chartOf, leafAccounts, type AccountMap } from '../domain/accounts';
 import { DEFAULT_AREAS, NATURES, NATURE_LABEL, areaOf, moveCode, natureOf, type Area, type Nature } from '../domain/areas';
+import { suggestNatures, type NatureSuggestion } from '../domain/suggestNature';
+import { currentMonth } from '../domain/memberAnalytics';
 import { mergeTipos, parseTipos, tiposCount, type Tipo } from '../domain/tipos';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
@@ -251,6 +253,7 @@ function PlanoRealValor({ tipos, onSaved }: { tipos: Tipo[]; onSaved: (t: Tipo[]
 function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: MonthSummary[]; tipos: Tipo[] }) {
   const [areas, setAreas] = useState(initial);
   const [msg, setMsg] = useState('');
+  const [changes, setChanges] = useState<NatureSuggestion[] | null>(null);
   const chart = chartOf(months.flatMap(m => m.balancete.lines), tipos);
   const accounts = (['receita', 'despesa'] as const).flatMap(kind => leafAccounts(chart, kind).map(a => ({ ...a, kind })));
   const dia = areas.filter(a => a.group === 'dia-a-dia');
@@ -266,13 +269,37 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
     setMsg('');
     try { await saveAreas(areas); setMsg('Áreas salvas. O Orçamento usa a regra nova na próxima abertura.'); } catch (e) { setMsg(`Não foi possível salvar: ${(e as Error).message}`); }
   }
+  async function suggest() {
+    setMsg('');
+    const found = suggestNatures(months, areas, currentMonth());
+    if (!found.length) { setChanges([]); return; }
+    const next = areas.map(a => { const f = found.find(x => x.id === a.id); return f ? { ...a, nature: f.to } : a; });
+    try { await saveAreas(next); setAreas(next); setChanges(found); } catch (e) { setMsg(`Não foi possível salvar: ${(e as Error).message}`); }
+  }
+  async function undo() {
+    try { const prev = await undoAreas(); if (prev) { setAreas(prev); setChanges(null); setMsg('Naturezas anteriores restauradas.'); } else setMsg('Não há versão anterior.'); } catch (e) { setMsg(`Não foi possível desfazer: ${(e as Error).message}`); }
+  }
   return (
     <div id="areas" className="mt-5">
       <Card icon={Wallet} title="Áreas do orçamento" note="Cada conta do Real Valor pertence a uma área. Fundos aparecem nos dois lados; investimento e adiantamentos não são orçados." actions={<>
+        <button type="button" className={btnGhost} onClick={() => void suggest()}>Sugerir naturezas</button>
         <button type="button" className={btnGhost} onClick={() => { if (confirm('Voltar às áreas padrão?')) setAreas(DEFAULT_AREAS); }}>Restaurar padrão</button>
         <button type="button" className={btnPrimary} onClick={save}>Salvar áreas</button>
       </>}>
         {msg && <p role="status" className="mb-3 text-sm font-medium">{msg}</p>}
+        {changes && (
+          <div role="status" className="mb-4 rounded-xl border border-line p-3.5">
+            {changes.length === 0 ? <p className="text-sm">Nenhuma natureza muda com o histórico.</p> : (
+              <>
+                <p className="text-sm font-medium">O que mudou (já salvo)</p>
+                <ul className="mt-1.5 space-y-0.5 text-sm">
+                  {changes.map(c => <li key={c.id}>{c.name}: {c.from ? NATURE_LABEL[c.from] : '—'} → <span className="font-medium">{NATURE_LABEL[c.to]}</span> <span className="text-muted">({c.reason})</span></li>)}
+                </ul>
+                <button type="button" className={`${btnGhost} mt-3`} onClick={() => void undo()}>Desfazer</button>
+              </>
+            )}
+          </div>
+        )}
         <h3 className="text-sm font-semibold">Dia a dia</h3>
         <ul className="mt-2 grid gap-2 sm:grid-cols-2">
           {dia.map(a => (
