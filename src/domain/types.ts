@@ -1,3 +1,4 @@
+import type { BySide } from './nature';
 export type Cents = number;
 export type Month = string; // YYYY-MM
 // legacyCategory: nome do Real Valor antigo ainda sem conta atual (category ''); some quando o mapeamento dá a conta
@@ -68,6 +69,8 @@ export interface PresentationSnapshotV3 extends Omit<PresentationSnapshotV2, 've
   sazonal: string[]; // frases de meses fortes e fracos (entradas e saídas)
   orcamento: { name: string; orcadoCents: Cents | null; realizadoCents: Cents }[];
   futuro: { points: { month: Month; saldoCents: Cents; reservaCents: Cents }[]; sentence: string } | null;
+  /** Até 12 meses até o mês da apresentação, somados por natureza (sem fundos); ausente em snapshots antigos. */
+  natureza?: { months: { month: Month; entradas: BySide; saidas: BySide }[]; sentence: string };
 }
 export type PresentationSnapshot = PresentationSnapshotV1 | PresentationSnapshotV2 | PresentationSnapshotV3;
 

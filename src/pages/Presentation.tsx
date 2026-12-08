@@ -13,7 +13,7 @@ import ReceitasDespesas from '../presentation/slides/ReceitasDespesas';
 import Resumo from '../presentation/slides/Resumo';
 import Saude from '../presentation/slides/Saude';
 import { Atencao, Comparacoes, Drill, Repasses, ResumoV2, Tabela, type Open } from '../presentation/slides/v2';
-import { Ano, Fluxo, Futuro, Onde, Orcamento } from '../presentation/slides/v3';
+import { Ano, Fluxo, Futuro, Natureza, Onde, Orcamento } from '../presentation/slides/v3';
 
 type SlideDef = [name: string, C: ComponentType<{ open: Open }>];
 /** v1 (snapshots antigos, sem `version`): os oito slides de antes, intactos. */
@@ -31,6 +31,7 @@ const v2 = (s: PresentationSnapshotV2): SlideDef[] => [
 /** v3: um slide por pergunta; as tabelas com drill-down ficam no fim, para quem quiser o detalhe. */
 const v3 = (s: PresentationSnapshotV3): SlideDef[] => [
   ['Onde estamos', () => <Onde s={s} />], ['De onde vem e para onde vai', () => <Fluxo s={s} />], ['Como foi o ano', () => <Ano s={s} />],
+  ...(s.natureza ? [['Como se divide o que entra e o que sai', () => <Natureza s={s} />] as SlideDef] : []),
   ['Orçamento × realizado', () => <Orcamento s={s} />], ['Para onde vamos', () => <Futuro s={s} />],
   ...(s.attention.length ? [['Pontos de atenção', () => <Atencao s={s} />] as SlideDef] : []),
   ...(s.notes.trim() ? [['Próximos passos', () => <Proximos s={s} />] as SlideDef] : []),

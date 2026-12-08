@@ -1,7 +1,8 @@
-import { Bar, CartesianGrid, Cell, ComposedChart, LabelList, Line, Area as ChartArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, Area as ChartArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { monthLong, monthShort, niceTicks, tickBRL } from '../../components/format';
+import { NATURES, NATURE_LABEL, type Nature } from '../../domain/areas';
 import type { Cents, PresentationSnapshotV3 as S, SnapArea } from '../../domain/types';
-import { axis, brl, C, Slide, labelBRL, tooltipStyle, useReducedMotion, xAxis, yAxis } from './shared';
+import { axis, brl, C, legend, Slide, labelBRL, tooltipStyle, useReducedMotion, xAxis, yAxis } from './shared';
 
 const text = 'text-[clamp(1.25rem,1.9vw,2.25rem)]';
 const small = 'text-[clamp(1rem,1.4vw,1.75rem)]';
@@ -64,6 +65,33 @@ export function Fluxo({ s }: { s: S }) {
         <Bars title="Para onde foi" rows={saidas} fundos={fs} max={max} tone={C.saldo} />
       </div>
       {suppressed && <p className={`${small} font-medium text-ink-soft`}>“suprimido” = contribuição de menos de 5 sócios, somada em “agrupadas” ou oculta.</p>}
+    </Slide>
+  );
+}
+
+const NATURE_FILL: Record<Nature, string> = { fixo: C.saldo, recorrente: C.accent, planejado: C.otim, imprevisto: C.cons };
+
+/** Como se divide o que entra e o que sai: saídas por natureza em cada mês, sem fundos; o título é a sobra normal frente à meta. */
+export function Natureza({ s }: { s: S }) {
+  const anim = !useReducedMotion();
+  const n = s.natureza;
+  if (!n) return null;
+  const d = n.months.map(m => ({ month: m.month, ...m.saidas }));
+  const max = Math.max(1, ...d.map(m => NATURES.reduce((t, k) => t + m[k], 0)));
+  return (
+    <Slide title={n.sentence} sub="Fixo e recorrente são o dia a dia; planejado e imprevisto são extraordinários. Sem os fundos.">
+      <div className="h-[44vh] min-h-64 w-full" role="img" aria-label={`Saídas por mês divididas em fixo, recorrente, planejado e imprevisto, de ${monthShort(d[0].month)} a ${monthShort(d.at(-1)!.month)}. ${n.sentence}`}>
+        <ResponsiveContainer>
+          <ComposedChart data={d} margin={{ top: 16, right: 24, left: 8, bottom: 0 }}>
+            <CartesianGrid stroke={C.grid} vertical={false} />
+            <XAxis dataKey="month" tickFormatter={monthShort} {...xAxis} interval={0} />
+            <YAxis {...yAxis(max)} />
+            <Tooltip {...tooltipStyle} labelFormatter={l => monthLong(String(l))} />
+            <Legend {...legend} />
+            {NATURES.map(k => <Bar key={k} dataKey={k} name={NATURE_LABEL[k]} stackId="s" fill={NATURE_FILL[k]} isAnimationActive={anim} animationDuration={900} />)}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
     </Slide>
   );
 }

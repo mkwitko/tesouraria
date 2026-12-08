@@ -174,6 +174,15 @@ describe('contribuições e repasses com menos de 5 contribuintes (C1, C2, M6)',
     expect(s.onde.saldoCents).toBe(500000);
     expect(s.onde.livreCents).toBe(s.onde.saldoCents - s.onde.reservaCents);
   });
+  it('v3: natureza: até 12 meses com as 4 chaves nos dois lados, frase da meta e sem nome de sócio', () => {
+    const s = v3({ '2026-10': recs('2026-10') });
+    expect(s.natureza!.months.length).toBeLessThanOrEqual(12);
+    expect(s.natureza!.months.at(-1)!.month).toBe('2026-10');
+    for (const m of s.natureza!.months) for (const side of [m.entradas, m.saidas]) expect(Object.keys(side).sort()).toEqual(['fixo', 'imprevisto', 'planejado', 'recorrente']);
+    expect(s.natureza!.sentence).toContain('meta');
+    const json = JSON.stringify(s.natureza);
+    for (const slug of ['maria-da-silva', 'joao-souza', 'Maria', 'João']) expect(json).not.toContain(slug);
+  });
   it('v3: área de contribuição com < 5 contribuintes vai para a agrupada com o menor visível (contra subtração)', () => {
     const s = v3({ '2026-10': recs('2026-10', { doa: ['x1'] }) });
     expect(s.fluxo.entradas).toEqual([{ name: 'Mensalidades', cents: 80000 }, { name: 'Eventos e vendas', cents: 6000 }, { name: CONTRIB_AGRUPADAS, cents: 43000 }]);

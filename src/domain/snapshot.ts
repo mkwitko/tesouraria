@@ -1,9 +1,11 @@
 import { areaOf, type Area } from './areas';
+import { DEFAULT_META_SOBRA } from './budget';
 import { duesRate } from './dues';
 import { leafLines, monthHealth } from './health';
 import { monthVsBudget, swingSentence, swings } from './history';
 import { canonicalSlug } from './memberStats';
 import { formatBRL } from './money';
+import { metaSentence, monthlyByNature, sobraNormal } from './nature';
 import { monthlyValues } from './seasonality';
 import type {
   BalanceteLine, Cents, DuesMonthly, Expense, HealthSettings, Month, MonthSummary, PresentationSnapshotV2, PresentationSnapshotV3, Receipt, SnapCompare, SnapExpense, SnapLine, SnapResumo, SnapshotBase,
@@ -31,7 +33,7 @@ export interface SnapshotInput {
   memberSlugs?: Iterable<string>; // além dos sócios que aparecem em memberTotals
   publicSuppliers?: string[]; // fornecedores que o tesoureiro já liberou (settings/fornecedoresPublicos)
   /** v3: áreas, orçamento do ano do mês (área → 12 meses; null sem orçamento salvo) e futuro já calculado. */
-  areas?: Area[]; budgetMonths?: Record<string, Cents[]> | null; future?: PresentationSnapshotV3['futuro'];
+  areas?: Area[]; budgetMonths?: Record<string, Cents[]> | null; future?: PresentationSnapshotV3['futuro']; metaSobraCents?: Cents;
 }
 /** Escolhas da revisão: observações por linha (código → texto), fornecedores com nome visível (número da despesa), pontos de atenção e próximos passos. */
 export interface ReviewChoices { notes: string; lineNotes: Record<string, string>; shown: string[]; attention: string[] }
@@ -355,8 +357,11 @@ export function buildSnapshotV3(input: SnapshotInput, choices: ReviewChoices): P
   const v2 = buildSnapshot(input, choices), { cur, hist, h } = context(input), s = input.settings, areas = input.areas ?? [];
   const reserva = Math.round(s.reserveMonths * h.fixedAvgCents), saldo = cur.balancete.totalAccountsCents;
   const now = addMonths(input.month, 1); // meses fechados até o mês da apresentação
+  const nat = monthlyByNature(input.months.filter(m => m.month <= input.month), areas).slice(-12);
+  const sobraMedia = nat.length ? Math.round(nat.reduce((t, m) => t + sobraNormal(m), 0) / nat.length) : 0;
   return {
     ...v2, version: 3,
+    ...(areas.length && nat.length && { natureza: { months: nat.map(m => ({ month: m.month, entradas: m.entrada, saidas: m.saida })), sentence: metaSentence(sobraMedia, input.metaSobraCents ?? DEFAULT_META_SOBRA) } }),
     onde: { saldoCents: saldo, reservaCents: reserva, livreCents: saldo - reserva },
     fluxo: fluxoOf(cur, input, areas, v2.repasses),
     sazonal: [swingSentence('Entradas', swings(monthlyValues(hist, s, 'receita', now))), swingSentence('Saídas', swings(monthlyValues(hist, s, 'despesa', now)))],

@@ -32,7 +32,7 @@ async function loadInput(month: string, months: MonthSummary[]): Promise<Snapsho
   const plan = planFuture({ months: upTo, settings, areas, dues: duesDocs, aliases, budgets: { [year - 1]: b0, [year]: b1, [year + 1]: b2 }, now: addMonths(month, 1), horizon: 24 });
   const future = plan && { points: plan.cap.map(c => ({ month: c.month, saldoCents: c.balanceCents, reservaCents: c.reserveCents })), sentence: capacitySentence({ livreHoje: plan.today.livreCents, cap: plan.cap, meta: plan.budget.metaObra, sobraMensal: plan.sobra }) };
   return {
-    areas, budgetMonths: b1?.months ?? null, future,
+    areas, budgetMonths: b1?.months ?? null, future, metaSobraCents: b1?.metaSobraCents,
     month, months, settings, projection, expenses, dues: dues.find(d => d.month === month), receiptsByMonth, aliases, publicSuppliers,
     contributors: contributorsCount(upTo[upTo.length - 1].memberTotals, aliases), prevContributors: prev ? contributorsCount(prev.memberTotals, aliases) : null,
     memberSlugs: [...members.map(m => m.slug), ...members.map(m => memberSlug(m.name)), ...Object.keys(aliases)],
