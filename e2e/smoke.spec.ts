@@ -232,3 +232,29 @@ test('futuro: abre com a frase-resumo ou o aviso de falta de dados', async ({ pa
   await expect(page.getByRole('heading', { name: 'Futuro', level: 1 })).toBeVisible();
   await expect(page.getByText(/livre para obra|para completar a reserva|Obra "|Ainda não dá para projetar/).first()).toBeVisible({ timeout: 15000 });
 });
+
+test('natureza: filtros do histórico vão para a URL e o seletor aparece em Configurações', async ({ page }) => {
+  const M = '2026-08', L = (code: string, name: string, kind: string, cents: number) => ({ code, name, level: code.split('.').length, kind, cents });
+  await put(`months/${M}`, {
+    month: M, balancete: { month: M, openingCents: 500000, lines: [L('1.1.1.01', 'Receitas de Associados', 'receita', 900000), L('1.1.1.01.0001', 'Mensalidades', 'receita', 900000), L('2.1.1.03', 'Despesas Administrativas', 'despesa', 700000), L('2.1.1.03.0001', 'Energia Elétrica', 'despesa', 100000), L('2.1.1.03.0024', 'Alimentação', 'despesa', 600000)], totalReceitasCents: 900000, totalDespesasCents: 700000, resultCents: 200000, accounts: [{ name: 'Conta Teste', cents: 700000 }], totalAccountsCents: 700000 },
+    receitasByCashbox: {}, despesasByCashbox: {}, receiptCount: 0, memberTotals: {},
+    check: { xlsxReceitasCents: 900000, xlsxDespesasCents: 700000, receitasMatch: true, despesasMatch: true }, importedAt: '2026-09-01T12:00:00Z', sourceHashes: {},
+  });
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL('**/');
+
+  await page.goto('/historico');
+  await expect(page.getByText(/Média por mês/)).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Imprevisto', exact: true }).click();
+  await page.getByRole('button', { name: 'Planejado', exact: true }).click();
+  await expect(page).toHaveURL(/n=fixo(,|%2C)recorrente/);
+  await expect(page.getByText(/Média por mês/)).toBeVisible();
+  for (const n of ['Fixo', 'Recorrente']) await page.getByRole('button', { name: n, exact: true }).click();
+  await expect(page.getByText('Marque ao menos uma natureza.')).toBeVisible();
+
+  await page.goto('/configuracoes');
+  await expect(page.getByLabel('Natureza de Manutenção predial')).toBeVisible({ timeout: 15000 });
+});

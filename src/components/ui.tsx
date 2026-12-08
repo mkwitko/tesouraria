@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, CalendarPlu
 import type { HealthStatus } from '../domain/health';
 import { Money } from './Money';
 import { monthLong } from './format';
+import type { Nature } from '../domain/areas';
 
 export const btn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50';
 export const btnPrimary = `${btn} bg-accent text-white shadow-card hover:bg-accent-strong`;
@@ -239,3 +240,6 @@ export function BRLTooltip({ active, payload, label, labelFmt, fmt }: { active?:
 
 /** Cores de gráfico (recharts precisa de valores literais). */
 export const CHART = { grid: 'var(--color-line)', tick: 'var(--color-ink-soft)', accent: 'var(--color-accent)', pale: 'var(--color-accent-pale)', paleEnd: 'var(--color-accent-mist)', selTop: 'var(--color-accent-bright)', selEnd: 'var(--color-accent-strong)', badPale: 'var(--color-bad-pale)', expense: 'var(--color-muted)', cursor: 'var(--color-canvas)', ink: 'var(--color-ink)', blue: 'var(--color-blue)', red: 'var(--color-bad)', white: 'var(--color-white)' };
+
+/** Cor de cada natureza nos gráficos. */
+export const NATURE_COLOR: Record<Nature, string> = { fixo: CHART.ink, recorrente: CHART.accent, planejado: CHART.blue, imprevisto: CHART.red };

@@ -7,7 +7,7 @@ import { AccountPicker, KIND_LABEL } from '../components/AccountPicker';
 import { Alert, Card, EmptyState, Loading, PageHeader, Summary, Tag, btnGhost, btnPrimary, field, pill } from '../components/ui';
 import { getAreas, getHealthSettings, getRealValorTipos, saveAreas, listAccountMap, listMonths, saveHealthSettings, saveRealValorTipos, undoRealValorTipos } from '../data/repo';
 import { autoMatch, chartOf, leafAccounts, type AccountMap } from '../domain/accounts';
-import { DEFAULT_AREAS, areaOf, moveCode, type Area } from '../domain/areas';
+import { DEFAULT_AREAS, NATURES, NATURE_LABEL, areaOf, moveCode, natureOf, type Area, type Nature } from '../domain/areas';
 import { mergeTipos, parseTipos, tiposCount, type Tipo } from '../domain/tipos';
 import { useAsync } from '../data/useAsync';
 import type { HealthSettings, MonthSummary } from '../domain/types';
@@ -255,6 +255,12 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
   const accounts = (['receita', 'despesa'] as const).flatMap(kind => leafAccounts(chart, kind).map(a => ({ ...a, kind })));
   const dia = areas.filter(a => a.group === 'dia-a-dia');
   const extras = areas.filter(a => a.group === 'extra');
+  const entradas = areas.filter(a => a.side === 'entrada' && a.group === 'receita');
+  const natureSel = (a: Area) => (
+    <select aria-label={`Natureza de ${a.name}`} className={`${field} w-auto shrink-0`} value={natureOf(a) ?? ''} onChange={e => set(a.id, { nature: e.target.value as Nature })}>
+      {NATURES.map(n => <option key={n} value={n}>{NATURE_LABEL[n]}</option>)}
+    </select>
+  );
   const set = (id: string, patch: Partial<Area>) => setAreas(as => as.map(a => (a.id === id ? { ...a, ...patch } : a)));
   async function save() {
     setMsg('');
@@ -274,15 +280,27 @@ function BudgetAreas({ initial, months, tipos }: { initial: Area[]; months: Mont
               <label className="sr-only" htmlFor={`area-${a.id}`}>Nome da área {a.name}</label>
               <input id={`area-${a.id}`} className={`${field} min-w-0 flex-1`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
               <label className="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" checked={!!a.recorrente} onChange={e => set(a.id, { recorrente: e.target.checked })} />Recorrente</label>
+              {natureSel(a)}
             </li>
           ))}
         </ul>
         <h3 className="mt-5 text-sm font-semibold">Fora do dia a dia (eventos, departamentos e doações)</h3>
         <ul className="mt-2 grid gap-2 sm:grid-cols-2">
           {extras.map(a => (
-            <li key={a.id}>
+            <li key={a.id} className="flex items-center gap-3">
               <label className="sr-only" htmlFor={`area-${a.id}`}>Nome da área {a.name}</label>
-              <input id={`area-${a.id}`} className={`${field} w-full`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
+              <input id={`area-${a.id}`} className={`${field} min-w-0 flex-1`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
+              {natureSel(a)}
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-5 text-sm font-semibold">Entradas</h3>
+        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+          {entradas.map(a => (
+            <li key={a.id} className="flex items-center gap-3">
+              <label className="sr-only" htmlFor={`area-${a.id}`}>Nome da área {a.name}</label>
+              <input id={`area-${a.id}`} className={`${field} min-w-0 flex-1`} value={a.name} onChange={e => set(a.id, { name: e.target.value })} />
+              {natureSel(a)}
             </li>
           ))}
         </ul>

@@ -5,19 +5,21 @@ import { BarChart3, CalendarRange, TableProperties } from 'lucide-react';
 import { monthLong, monthShort, tickBRL } from '../components/format';
 import { Money } from '../components/Money';
 import { BRLTooltip, CHART, Card, Empty, Loading, PageHeader, PreliminaryBadge, Table, field, pill } from '../components/ui';
-import { getAreas, getHealthSettings, listMonths } from '../data/repo';
+import { getAreas, getBudget, getHealthSettings, listMonths } from '../data/repo';
 import { useAsync } from '../data/useAsync';
 import { budgeted } from '../domain/areas';
 import { monthHealth } from '../domain/health';
 import { areaMonthly, swingSentence, swings, yearByArea } from '../domain/history';
+import { currentMonth } from '../domain/memberAnalytics';
 import { monthlyValues } from '../domain/seasonality';
+import { NatureCharts } from './history/NatureCharts';
 
 const RANGES: [number, string][] = [[12, '12 meses'], [0, 'Tudo']];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const MES_LONGO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 export default function History() {
-  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), getAreas()]));
+  const { data, error, loading } = useAsync(() => Promise.all([listMonths(), getHealthSettings(), getAreas(), getBudget(Number(currentMonth().slice(0, 4)))]));
   const [range, setRange] = useState(12);
   const [key, setKey] = useState('despesa'); // 'receita' | 'despesa' | id de área
   const nav = useNavigate();
@@ -26,7 +28,7 @@ export default function History() {
     if (!data || !data[0].length) return null;
     const [months, settings, areas] = data;
     const flows = months.map(m => { const h = monthHealth(m, months, settings); return { month: m.month, Entrou: h.ownReceitaCents, Saiu: h.ownDespesaCents, Saldo: m.balancete.totalAccountsCents, preliminary: !!m.balancete.preliminary }; });
-    return { months, settings, areas, flows, years: yearByArea(months, areas) };
+    return { months, settings, areas, metaCents: data[3]?.metaSobraCents, flows, years: yearByArea(months, areas) };
   }, [data]);
 
   const pick = useMemo(() => {
@@ -49,6 +51,7 @@ export default function History() {
     <>
       <PageHeader title="Histórico" sub="O que entrou e saiu em cada mês, e em quais meses costuma subir ou descer." />
       <div className="space-y-5">
+        <NatureCharts months={view.months} areas={areas} metaCents={view.metaCents} />
         <Card icon={BarChart3} title="Entrou e saiu por mês" note="Sem os repasses à Regional. Clique ou toque num mês para abrir." actions={
           <div className="flex gap-1.5" role="group" aria-label="Período do gráfico">
             {RANGES.map(([n, l]) => <button key={l} type="button" aria-pressed={range === n} onClick={() => setRange(n)} className={pill(range === n)}>{l}</button>)}
