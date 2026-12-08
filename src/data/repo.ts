@@ -267,7 +267,6 @@ export async function saveBudget(next: BudgetData & { year: number }): Promise<B
   return b;
 }
 /** Apaga o orçamento do ano (desfaz a primeira gravação de um ano). */
-export const deleteBudget = (year: number) => deleteDoc(doc(db, 'budgets', String(year)));
 /** Volta para a versão anterior; sem anterior → null. */
 export async function undoBudget(year: number): Promise<Budget | null> {
   const cur = await getBudget(year);
@@ -375,9 +374,3 @@ export async function logExport(kind: string, rowCount: number): Promise<void> {
   await addDoc(col('exportLog'), { kind, at: serverTimestamp(), rowCount, byEmail });
 }
 
-/** Auditoria da IA: pedido, operações propostas e resposta; as regras exigem o próprio e-mail e a hora do servidor. */
-export async function logAi(entry: { prompt: string; ops: unknown[]; message: string }): Promise<void> {
-  const byEmail = auth.currentUser?.email;
-  if (!byEmail) throw new Error('Sessão sem e-mail: entre novamente');
-  await addDoc(col('aiLog'), { ...entry, ops: JSON.parse(JSON.stringify(entry.ops)) as unknown[], at: serverTimestamp(), byEmail });
-}

@@ -1,6 +1,6 @@
 # Custos e receitas por natureza: fixo, recorrente e extraordinário
 
-Status: implementado em 2026-12-08 (branch feat/natureza).
+Status: implementado em 2026-12-08 (branch feat/natureza), exceto a Parte 6: o usuário decidiu (2026-12-08) que não haverá IA dentro do sistema; a configuração com IA é feita conversando com o Claude Code, fora do painel. O assistente, a rota `/ai/config` e o `aiLog` foram removidos.
 Estende: `2026-12-07-orcamento-e-simplificacao-design.md` (áreas, Orçamento, Futuro, Histórico, slides v3).
 
 ## Intenção

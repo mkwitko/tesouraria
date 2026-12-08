@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, Undo2, WandSparkles } from 'lucide-react';
+import { Undo2, WandSparkles } from 'lucide-react';
 import { num } from '../components/format';
 import { Money } from '../components/Money';
 import { Alert, Card, Loading, PageHeader, btnGhost, btnPrimary, field } from '../components/ui';
@@ -89,7 +89,6 @@ export default function BudgetPage() {
             {[THIS_YEAR, THIS_YEAR + 1].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
-        <Link className={btnGhost} to="/configuracoes#assistente"><Sparkles aria-hidden className="size-4" />Pedir ao assistente</Link>
         {JSON.stringify(draft.months) !== JSON.stringify(suggestion) && <button type="button" className={btnGhost} onClick={() => { if (!dirty || confirm('Trocar todos os valores pela sugestão do histórico?')) edited(() => setDraft(d => ({ ...d, months: suggestion }))); }}><WandSparkles aria-hidden className="size-4" />Usar sugestão</button>}
         {stored?.previous && <button type="button" className={btnGhost} disabled={busy} onClick={() => { if (!dirty || confirm('Descartar as mudanças e voltar à versão salva anterior?')) run(() => undoBudget(year), 'Versão anterior restaurada.'); }}><Undo2 aria-hidden className="size-4" />Desfazer</button>}
       </>} />
