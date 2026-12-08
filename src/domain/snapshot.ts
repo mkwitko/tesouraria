@@ -361,7 +361,7 @@ export function buildSnapshotV3(input: SnapshotInput, choices: ReviewChoices): P
   const sobraMedia = nat.length ? Math.round(nat.reduce((t, m) => t + sobraNormal(m), 0) / nat.length) : 0;
   return {
     ...v2, version: 3,
-    ...(areas.length && nat.length && { natureza: { months: nat.map(m => ({ month: m.month, entradas: m.entrada, saidas: m.saida })), sentence: metaSentence(sobraMedia, input.metaSobraCents ?? DEFAULT_META_SOBRA) } }),
+    ...(areas.length && nat.length && { natureza: { months: nat.map(m => ({ month: m.month, saidas: m.saida })), sentence: metaSentence(sobraMedia, input.metaSobraCents ?? DEFAULT_META_SOBRA, 'realizada', nat.length) } }),
     onde: { saldoCents: saldo, reservaCents: reserva, livreCents: saldo - reserva },
     fluxo: fluxoOf(cur, input, areas, v2.repasses),
     sazonal: [swingSentence('Entradas', swings(monthlyValues(hist, s, 'receita', now))), swingSentence('Saídas', swings(monthlyValues(hist, s, 'despesa', now)))],

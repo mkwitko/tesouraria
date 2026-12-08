@@ -80,7 +80,7 @@ export function Natureza({ s }: { s: S }) {
   const max = Math.max(1, ...d.map(m => NATURES.reduce((t, k) => t + m[k], 0)));
   return (
     <Slide title={n.sentence} sub="Fixo e recorrente são o dia a dia; planejado e imprevisto são extraordinários. Sem os fundos.">
-      <div className="h-[44vh] min-h-64 w-full" role="img" aria-label={`Saídas por mês divididas em fixo, recorrente, planejado e imprevisto, de ${monthShort(d[0].month)} a ${monthShort(d.at(-1)!.month)}. ${n.sentence}`}>
+      <div className="h-[44vh] min-h-64 w-full" role="img" aria-label={`Saídas por mês divididas em fixo, recorrente, planejado e imprevisto, ${d.length ? `de ${monthShort(d[0].month)} a ${monthShort(d.at(-1)!.month)}` : ''}. ${n.sentence}`}>
         <ResponsiveContainer>
           <ComposedChart data={d} margin={{ top: 16, right: 24, left: 8, bottom: 0 }}>
             <CartesianGrid stroke={C.grid} vertical={false} />

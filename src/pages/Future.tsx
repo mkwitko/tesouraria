@@ -131,22 +131,24 @@ function NaturezaCard({ n }: { n: Natureza }) {
   const split = (r: (typeof rows)[number]) => Object.fromEntries(NATURES.map(k => [r.proj ? `${k}P` : k, r[k]]));
   const data = rows.map(r => ({ month: r.month, Sobra: r.sobra, ...split(r) }));
   const depois = n.sobraMedia - Math.round(n.projected.reduce((t, p) => t + p.saida.imprevisto, 0) / n.projected.length);
-  const ticks = niceTicks(Math.max(n.meta, ...rows.map(r => Math.max(r.sobra, NATURES.reduce((t, k) => t + r[k], 0)))));
+  const hi = Math.max(n.meta, ...rows.map(r => Math.max(r.sobra, NATURES.reduce((t, k) => t + r[k], 0)))), lo = Math.max(0, ...rows.map(r => -r.sobra));
+  const step = niceTicks(Math.max(hi, lo))[1] ?? 1, below = Math.ceil(lo / step), ticks = Array.from({ length: Math.ceil(hi / step) + below + 1 }, (_, k) => (k - below) * step); // inclui valores negativos da sobra
   return (
     <Card icon={Scale} title="Sobra normal e meta" note="Só fixo e recorrente entram na sobra normal. Planejado e imprevisto ficam de fora.">
       <p className="text-lg font-semibold leading-snug text-balance" role="status">{n.sentence}</p>
-      <p className="mt-1 text-sm text-muted">Depois dos imprevistos: <strong className="text-ink"><Money cents={depois} /> por mês</strong></p>
+      <p className="mt-1 text-sm text-muted">Depois da reserva de imprevistos: <strong className="text-ink"><Money cents={depois} /> por mês</strong></p>
       <div role="img" aria-label={`Saídas por natureza nos últimos ${n.realized.length} meses e nos próximos ${n.projected.length}, com a sobra normal e a meta de ${formatBRL(n.meta)}. ${n.sentence}`} className="mt-4 h-80 w-full">
         <ResponsiveContainer>
           <ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }} barCategoryGap="12%">
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="month" tickFormatter={monthShort} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
-            <YAxis tickFormatter={(c: number) => tickBRL(c).replace(/^R\$\s*/, '')} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={60} ticks={ticks} />
+            <YAxis tickFormatter={(c: number) => tickBRL(c).replace(/^R\$\s*/, '')} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={60} domain={[ticks[0], ticks.at(-1)!]} ticks={ticks} />
+            <ReferenceLine y={0} stroke={CHART.ink} strokeOpacity={0.5} />
             <Tooltip content={<BRLTooltip labelFmt={m => monthLong(m) + (m >= n.projected[0].month ? ' (projetado)' : '')} />} cursor={{ fill: CHART.cursor }} />
             {NATURES.map(k => <Bar key={k} dataKey={k} name={NATURE_LABEL[k]} stackId="s" fill={NATURE_COLOR[k]} isAnimationActive={false} />)}
             {NATURES.map(k => <Bar key={`${k}P`} dataKey={`${k}P`} name={`${NATURE_LABEL[k]} (projetado)`} stackId="s" fill={NATURE_COLOR[k]} fillOpacity={0.45} isAnimationActive={false} />)}
             <Line type="monotone" dataKey="Sobra" name="Sobra normal" stroke={CHART.accent} strokeWidth={3} dot={false} isAnimationActive={false} />
-            <ReferenceLine y={n.meta} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: `Meta ${tickBRL(n.meta)}`, position: 'insideTopLeft', fontSize: 12, fill: CHART.tick }} />
+            <ReferenceLine y={n.meta} stroke={CHART.ink} strokeDasharray="6 4" ifOverflow="extendDomain" label={{ value: `Meta ${tickBRL(n.meta)}`, position: 'insideTopLeft', fontSize: 12, fill: CHART.tick }} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

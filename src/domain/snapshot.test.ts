@@ -178,10 +178,17 @@ describe('contribuições e repasses com menos de 5 contribuintes (C1, C2, M6)',
     const s = v3({ '2026-10': recs('2026-10') });
     expect(s.natureza!.months.length).toBeLessThanOrEqual(12);
     expect(s.natureza!.months.at(-1)!.month).toBe('2026-10');
-    for (const m of s.natureza!.months) for (const side of [m.entradas, m.saidas]) expect(Object.keys(side).sort()).toEqual(['fixo', 'imprevisto', 'planejado', 'recorrente']);
+    for (const m of s.natureza!.months) { expect(Object.keys(m).sort()).toEqual(['month', 'saidas']); expect(Object.keys(m.saidas).sort()).toEqual(['fixo', 'imprevisto', 'planejado', 'recorrente']); }
+    expect(s.natureza!.sentence).toContain('Sobra normal média');
     expect(s.natureza!.sentence).toContain('meta');
     const json = JSON.stringify(s.natureza);
     for (const slug of ['maria-da-silva', 'joao-souza', 'Maria', 'João']) expect(json).not.toContain(slug);
+  });
+  it('v3: natureza não carrega entradas: doação de um único doador não aparece', () => {
+    const solo = [mk('2026-10', lines(1, [L('1.1.1.01.0002', 'Doações', 'receita', 123457)]))];
+    const s = v3({}, { months: solo });
+    expect(JSON.stringify(s.natureza)).not.toContain('123457');
+    expect(JSON.stringify(s.natureza)).not.toContain('entradas');
   });
   it('v3: área de contribuição com < 5 contribuintes vai para a agrupada com o menor visível (contra subtração)', () => {
     const s = v3({ '2026-10': recs('2026-10', { doa: ['x1'] }) });

@@ -40,7 +40,7 @@ export function budgetByNature(b: BudgetData, areas: Area[], monthIdx: number): 
   return t;
 }
 
-export function metaSentence(sobraMediaCents: Cents, metaCents: Cents): string {
-  const base = `Sobra normal projetada de ${formatBRL(sobraMediaCents)} por mês; `;
+export function metaSentence(sobraMediaCents: Cents, metaCents: Cents, kind: 'projetada' | 'realizada' = 'projetada', meses = 12): string {
+  const base = kind === 'projetada' ? `Sobra normal projetada de ${formatBRL(sobraMediaCents)} por mês; ` : `Sobra normal média de ${formatBRL(sobraMediaCents)} por mês nos últimos ${meses} meses; `;
   return sobraMediaCents < metaCents ? `${base}faltam ${formatBRL(metaCents - sobraMediaCents)} para a meta de ${formatBRL(metaCents)}.` : `${base}${formatBRL(sobraMediaCents - metaCents)} acima da meta de ${formatBRL(metaCents)}.`;
 }

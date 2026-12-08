@@ -58,5 +58,8 @@ describe('metaSentence', () => {
     expect(s).toContain('faltam R$ 986,77');
     expect(s).toContain('R$ 5.000,00');
     expect(metaSentence(600000, 500000)).toContain('R$ 1.000,00 acima da meta');
+    const r = metaSentence(401323, 500000, 'realizada', 12);
+    expect(r).toContain('Sobra normal média de R$ 4.013,23 por mês nos últimos 12 meses');
+    expect(r).toContain('meta');
   });
 });

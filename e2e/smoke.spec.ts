@@ -274,5 +274,5 @@ test('futuro meta: card de sobra normal mostra a frase da meta', async ({ page }
   await page.goto('/futuro');
   await expect(page.getByRole('heading', { name: 'Sobra normal e meta' })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/para a meta de R\$\s5\.000,00|acima da meta/).first()).toBeVisible();
-  await expect(page.getByText(/Depois dos imprevistos/)).toBeVisible();
+  await expect(page.getByText(/Depois da reserva de imprevistos/)).toBeVisible();
 });

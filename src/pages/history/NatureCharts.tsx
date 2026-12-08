@@ -94,7 +94,7 @@ export function NatureCharts({ months, areas, metaCents }: { months: MonthSummar
               <YAxis tickFormatter={tickBRL} tick={{ fontSize: 12, fill: CHART.tick }} axisLine={false} tickLine={false} width={84} />
               <Tooltip content={<BRLTooltip labelFmt={labelFmt} />} cursor={{ fill: CHART.cursor }} />
               <ReferenceLine y={0} stroke={CHART.ink} strokeOpacity={0.5} />
-              <ReferenceLine y={meta} stroke={CHART.ink} strokeDasharray="6 4" label={{ value: `Meta ${tickBRL(meta)}`, position: 'insideTopLeft', fontSize: 12, fill: CHART.tick }} />
+              <ReferenceLine y={meta} stroke={CHART.ink} strokeDasharray="6 4" ifOverflow="extendDomain" label={{ value: `Meta ${tickBRL(meta)}`, position: 'insideTopLeft', fontSize: 12, fill: CHART.tick }} />
               <Bar dataKey="sobra" name="Sobra" radius={[6, 6, 0, 0]} isAnimationActive={false}>
                 {rows.map(r => <Cell key={r.month} fill={r.sobra >= 0 ? CHART.accent : CHART.red} fillOpacity={r.preliminary ? 0.45 : 1} />)}
               </Bar>

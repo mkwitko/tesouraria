@@ -65,7 +65,7 @@ Chamada minha, a ajustar: eventos e festividades como **recorrente** (como na pl
 - Futuro: barras empilhadas (realizado dos últimos meses + projetado de 12 meses) por natureza; fixo e recorrente vêm do orçamento; planejado vem do que foi orçado nas áreas planejadas (parcelas do cartão entram aí); imprevisto projetado usa o percentual de imprevistos que o orçamento já tem. Frase-resumo: "Sobra normal projetada R$ X por mês; falta R$ Y para a meta de R$ 5 mil."
 - A sobra normal = entradas fixas e recorrentes − saídas fixas e recorrentes, sem repasses, sem planejado e sem imprevisto. A tela mostra também a sobra depois do imprevisto (percentual do orçamento), para não prometer o que um conserto pode levar.
 
-**Slide v3.** Um slide novo "Como se divide o que entra e o que sai": barras empilhadas dos últimos 12 meses por natureza e a frase da sobra normal. Só agregados; áreas com menos de 5 contribuintes seguem a regra de agrupamento da v3.
+**Slide v3.** Um slide novo "Como se divide o que entra e o que sai": barras empilhadas das saídas dos últimos 12 meses por natureza e a frase da sobra normal média realizada. O slide e o snapshot carregam só saídas por natureza mais a frase (entradas omitidas por privacidade, pois uma natureza como imprevisto pode revelar um doador único). Só agregados; áreas com menos de 5 contribuintes seguem a regra de agrupamento da v3.
 
 ## Dados conhecidos
 
